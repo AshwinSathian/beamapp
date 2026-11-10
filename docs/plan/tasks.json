@@ -113,7 +113,8 @@
       "tests": {
         "go": [],
         "web": [
-          "src/engine/handshake.test.ts"
+          "src/engine/handshake.test.ts",
+          "src/engine/handshake.hardening.test.ts"
         ]
       }
     },

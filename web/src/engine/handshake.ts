@@ -22,6 +22,11 @@ export interface KeySchedule {
   keys: Record<Label, Uint8Array>;
 }
 
+// crypto.md 1: uncompressed P-256 point, 0x04 || X || Y.
+const PUBLIC_KEY_LEN = 65;
+const UNCOMPRESSED_TAG = 0x04;
+const SLOT_ID_LEN = 16;
+
 const EC = { name: 'ECDH', namedCurve: 'P-256' } as const;
 
 /** P-256 ECDH key pair; privateKey is non-extractable; publicRaw is the 65-byte uncompressed point. */
@@ -34,7 +39,8 @@ export async function generateEphemeral(): Promise<{ privateKey: CryptoKey; publ
 }
 /** HandshakeError('bad_public_key') on a wrong length or a point not on the curve. */
 export async function importPeerPublic(raw: Uint8Array): Promise<CryptoKey> {
-  if (raw.length !== 65 || raw[0] !== 0x04) throw new HandshakeError('bad_public_key');
+  if (raw.length !== PUBLIC_KEY_LEN || raw[0] !== UNCOMPRESSED_TAG)
+    throw new HandshakeError('bad_public_key');
   try {
     return await crypto.subtle.importKey('raw', raw as BufferSource, EC, false, []);
   } catch {
@@ -44,13 +50,19 @@ export async function importPeerPublic(raw: Uint8Array): Promise<CryptoKey> {
 /** 32-byte shared secret (x-coordinate). */
 export async function ecdh(privateKey: CryptoKey, peerPublicRaw: Uint8Array): Promise<Uint8Array> {
   const pub = await importPeerPublic(peerPublicRaw);
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: pub }, privateKey, 256));
+  try {
+    return new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: pub }, privateKey, 256));
+  } catch {
+    throw new HandshakeError('bad_public_key');
+  }
 }
 export async function transcriptHash(
   slotId: Uint8Array,
   pkS: Uint8Array,
   pkR: Uint8Array,
 ): Promise<Uint8Array> {
+  if (slotId.length !== SLOT_ID_LEN || pkS.length !== PUBLIC_KEY_LEN || pkR.length !== PUBLIC_KEY_LEN)
+    throw new RangeError('transcriptHash: bad input length');
   return new Uint8Array(
     await crypto.subtle.digest('SHA-256', concat(utf8('beam/v1'), slotId, pkS, pkR) as BufferSource),
   );
@@ -81,5 +93,9 @@ export function sasIndices(ks: KeySchedule): number[] {
 }
 /** sasIndices mapped through spec/emoji.json. */
 export function sasEmoji(ks: KeySchedule): string[] {
-  return sasIndices(ks).map((i) => emoji[i] ?? '');
+  return sasIndices(ks).map((i) => {
+    const e = emoji[i];
+    if (e === undefined) throw new Error('sas index outside emoji table');
+    return e;
+  });
 }
