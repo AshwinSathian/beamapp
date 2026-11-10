@@ -2,6 +2,7 @@
 package auth
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -254,12 +255,12 @@ func SameOriginGuard(allowed ...string) func(http.Handler) http.Handler {
 
 // LoginThrottle limits passphrase guessing without letting an attacker lock the owner out.
 type LoginThrottle struct {
-	clock     clock.Clock
-	attemptMu sync.Mutex // serialises Attempt: one passphrase verification at a time
-	mu        sync.Mutex
-	fails     map[string][]time.Time // per-IP failure times, last 15 minutes
-	global    [60]bucket             // permitted attempts per minute, last hour
-	nextSweep time.Time
+	clock      clock.Clock
+	attemptSem chan struct{} // capacity 1: serialises Attempt/AttemptCtx, one passphrase verification at a time
+	mu         sync.Mutex
+	fails      map[string][]time.Time // per-IP failure times, last 15 minutes
+	global     [60]bucket             // permitted attempts per minute, last hour
+	nextSweep  time.Time
 }
 
 type bucket struct {
@@ -270,7 +271,7 @@ type bucket struct {
 const sweepAbove = 1024 // len(fails) beyond which stale IPs are swept (at most once a minute)
 
 func NewLoginThrottle(c clock.Clock) *LoginThrottle {
-	return &LoginThrottle{clock: c, fails: map[string][]time.Time{}}
+	return &LoginThrottle{clock: c, fails: map[string][]time.Time{}, attemptSem: make(chan struct{}, 1)}
 }
 
 // recent drops entries older than window; ts is ascending.
@@ -339,8 +340,31 @@ func (t *LoginThrottle) Failed(ip string) {
 // ErrThrottled means verify was not called. delay is the global delay Before returned; the caller applies it.
 // SRV-HTTP's login handler MUST use Attempt, not Before/Failed.
 func (t *LoginThrottle) Attempt(ip string, verify func() bool) (ok bool, delay time.Duration, err error) {
-	t.attemptMu.Lock()
-	defer t.attemptMu.Unlock()
+	return t.AttemptCtx(context.Background(), ip, verify)
+}
+
+// blocked reports whether ip is already over its failure limit (read only: nothing is recorded).
+func (t *LoginThrottle) blocked(ip string) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(recent(t.fails[ip], t.clock.Now(), 15*time.Minute)) >= spec.P.Rate.LoginFailuresPer15MinPerIP
+}
+
+// AttemptCtx is Attempt that gives up while queued: an already throttled ip returns ErrThrottled without
+// queueing, and a done ctx returns ctx.Err() without calling verify (docs/open-questions.md Q41).
+func (t *LoginThrottle) AttemptCtx(ctx context.Context, ip string, verify func() bool) (ok bool, delay time.Duration, err error) {
+	if t.blocked(ip) {
+		return false, 0, ErrThrottled
+	}
+	select {
+	case t.attemptSem <- struct{}{}:
+		defer func() { <-t.attemptSem }()
+	case <-ctx.Done():
+		return false, 0, ctx.Err()
+	}
+	if ctx.Err() != nil {
+		return false, 0, ctx.Err()
+	}
 	if delay, err = t.Before(ip); err != nil {
 		return false, 0, err
 	}

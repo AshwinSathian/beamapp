@@ -212,6 +212,20 @@ func (s *Store) Create(ip string, guest bool, inviteID string) (Slot, Token, err
 	return sl.snap, tok, nil
 }
 
+// CanCreate reports, without reserving anything, the error Create would return for ip right now (ErrLimit,
+// ErrIPLimit) or nil. SRV-HTTP asks before redeeming an invite so a refusal does not burn it (Q41).
+func (s *Store) CanCreate(ip string) error {
+	s.cmu.Lock()
+	defer s.cmu.Unlock()
+	switch {
+	case s.open >= spec.P.Slot.GlobalMax:
+		return ErrLimit
+	case s.perIP[ip] >= spec.P.Slot.PerIPMax:
+		return ErrIPLimit
+	}
+	return nil
+}
+
 // Claim moves Created or Waiting to Paired and returns the receiver token. Compare-and-swap: exactly one
 // caller wins; the rest get ErrAlreadyClaimed. A slot past its TTL (swept or not) returns ErrExpired.
 func (s *Store) Claim(id ID) (Token, error) {

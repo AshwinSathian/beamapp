@@ -266,11 +266,11 @@ package. Depends: SRV-SLOTS.
   additions); cache rules by path; SPA fallback for `/r/*` and `/i/*`; 503 when `dist` is empty.
   Step 3: PASS. Step 4: Commit `server: static and headers (SRV-WEB)`.
 
-- [ ] **SRV-HTTP** HTTP API router
+- [x] **SRV-HTTP** HTTP API router
 
 **Files:** Modify `server/internal/httpapi/*.go`. Test: package `server/internal/httpapi`.
 Depends: SRV-AUTH, SRV-SLOTS, SRV-TURN, SRV-SIGNAL, SRV-WEB, SRV-CONFIG.
-- [ ] Step 1: fails. Step 2: `http.ServeMux` method patterns (`POST /api/slots`), `http.MaxBytesReader` with
+- [x] Step 1: fails. Step 2: `http.ServeMux` method patterns (`POST /api/slots`), `http.MaxBytesReader` with
   `MaxBody`, guard and rate limiter middleware, every status and error code in server.md 2 and 6, JSON helper
   that sets `Content-Type: application/json` and `Cache-Control: no-store`. 503 `capacity` while
   `Hub.Draining()`; `ErrDailyCap` and `ErrDisabled` → 503 `relay_disabled`; per-route limiters exactly as the
