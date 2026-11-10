@@ -3,13 +3,17 @@ package signal
 
 import (
 	"context"
-	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"beamapp/server/internal/clock"
 	"beamapp/server/internal/metrics"
+	"beamapp/server/internal/ratelimit"
 	"beamapp/server/internal/slots"
+	"beamapp/spec"
 )
 
 // Close codes (protocol.md 2). 1009 (message too big) is sent by the WebSocket library itself when a frame
@@ -47,22 +51,100 @@ type Hub struct {
 	pongTimeout  time.Duration
 	writeTimeout time.Duration
 	draining     atomic.Bool
+
+	limiter *ratelimit.Limiter // join and rejoin attempts per ClientIP
+
+	// mu guards everything below and is never held across a call into the slot store (its OnClose hook takes
+	// mu). ponytail: one hub-wide mutex; shard per slot if signalling ever shows contention.
+	mu      sync.Mutex
+	rooms   map[slots.ID]*room
+	resumes map[string]ref
+	conns   map[*conn]struct{}
+	empty   chan struct{} // closed when conns becomes empty; non-nil only while Drain waits
 }
 
 func NewHub(store *slots.Store, c clock.Clock, m *metrics.M) *Hub {
-	panic("not implemented: SRV-SIGNAL")
+	sp := spec.P.Signalling
+	h := &Hub{
+		store: store, clock: c, metrics: m,
+		pingEvery:    time.Duration(sp.PingMs) * time.Millisecond,
+		pongTimeout:  time.Duration(sp.PongTimeoutMs) * time.Millisecond,
+		writeTimeout: time.Duration(sp.WriteTimeoutMs) * time.Millisecond,
+		limiter:      ratelimit.NewPerMinute(spec.P.Rate.ClaimJoinPerMinPerIP),
+		rooms:        map[slots.ID]*room{},
+		resumes:      map[string]ref{},
+		conns:        map[*conn]struct{}{},
+	}
+	store.OnClose(h.slotClosed)
+	return h
 }
-
-// ServeHTTP upgrades and runs one connection: first message must be join or rejoin; then msg, active, bye
-// and ping as in protocol.md 2. Every successful join or rejoin replies {"t":"joined","peer":bool,"resume":...}
-// with a fresh single-use resume token (8 random bytes, base64url) valid signalling.resumeTokenTtlMs after
-// this connection ends.
-func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) { panic("not implemented: SRV-SIGNAL") }
 
 // Draining reports whether Drain has been called. It stays true afterwards (the process is shutting down);
 // httpapi uses it to refuse new slots with 503 "capacity".
 func (h *Hub) Draining() bool { return h.draining.Load() }
 
-// Drain sets draining, from then on refuses new joins and rejoins with close 1012, and waits. It returns as soon as no connections remain, or when ctx is done, in which case it first
-// closes every remaining connection with 1012. It never leaves goroutines behind.
-func (h *Hub) Drain(ctx context.Context) { panic("not implemented: SRV-SIGNAL") }
+// Drain sets draining, from then on refuses new joins and rejoins with close 1012, and waits. It returns as
+// soon as no connections remain, or when ctx is done, in which case it first closes every remaining
+// connection with 1012. It never leaves goroutines behind.
+func (h *Hub) Drain(ctx context.Context) {
+	h.mu.Lock()
+	h.draining.Store(true)
+	h.mu.Unlock()
+	if h.waitEmpty(ctx) {
+		return
+	}
+	h.mu.Lock()
+	cs := make([]*conn, 0, len(h.conns))
+	for c := range h.conns {
+		cs = append(cs, c)
+	}
+	h.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, c := range cs {
+		wg.Add(1)
+		go func() { defer wg.Done(); c.shutdown(CloseRestart, "restart", "") }()
+	}
+	wg.Wait()
+	// Every handler is now unwinding; closing handshakes are bounded by the library (5 s).
+	h.waitEmpty(context.Background())
+}
+
+// waitEmpty blocks until no connections remain (true) or ctx ends (false).
+func (h *Hub) waitEmpty(ctx context.Context) bool {
+	h.mu.Lock()
+	if len(h.conns) == 0 {
+		h.mu.Unlock()
+		return true
+	}
+	if h.empty == nil {
+		h.empty = make(chan struct{})
+	}
+	ch := h.empty
+	h.mu.Unlock()
+	select {
+	case <-ch:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+// slotClosed drops the room of a closed slot and closes its sockets.
+func (h *Hub) slotClosed(id slots.ID, _ string) {
+	h.mu.Lock()
+	rm := h.rooms[id]
+	delete(h.rooms, id)
+	var cs []*conn
+	if rm != nil {
+		for i := range rm.side {
+			delete(h.resumes, rm.side[i].resume)
+			if c := rm.side[i].c; c != nil {
+				cs = append(cs, c)
+			}
+		}
+	}
+	h.mu.Unlock()
+	for _, c := range cs {
+		go c.shutdown(websocket.StatusNormalClosure, "slot_closed", "")
+	}
+}

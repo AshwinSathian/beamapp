@@ -246,11 +246,11 @@ gate fails, the owner decides whether to pause M1 and change the spec.
   `Service`: per-(slot, role) mint counts, UTC-day counter, kill switch until next UTC midnight. Step 3: PASS.
   Step 4: Commit `server: TURN minting (SRV-TURN)`.
 
-- [ ] **SRV-SIGNAL** WebSocket hub
+- [x] **SRV-SIGNAL** WebSocket hub
 
 **Files:** Modify `server/internal/signal/*.go`. Test: package `server/internal/signal`; fuzz target in the same
 package. Depends: SRV-SLOTS.
-- [ ] Step 1: fails. Step 2: per connection one reader and one writer goroutine; writer drains a buffered
+- [x] Step 1: fails. Step 2: per connection one reader and one writer goroutine; writer drains a buffered
   channel of capacity `queuePerSlot`; every write under a `writeTimeoutMs` context; `SetReadLimit`;
   ping/pong timers; resume tokens single-use and bound to (slot, role); forward `d` untouched. Add
   `FuzzEnvelope` over the JSON envelope parser if the test file does not already have one (new file
