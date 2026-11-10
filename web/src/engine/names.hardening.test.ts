@@ -134,11 +134,40 @@ describe('PathAllocator state and budget', () => {
     expect(code(() => a.allocate(['r.pdf', 'q'.repeat(250), 'z'.repeat(250)], 'file'))).toBeDefined();
     expect(a.allocate(['r.pdf'], 'file')).toEqual(['r (1).pdf']);
   });
+  it('children of a renamed parent share one directory', () => {
+    const a = new PathAllocator();
+    a.allocate(['x'], 'file');
+    expect(a.allocate(['X'], 'dir')).toEqual(['X (1)']);
+    expect(a.allocate(['X (1)', 'y'], 'file')).toEqual(['X (1) (1)', 'y']);
+    expect(a.allocate(['X (1)', 'z'], 'file')).toEqual(['X (1) (1)', 'z']);
+    expect(a.allocate(['X', 'w'], 'file')).toEqual(['X (1)', 'w']);
+    expect(a.allocate(['X (1) (1)', 'q'], 'file')).toEqual(['X (1) (1) (1)', 'q']);
+  });
+  it('children of a sanitised parent share one directory', () => {
+    const a = new PathAllocator();
+    expect(a.allocate(['con', 'a'], 'file')).toEqual(['_con', 'a']);
+    expect(a.allocate(['con', 'b'], 'file')).toEqual(['_con', 'b']);
+  });
+  it('a path_too_long after the dedupe loop does not advance the counter', () => {
+    const run = (withFail: boolean) => {
+      const a = new PathAllocator();
+      a.allocate(['x'], 'file');
+      a.allocate(['X'], 'dir');
+      a.allocate(['X (1) (1)'], 'file');
+      if (withFail) {
+        expect(code(() => a.allocate(['X (1)', 'q'.repeat(250), 'z'.repeat(250)], 'file'))).toBe(
+          'path_too_long',
+        );
+      }
+      return a.allocate(['X (1)', 'n'], 'file');
+    };
+    expect(run(true)).toEqual(run(false));
+  });
   it('an over-long extension is not an extension when deduping', () => {
     const a = new PathAllocator();
     const name = 'a.' + 'b'.repeat(250);
     expect(a.allocate([name], 'file')).toHaveLength(1);
-    expect(a.allocate([name], 'file')[0]).toMatch(/^a\.b+ \(1\)$|^a\.b* \(1\)$/);
+    expect(a.allocate([name], 'file')[0]).toBe('a.' + 'b'.repeat(249) + ' (1)');
   });
   it('empty segment list is bad_path', () => {
     expect(code(() => new PathAllocator().allocate([], 'file'))).toBe('bad_path');

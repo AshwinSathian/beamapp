@@ -33,7 +33,7 @@ describe('parseCtrl manifest page cap', () => {
   });
   it('rejects more than pageMaxEntries before parsing entries', () => {
     expect(() => parseCtrl(page(P.manifest.pageMaxEntries + 1))).toThrow(
-      expect.objectContaining({ code: 'bad_manifest' }),
+      expect.objectContaining({ code: 'bad_message' }),
     );
   });
   it('accepts exactly pageMaxEntries', () => {

@@ -134,8 +134,8 @@ export class PathAllocator {
         node.name = cand;
         pending.push(() => {
           parent.kids.set(fold(cand), node);
-          // Only an explicit dir entry (last segment) renamed by dedupe is followed by later children.
-          if (asDir && isLast && fold(cand) !== key) {
+          // Any dir segment renamed (by dedupe or sanitising) is aliased so later children follow it instead of splitting.
+          if (asDir && fold(cand) !== key) {
             node.renamed = true;
             parent.alias.set(key, node);
           }
