@@ -11,6 +11,8 @@ tail -n 20 /var/log/beamapp/heartbeat.log
 curl -s http://127.0.0.1:9091/debug/vars | python3 -m json.tool
 ```
 
+Note: `turn.revoked` in `/debug/vars` counts FAILED TURN credential revokes (Q43), not successful ones.
+
 Logs never contain IPs, tokens, invite tokens, passphrases, file names or signalling payloads. If you see one,
 that is a bug: rotate the log (`sudo newsyslog -F /var/log/beamapp/server.log`) and file it.
 

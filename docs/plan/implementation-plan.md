@@ -301,7 +301,7 @@ Every task below follows the same five steps unless it says otherwise:
 4. `make verify` → gate ok.
 5. Commit `<area>: <what> (<ID>)`.
 
-- [ ] **APP-ENV** Environment and capability facts
+- [x] **APP-ENV** Environment and capability facts
 
 **Files:** Modify `web/src/app/env.ts`. Test: `web/src/app/env.test.ts`.
 Notes: pure functions over injected `navigator`-like objects; user-agent list and `inAppName` values are in the file

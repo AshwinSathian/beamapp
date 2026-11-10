@@ -102,7 +102,8 @@ func serve(path string) error {
 	store.OnClose(func(id slots.ID, reason string) {
 		m.Inc("slot.close." + reason)
 		// RevokeSlot ignores ctx and gives each revoke its own timeout (Q40).
-		turnSvc.RevokeSlot(context.Background(), id)
+		// Async: hooks run inline in Sweep and in socket readers; a slow Cloudflare must not stall them. Bounded by RevokeSlot's own timeouts.
+		go turnSvc.RevokeSlot(context.Background(), id)
 	})
 	// Failed revokes are counted inside turn; copy new ones into metrics.TurnRevoked on each janitor tick (Q43).
 	var revMu sync.Mutex
@@ -152,7 +153,7 @@ func serve(path string) error {
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	// Selected non-secret fields only: Config holds TurnAPIToken.
-	log.Info("serving", "event", "start", "version", version, "listen", cfg.Listen, "dev", cfg.Dev, "turn", cfg.Turn.Enabled)
+	log.Info("serving", "event", "start", "version", version) // server.md 4 allows only event, slot, reason, status, dur_ms, version
 
 	select {
 	case err := <-errc:
