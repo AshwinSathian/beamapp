@@ -16,19 +16,47 @@
 //   close, abort or cancel.
 //   newStreamId(): b64u of 16 random bytes.
 import type { Clock, FileSink } from '../engine/io';
-import type { PageToWorker } from '../sw/streams';
+import { STREAM_PREFIX, type PageToWorker, type WorkerToPage } from '../sw/streams';
+import { b64uEncode, randomBytes } from '../engine/bytes';
+import { SinkError } from '../engine/errors';
+import { P } from '../engine/params';
 
 export interface PortLike {
   postMessage(msg: unknown, transfer?: Transferable[]): void;
   onmessage: ((ev: { data: unknown }) => void) | null;
 }
 
+const realClock: Clock = {
+  now: () => Date.now(),
+  setTimeout: (cb, ms) => {
+    return globalThis.setTimeout(cb, ms);
+  },
+  clearTimeout: (h) => {
+    globalThis.clearTimeout(h as ReturnType<typeof setTimeout>);
+  },
+};
+
 export function newStreamId(): string {
-  throw new Error('not implemented: SINK-SW');
+  return b64uEncode(randomBytes(16));
 }
 
+type State = 'open' | 'closing' | 'closed' | 'aborted' | 'cancelled';
+
 export class SwStreamSink implements FileSink {
-  static open(o: {
+  private credit = 0;
+  private offset = 0;
+  private state: State = 'open';
+  private ping: unknown;
+  private waiters: Array<() => void> = [];
+  private onClosed: { resolve: () => void; reject: (e: unknown) => void } | null = null;
+
+  private constructor(
+    private readonly port: PortLike,
+    private readonly id: string,
+    private readonly clock: Clock,
+  ) {}
+
+  static async open(o: {
     port: PortLike;
     id: string;
     filename: string;
@@ -37,15 +65,112 @@ export class SwStreamSink implements FileSink {
     startDownload: (url: string) => void;
     clock?: Clock;
   }): Promise<SwStreamSink> {
-    throw new Error('not implemented: SINK-SW');
+    const sink = new SwStreamSink(o.port, o.id, o.clock ?? realClock);
+    const ready = new Promise<void>((resolve, reject) => {
+      o.port.onmessage = (ev) => {
+        // The port is ours alone, but treat the payload as untrusted anyway.
+        const m = ev.data as Partial<WorkerToPage> | null;
+        if (typeof m !== 'object' || m === null || !('id' in m) || m.id !== o.id) return;
+        if (m.t === 'ready') resolve();
+        else sink.onWorker(m as WorkerToPage);
+        if (m.t === 'cancelled') reject(new SinkError('cancelled'));
+      };
+    });
+    try {
+      o.sendOpen(
+        o.size === undefined
+          ? { t: 'open', id: o.id, filename: o.filename }
+          : { t: 'open', id: o.id, filename: o.filename, size: o.size },
+      );
+      await ready;
+    } catch (e) {
+      o.port.onmessage = null;
+      throw e;
+    }
+    sink.schedulePing();
+    o.startDownload(STREAM_PREFIX + o.id);
+    return sink;
   }
-  write(offset: number, data: Uint8Array): Promise<void> {
-    throw new Error('not implemented: SINK-SW');
+
+  private onWorker(m: WorkerToPage): void {
+    if (m.t === 'credit') {
+      this.credit = m.bytes;
+      this.wake();
+    } else if (m.t === 'cancelled') {
+      this.finish('cancelled');
+    } else if (m.t === 'closed' && this.state === 'closing') {
+      this.state = 'closed';
+      this.stop();
+      this.onClosed?.resolve();
+    }
   }
+
+  private schedulePing(): void {
+    this.ping = this.clock.setTimeout(() => {
+      this.port.postMessage({ t: 'ping' } satisfies PageToWorker);
+      this.schedulePing();
+    }, P.sink.swKeepAliveMs);
+  }
+
+  private stop(): void {
+    this.clock.clearTimeout(this.ping);
+    this.port.onmessage = null;
+  }
+
+  private wake(): void {
+    const w = this.waiters;
+    this.waiters = [];
+    for (const f of w) f();
+  }
+
+  /** Terminal failure: stops pings, releases blocked writers (they re-check state) and a pending close. */
+  private finish(s: 'aborted' | 'cancelled'): void {
+    this.state = s;
+    this.stop();
+    this.wake();
+    this.onClosed?.reject(new SinkError(s === 'cancelled' ? 'cancelled' : 'write_failed'));
+  }
+
+  private isDead(): boolean {
+    return this.state !== 'open';
+  }
+
+  private fail(): SinkError {
+    return new SinkError(this.state === 'cancelled' ? 'cancelled' : 'write_failed');
+  }
+
+  async write(offset: number, data: Uint8Array): Promise<void> {
+    if (this.state !== 'open') throw this.fail();
+    if (offset !== this.offset) throw new SinkError('bad_offset');
+    this.offset += data.byteLength;
+    if (data.byteLength === 0) return;
+    // Take the buffer before waiting so a caller reusing `data` afterwards cannot change what we send.
+    const whole =
+      data.byteOffset === 0 &&
+      data.byteLength === data.buffer.byteLength &&
+      data.buffer instanceof ArrayBuffer;
+    const buf = whole ? data.buffer : data.slice().buffer;
+    while (this.credit <= 0) {
+      await new Promise<void>((r) => this.waiters.push(r));
+      if (this.isDead()) throw this.fail();
+    }
+    this.credit -= buf.byteLength;
+    this.port.postMessage({ t: 'chunk', id: this.id, data: buf } satisfies PageToWorker, [buf]);
+  }
+
   close(): Promise<void> {
-    throw new Error('not implemented: SINK-SW');
+    if (this.state !== 'open') return Promise.reject(this.fail());
+    this.state = 'closing';
+    const done = new Promise<void>((resolve, reject) => (this.onClosed = { resolve, reject }));
+    this.port.postMessage({ t: 'end', id: this.id } satisfies PageToWorker);
+    return done;
   }
+
   abort(): Promise<void> {
-    throw new Error('not implemented: SINK-SW');
+    if (this.state === 'closed' || this.state === 'aborted' || this.state === 'cancelled')
+      return Promise.resolve();
+    this.port.postMessage({ t: 'error', id: this.id } satisfies PageToWorker);
+    this.finish('aborted');
+    return Promise.resolve();
   }
 }

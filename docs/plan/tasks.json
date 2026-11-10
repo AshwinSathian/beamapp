@@ -513,7 +513,8 @@
         "go": [],
         "web": [
           "src/sinks/swstream.test.ts",
-          "src/sw/streams.test.ts"
+          "src/sw/streams.test.ts",
+          "src/sw/streams.hardening.test.ts"
         ]
       }
     },

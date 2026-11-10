@@ -378,7 +378,7 @@ partial entry is removed, and no further writes happen. Add the file to SINK-FSA
 Never open an existing file: probe without create and take the first free " (n)" name (fsa.ts header); abort
 removes only entries this sink created.
 
-- [ ] **SINK-SW** Service-worker stream sink and worker core
+- [x] **SINK-SW** Service-worker stream sink and worker core
 
 **Files:** Modify `web/src/sinks/swstream.ts`, `web/src/sw/streams.ts`, `web/src/sw/sw.ts`. Tests:
 `web/src/sinks/swstream.test.ts`, `web/src/sw/streams.test.ts`. Depends: ENG-NAMES.
