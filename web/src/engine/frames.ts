@@ -17,6 +17,13 @@ export interface FrameHeader {
 
 /** 24 bytes, protocol.md 4. */
 export function encodeHeader(h: FrameHeader): Uint8Array {
+  const u32 = (n: number) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
+  if (!u32(h.fileIdx) || !u32(h.epoch)) throw new RangeError('fileIdx/epoch must be u32');
+  if (h.chunkIdx < 0n || h.chunkIdx > 0xffffffffffffffffn) throw new RangeError('chunkIdx must be u64');
+  if (!u32(h.ctLen) || h.ctLen < TAG || h.ctLen > chunkPlaintext + TAG)
+    throw new RangeError('ctLen out of range');
+  if (h.type === FrameType.CTRL && (h.fileIdx !== 0 || h.epoch !== 0 || h.isFinal))
+    throw new RangeError('CTRL header must have fileIdx 0, epoch 0, isFinal false');
   const out = new Uint8Array(H);
   const v = new DataView(out.buffer);
   v.setUint8(0, P.protocol.version);

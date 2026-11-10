@@ -128,7 +128,8 @@
       "tests": {
         "go": [],
         "web": [
-          "src/engine/frames.test.ts"
+          "src/engine/frames.test.ts",
+          "src/engine/frames.hardening.test.ts"
         ]
       }
     },
