@@ -93,12 +93,6 @@ export class ReceiverEngine {
   /** First channel or a reconnect (engine.md 6). ks: the key schedule of a re-run handshake. */
   attach(channel: Channel, newKs?: KeySchedule): Promise<void> {
     if (this.over) return Promise.resolve();
-    if (this.closing) {
-      // The cancel{user} queued under the old channel is dropped by the Pipe: say it again, do not resume.
-      this.pipe.attach(channel, false);
-      this.pipe.ctrl({ type: 'cancel', reason: 'user' });
-      return this.pipe.flushed();
-    }
     // A key schedule equal to the current one is not new: resetting seq would reuse (key, nonce). Q-attach.
     const ks = newKs && !ctEqual(newKs.keys['data/s2r'], this.ks.keys['data/s2r']) ? newKs : undefined;
     if (ks) {
@@ -111,6 +105,15 @@ export class ReceiverEngine {
       this.keys.clear();
       this.minSeq = 0n;
     }
+    if (this.closing) {
+      // The cancel{user} queued under the old channel is dropped by the Pipe: say it again, do not resume.
+      const g = this.pipe.attach(channel, ks !== undefined);
+      channel.onClose(() => {
+        if (g === this.pipe.gen) this.pipe.dead = true;
+      });
+      this.pipe.ctrl({ type: 'cancel', reason: 'user' });
+      return this.pipe.flushed();
+    }
     const g = this.pipe.attach(channel, ks !== undefined);
     this.queuedData = 0;
     this.queuedBytes = 0;
@@ -120,12 +123,14 @@ export class ReceiverEngine {
     channel.onFrame((f) => {
       if (this.closing || this.over || g !== this.pipe.gen) return;
       // engine.md 5, Q21: DATA frames against the window, control frames by bytes.
+      if (f.length < MIN_FRAME || f.length > P.frame.maxMessage) {
+        this.fatal(new ProtocolError('bad_message'));
+        return;
+      }
       const isData = f[1] === FrameType.DATA;
-      const over =
-        f.length < MIN_FRAME ||
-        (isData
-          ? ++this.queuedData > P.transfer.windowChunks + DATA_SLACK
-          : (this.queuedBytes += charge(f)) > CTRL_BYTE_BUDGET);
+      const over = isData
+        ? ++this.queuedData > P.transfer.windowChunks + DATA_SLACK
+        : (this.queuedBytes += charge(f)) > CTRL_BYTE_BUDGET;
       if (over) {
         this.fatal(new ProtocolError('bad_message'));
         return;
@@ -320,6 +325,7 @@ export class ReceiverEngine {
         }
         sk = { f, s, written: 0 };
       } catch (e) {
+        if (this.isOver()) return;
         if (e instanceof SinkError && e.code === 'too_large_for_sink') {
           this.refuse(f);
           return;
@@ -417,7 +423,7 @@ export class ReceiverEngine {
 
   /** engine.md 4 rule 3: fileFailed{write_failed}, then cancel{error}; the session ends. */
   private async writeFailed(f: number, cause: unknown): Promise<void> {
-    if (this.over) return;
+    if (this.isOver()) return;
     this.over = true;
     const err =
       cause instanceof SinkError && cause.code === 'write_failed'
@@ -488,12 +494,9 @@ export class ReceiverEngine {
     if (this.over) return;
     this.over = true;
     this.pipe.ctrl({ type: 'cancel', reason: 'error' });
-    this.inbox = this.inbox
-      .then(() => this.abortSink().catch(() => undefined))
-      .then(() => {
-        this.end();
-        this.o.events.onError(e);
-      });
+    this.end();
+    this.o.events.onError(e);
+    this.inbox = this.inbox.then(() => this.abortSink()).catch(() => undefined);
   }
 }
 

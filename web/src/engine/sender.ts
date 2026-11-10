@@ -146,7 +146,11 @@ export class SenderEngine {
     channel.onFrame((f) => {
       if (this.over || g !== this.pipe.gen) return;
       // The receiver's frames are acks and a few control messages; a flood is a protocol violation (engine.md 5, Q21).
-      if (f.length < MIN_FRAME || (this.queuedBytes += charge(f)) > CTRL_BYTE_BUDGET) {
+      if (
+        f.length < MIN_FRAME ||
+        f.length > P.frame.maxMessage ||
+        (this.queuedBytes += charge(f)) > CTRL_BYTE_BUDGET
+      ) {
         this.fatal(new ProtocolError('bad_message'));
         return;
       }
