@@ -237,10 +237,10 @@ gate fails, the owner decides whether to pause M1 and change the spec.
   `SameOriginGuard(allowed ...string)`. Throttle: per-IP failures, global hourly counter → delay, never refuse
   globally. Step 3: PASS. Step 4: Commit `server: auth (SRV-AUTH)`.
 
-- [ ] **SRV-TURN** Cloudflare TURN client and caps
+- [x] **SRV-TURN** Cloudflare TURN client and caps
 
 **Files:** Modify `server/internal/turn/*.go`. Test: package `server/internal/turn`. Depends: SRV-SLOTS.
-- [ ] Step 1: fails. Step 2: `NewCloudflare`: POST
+- [x] Step 1: fails. Step 2: `NewCloudflare`: POST
   `https://rtc.live.cloudflare.com/v1/turn/keys/{keyID}/credentials/generate-ice-servers` with `{"ttl":N}`,
   expect 201, drop URLs on port 53, 5 s timeout; revoke via `.../credentials/{username}/revoke` expecting 204.
   `Service`: per-(slot, role) mint counts, UTC-day counter, kill switch until next UTC midnight. Step 3: PASS.
