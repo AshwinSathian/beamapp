@@ -143,7 +143,8 @@
       "tests": {
         "go": [],
         "web": [
-          "src/engine/messages.test.ts"
+          "src/engine/messages.test.ts",
+          "src/engine/messages.hardening.test.ts"
         ]
       }
     },

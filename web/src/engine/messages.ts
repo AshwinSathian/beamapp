@@ -5,6 +5,13 @@ import { b64uDecode, utf8 } from './bytes';
 import { ProtocolError } from './errors';
 import { P } from './params';
 
+// protocol.md 3: signalling field maxima and the sdpMLineIndex u16.
+const BUILD_MAX_CHARS = 64;
+const LABEL_MAX_CHARS = 80;
+const U16_MAX = 0xffff;
+// protocol.md 5: fileIdx, epoch and entry index are u32 on the wire.
+const U32_MAX = 0xffffffff;
+
 const bad = (what: string): never => {
   throw new ProtocolError('bad_message', what);
 };
@@ -23,8 +30,8 @@ const b64n = (v: unknown, n: number, what: string): string => {
   let len = -1;
   try {
     len = b64uDecode(s).length;
-  } catch {
-    /* fall through to bad() */
+  } catch (e) {
+    if (!(e instanceof ProtocolError)) throw e;
   }
   return len === n ? s : bad(what);
 };
@@ -152,7 +159,7 @@ export type CtrlMessage =
 
 function entry(v: unknown): ManifestEntry {
   const e = obj(v, 'entry');
-  const i = int(e.i, 'entry.i');
+  const i = int(e.i, 'entry.i', U32_MAX);
   const path = str(e.path, 'entry.path');
   if (e.kind === 'dir') return { i, kind: 'dir', path };
   if (e.kind !== 'file') return bad('entry.kind');
@@ -181,13 +188,12 @@ export function parseCtrl(json: unknown): CtrlMessage {
         type: 'open',
         commit: b64n(m.commit, 32, 'commit'),
         proto: int(m.proto, 'proto'),
-        build: str(m.build, 'build', 64),
+        build: str(m.build, 'build', BUILD_MAX_CHARS),
       };
     case 'manifest': {
       const page = int(m.page, 'page');
       const pages = int(m.pages, 'pages', Number.MAX_SAFE_INTEGER, 1);
-      if (page >= pages || !Array.isArray(m.entries) || m.entries.length > P.manifest.pageMaxEntries)
-        return bad('manifest');
+      if (page >= pages || !Array.isArray(m.entries)) return bad('manifest');
       return { type: 'manifest', page, pages, entries: m.entries.map(entry) };
     }
     case 'accept':
@@ -200,13 +206,17 @@ export function parseCtrl(json: unknown): CtrlMessage {
     case 'decline':
       return { type: 'decline' };
     case 'ack':
-      return { type: 'ack', fileIdx: int(m.fileIdx, 'fileIdx'), next: int(m.next, 'next') };
+      return { type: 'ack', fileIdx: int(m.fileIdx, 'fileIdx', U32_MAX), next: int(m.next, 'next') };
     case 'resume':
-      return { type: 'resume', epoch: int(m.epoch, 'epoch') };
+      return { type: 'resume', epoch: int(m.epoch, 'epoch', U32_MAX) };
     case 'position':
-      return { type: 'position', fileIdx: int(m.fileIdx, 'fileIdx'), next: int(m.next, 'next') };
+      return { type: 'position', fileIdx: int(m.fileIdx, 'fileIdx', U32_MAX), next: int(m.next, 'next') };
     case 'fileFailed':
-      return { type: 'fileFailed', fileIdx: int(m.fileIdx, 'fileIdx'), reason: fileFailReason(m.reason) };
+      return {
+        type: 'fileFailed',
+        fileIdx: int(m.fileIdx, 'fileIdx', U32_MAX),
+        reason: fileFailReason(m.reason),
+      };
     case 'text': {
       const body = str(m.body, 'body');
       return utf8(body).length <= P.transfer.textMaxBytes ? { type: 'text', body } : bad('body');
@@ -220,7 +230,7 @@ export function parseCtrl(json: unknown): CtrlMessage {
         type: 'done',
         digests: m.digests.map((d) => {
           const o = obj(d, 'digest');
-          return { fileIdx: int(o.fileIdx, 'fileIdx'), blake3: b64n(o.blake3, 32, 'blake3') };
+          return { fileIdx: int(o.fileIdx, 'fileIdx', U32_MAX), blake3: b64n(o.blake3, 32, 'blake3') };
         }),
       };
     }
@@ -243,7 +253,7 @@ function ice(v: unknown): IceInit {
   if (o.candidate !== undefined) out.candidate = str(o.candidate, 'candidate');
   if (o.sdpMid !== undefined) out.sdpMid = nullableStr(o.sdpMid, 'sdpMid');
   if (o.sdpMLineIndex !== undefined)
-    out.sdpMLineIndex = o.sdpMLineIndex === null ? null : int(o.sdpMLineIndex, 'sdpMLineIndex', 65535);
+    out.sdpMLineIndex = o.sdpMLineIndex === null ? null : int(o.sdpMLineIndex, 'sdpMLineIndex', U16_MAX);
   if (o.usernameFragment !== undefined) out.usernameFragment = nullableStr(o.usernameFragment, 'ufrag');
   return out;
 }
@@ -253,7 +263,7 @@ export function parseSealedSig(json: unknown): SealedSigMessage {
   const m = obj(json, 'sig');
   switch (m.type) {
     case 'peerInfo':
-      return { type: 'peerInfo', label: str(m.label, 'label', 80) };
+      return { type: 'peerInfo', label: str(m.label, 'label', LABEL_MAX_CHARS) };
     case 'allow':
       return { type: 'allow' };
     case 'deny':
@@ -278,7 +288,7 @@ export function parsePlainSig(json: unknown): PlainSigMessage {
       type: 'hello',
       pk: b64n(m.pk, 65, 'pk'),
       proto: int(m.proto, 'proto'),
-      build: str(m.build, 'build', 64),
+      build: str(m.build, 'build', BUILD_MAX_CHARS),
     };
   if (m.type === 'confirm') return { type: 'confirm', tag: b64n(m.tag, 32, 'tag') };
   return bad('type');
