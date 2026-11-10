@@ -99,4 +99,4 @@ memory). Global attempts beyond 60 per hour are delayed by 10 s each, never refu
 
 ## Cloudflare rate-limit rule for /api/login
 
-The server serialises logins and caps its queue (open-questions Q42), but no server-side design can promise the owner is never locked out by a distributed attacker. In the Cloudflare dashboard add a rate-limiting rule (WAF > Rate limiting rules) on `URI Path equals /api/login`, for example 10 requests per 10 minutes per IP, action Block, and a Managed Challenge for the path if available.
+The server serialises logins and caps its queue (open-questions Q42), but no server-side design can promise the owner is never locked out by a distributed attacker. In the Cloudflare dashboard add a rate-limiting rule (WAF > Rate limiting rules) on `URI Path equals /api/login`, for example 10 requests per 10 minutes per IP, action Block. Do not use a Managed Challenge on `/api/login`: it cannot be solved by a `fetch` POST and would block every login. Any challenge belongs on the HTML page `/` instead.

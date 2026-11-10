@@ -277,15 +277,15 @@ Depends: SRV-AUTH, SRV-SLOTS, SRV-TURN, SRV-SIGNAL, SRV-WEB, SRV-CONFIG.
   server.md 2 table. Step 3: PASS. Step 4: Commit
   `server: HTTP API (SRV-HTTP)`.
 
-- [ ] **SRV-MAIN** Binary wiring and smoke
+- [x] **SRV-MAIN** Binary wiring and smoke
 
 **Files:** Modify `server/cmd/beamapp/main.go`. Create `server/cmd/beamapp/main_test.go`. Depends: SRV-HTTP.
-- [ ] Step 1: Write `main_test.go` (already owned by SRV-MAIN in tasks.json): build the binary into a temp dir;
+- [x] Step 1: Write `main_test.go` (already owned by SRV-MAIN in tasks.json): build the binary into a temp dir;
   write a temp dev config (`dev: true`, a random free loopback port, `origin: http://127.0.0.1:<port>`,
   `drainMs: 500`, `turn.enabled: false`); run `serve -config`; poll `/healthz` until 200 (≤ 5 s, using
   `testutil.Eventually`); send SIGTERM and assert exit 0 within `drainMs + 6 s` (drain plus the 5 s shutdown
   context); assert `version` prints a non-empty line.
-- [ ] Step 2: Make it pass (the wiring exists; fix what the test reveals). Step 3: `make build` produces
+- [x] Step 2: Make it pass (the wiring exists; fix what the test reveals). Step 3: `make build` produces
   `bin/beamapp`. Step 4: Commit `server: main wiring and smoke test (SRV-MAIN)`.
 
 ### Web platform — read docs/spec/frontend.md and sinks.md first

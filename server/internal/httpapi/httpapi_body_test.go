@@ -26,7 +26,7 @@ func TestAPIRootNotFoundJSONAndNosniff(t *testing.T) {
 	}
 }
 
-func TestGarbageInviteIs401EvenWhenDraining(t *testing.T) {
+func TestGarbageInviteIs401BeforeCapacity(t *testing.T) {
 	defer testutil.Recover(t)
 	a := newApp(t)
 	expect(t, a.do("POST", "/api/slots", "", map[string]string{"Authorization": "Invite AAAAAAAAAAAAAAAAAAAAAA"}), 401, "unauthorized")

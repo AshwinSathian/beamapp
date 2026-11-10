@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -100,10 +101,19 @@ func serve(path string) error {
 	hub := sig.NewHub(store, c, m)
 	store.OnClose(func(id slots.ID, reason string) {
 		m.Inc("slot.close." + reason)
-		ctx, cancel := context.WithTimeout(context.Background(), turn.RequestTimeout)
-		defer cancel()
-		turnSvc.RevokeSlot(ctx, id)
+		// RevokeSlot ignores ctx and gives each revoke its own timeout (Q40).
+		turnSvc.RevokeSlot(context.Background(), id)
 	})
+	// Failed revokes are counted inside turn; copy new ones into metrics.TurnRevoked on each janitor tick (Q43).
+	var revMu sync.Mutex
+	var revSeen int64
+	syncRevokeErrs := func() {
+		revMu.Lock()
+		defer revMu.Unlock()
+		for n := turnSvc.RevokeErrors(); revSeen < n; revSeen++ {
+			m.Inc(metrics.TurnRevoked)
+		}
+	}
 
 	router := httpapi.NewRouter(httpapi.Deps{
 		Config: cfg, Clock: c, Store: store,
@@ -130,6 +140,7 @@ func serve(path string) error {
 				return
 			case <-t.C:
 				store.Sweep()
+				syncRevokeErrs()
 			}
 		}
 	}()
@@ -140,7 +151,8 @@ func serve(path string) error {
 	}()
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
-	log.Info("serving", "event", "start", "version", version)
+	// Selected non-secret fields only: Config holds TurnAPIToken.
+	log.Info("serving", "event", "start", "version", version, "listen", cfg.Listen, "dev", cfg.Dev, "turn", cfg.Turn.Enabled)
 
 	select {
 	case err := <-errc:

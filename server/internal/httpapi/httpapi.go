@@ -270,12 +270,13 @@ func (a *api) createSlot(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		// Read-only invite check first, so capacity answers (503/429) never tell a prober that a token is live.
-		if err := a.Invites.Check(token); err != nil {
-			a.inviteErr(w, err)
+		// Redeem limiter first (server.md 2: it applies with an invite), then the read-only check, so capacity
+		// answers (503/429) never tell a prober that a token is live.
+		if a.limited(w, r, a.redeem) {
 			return
 		}
-		if a.limited(w, r, a.redeem) {
+		if err := a.Invites.Check(token); err != nil {
+			a.inviteErr(w, err)
 			return
 		}
 		// Capacity first: a 503/429 must not burn the invite (Q41).
