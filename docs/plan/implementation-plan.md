@@ -205,10 +205,10 @@ gate fails, the owner decides whether to pause M1 and change the spec.
 
 ### Server (server/internal) — read docs/spec/server.md (all of it, including section 6) first
 
-- [ ] **SRV-CONFIG** Config loading and owner hash writing
+- [x] **SRV-CONFIG** Config loading and owner hash writing
 
 **Files:** Modify `server/internal/config/*.go`. Test: package `server/internal/config`.
-- [ ] Step 1: `make test-task T=SRV-CONFIG` → fails. Step 2: Implement `Load` (JSON, defaults, loopback-only
+- [x] Step 1: `make test-task T=SRV-CONFIG` → fails. Step 2: Implement `Load` (JSON, defaults, loopback-only
   listen unless dev, origin rules, file-mode check unless dev, TURN token file read) and `SetOwnerHash` (temp file
   in the same dir, `fsync`, `chmod 0600`, `chown` to the original uid/gid, `rename`). `Config.DrainTimeout()` returns `drainMs` only when dev and > 0, otherwise
   `spec.P.Server.DrainMs`. Step 3: PASS.
