@@ -197,7 +197,8 @@ function finish(
       reason: phase === 'failed' ? 'error' : phase === 'cancelled' ? 'cancel' : 'done',
     });
   }
-  return { state: { ...s, phase, error }, effects };
+  // Terminal phases drop the receiver token; the bye effect is already built.
+  return { state: { ...s, phase, error, receiverToken: null }, effects };
 }
 
 export function receiverReducer(s: ReceiverState, e: ReceiverEvent): ReceiverStep {

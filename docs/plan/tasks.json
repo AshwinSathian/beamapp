@@ -390,7 +390,8 @@
       "tests": {
         "go": [],
         "web": [
-          "src/flows/sender.test.ts"
+          "src/flows/sender.test.ts",
+          "src/flows/sender.svelte.test.ts"
         ]
       }
     },
@@ -404,7 +405,8 @@
       "tests": {
         "go": [],
         "web": [
-          "src/flows/receiver.test.ts"
+          "src/flows/receiver.test.ts",
+          "src/flows/receiver.svelte.test.ts"
         ]
       }
     },
