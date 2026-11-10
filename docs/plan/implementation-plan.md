@@ -259,10 +259,10 @@ package. Depends: SRV-SLOTS.
   12,288-byte `d` limit (`too_large`, 1008), and replace a live socket on a valid rejoin (old socket closed 1000
   'replaced', no peer notice). Step 3: PASS with `-race`; `make fuzz`. Step 4: Commit `server: signalling hub (SRV-SIGNAL)`.
 
-- [ ] **SRV-WEB** Static files and security headers
+- [x] **SRV-WEB** Static files and security headers
 
 **Files:** Modify `server/internal/web/*.go`. Test: package `server/internal/web`.
-- [ ] Step 1: fails. Step 2: headers exactly security.md 4 and server.md 3/6 (CSP built from origin, dev
+- [x] Step 1: fails. Step 2: headers exactly security.md 4 and server.md 3/6 (CSP built from origin, dev
   additions); cache rules by path; SPA fallback for `/r/*` and `/i/*`; 503 when `dist` is empty.
   Step 3: PASS. Step 4: Commit `server: static and headers (SRV-WEB)`.
 
