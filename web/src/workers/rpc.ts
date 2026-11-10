@@ -16,8 +16,12 @@
 //   - drop `frameOut` events that arrive after the data channel closed, until `channelOpened` resolves for the next one;
 //   - emit `buffered` after every send (the worker's bufferedAmount is the last report plus bytes sent since);
 //   - emit `drain` when the channel's bufferedamountlow fires, and `channelClosed` on close;
-//   - close the RTCDataChannel on the worker's `done` / `error` events and treat the worker as finished: one worker
-//     serves one session, every method then rejects `bad_state`.
+//   - `channelOpened` is called only AFTER `peerConfirm` resolved (the engine attaches when both have happened);
+//   - on `error`, and on the RECEIVER's `done`, close the RTCDataChannel and treat the worker as finished: one worker
+//     serves one session, every method then rejects `bad_state`. The receiver sends nothing after its own done;
+//   - on the SENDER's `done`, do NOT close the channel and keep relaying `frameOut` (the sealed `done` frame is
+//     posted after the event, and a reconnect re-sends it, engine.md 6). Keep the channel and worker until the
+//     receiver closes the channel or leaves (or a grace timeout), then call `cancel`, which ends the worker.
 import { HandshakeError, ProtocolError, SinkError } from '../engine/errors';
 import { AppError, isErrorCode } from '../flows/errors';
 import type { CtrlManifest, FileFailReason, SealedSigMessage } from '../engine/messages';
@@ -54,6 +58,7 @@ const PROTOCOL_CODES = [
   'bad_ctrl_header',
   'bad_final',
   'bad_flags',
+  'bad_base64',
   'bad_kind',
   'bad_length',
   'bad_manifest',
@@ -80,6 +85,7 @@ const SINK_CODES = [
   'bad_path',
   'cancelled',
   'disk_full',
+  'folder_blocked',
   'path_too_long',
   'permission',
   'size_mismatch',

@@ -187,18 +187,30 @@ export function createWorkerHost(port: RpcPort): void {
       if (f.kind !== 0 || f.msg.type !== 'hello') throw new ProtocolError('bad_kind');
       if (f.msg.proto !== s.proto) throw new AppError('proto_mismatch');
       const peerPk = b64uDecode(f.msg.pk);
-      const ikm = await ecdh(s.eph.privateKey, peerPk);
-      const mine = s.eph.publicRaw;
-      const ks = await deriveKeySchedule({
-        kLink: s.kLink as Uint8Array,
-        slotId: s.slotId as Uint8Array,
-        pkS: s.role === 's' ? mine : peerPk,
-        pkR: s.role === 's' ? peerPk : mine,
-        ikm,
-      });
-      ikm.fill(0);
+      // Captured at entry: a re-init or end while awaiting must not mix schedules (checked after every await).
+      const { gen, eph, role, kLink, slotId } = s;
+      const ikm = await ecdh(eph.privateKey, peerPk);
+      const mine = eph.publicRaw;
+      let ks: KeySchedule;
+      try {
+        stale(gen);
+        ks = await deriveKeySchedule({
+          kLink: kLink as Uint8Array,
+          slotId: slotId as Uint8Array,
+          pkS: role === 's' ? mine : peerPk,
+          pkR: role === 's' ? peerPk : mine,
+          ikm,
+        });
+      } finally {
+        ikm.fill(0);
+      }
+      if (s.ended || gen !== s.gen || hasKs()) {
+        wipe(ks);
+        throw new ProtocolError('bad_state');
+      }
       s.ks = ks;
-      const tag = await confirmTag(ks, s.role);
+      const tag = await confirmTag(ks, role);
+      stale(gen);
       return { confirm: encodePlainSig({ type: 'confirm', tag: b64uEncode(tag) }) };
     },
 
@@ -280,7 +292,8 @@ export function createWorkerHost(port: RpcPort): void {
           onDone: () => {
             rpc.emit('progress', { doneBytes: total, ackedBytes: total, totalBytes: total });
             rpc.emit('done', {});
-            endSession();
+            // Not terminal: engine.md 3 rule 4 / 6 re-send done on a reconnect. The main thread ends the worker
+            // with `cancel` once the receiver closed the channel (a no-op in engine state done).
           },
           onError: fail,
         },
@@ -415,6 +428,10 @@ export function createWorkerHost(port: RpcPort): void {
   function live(): void {
     if (s.ended) throw new ProtocolError('bad_state');
   }
+  /** Read through a function so TS does not narrow s.ks across awaits. */
+  function hasKs(): boolean {
+    return s.ks !== undefined;
+  }
   function stale(gen: number): void {
     if (s.ended || gen !== s.gen) throw new ProtocolError('bad_state');
   }
@@ -422,7 +439,7 @@ export function createWorkerHost(port: RpcPort): void {
   /** Attach the engine to the open channel; a re-run handshake's confirmed schedule is passed as newKs (engine.md 6). */
   function attach(): void {
     const { engine, channel, ks } = s;
-    if (!engine || !channel || !ks || !s.confirmed) return;
+    if (!engine || !channel || channel.closed || !ks || !s.confirmed) return;
     if (s.attachedTo === channel && s.attachedKs === ks) return;
     const old = s.attachedKs;
     s.attachedTo = channel;
