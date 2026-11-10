@@ -24,6 +24,7 @@
 //     Every rejection from a handle or writable goes through mapFsError.
 import type { FileSink } from '../engine/io';
 import { SinkError } from '../engine/errors';
+import { P } from '../engine/params';
 
 /** Slice size for read-back verification reads (sinks.md 6, frontend.md 8). */
 export const READBACK_SLICE_BYTES = 4 * 1024 * 1024;
@@ -133,12 +134,11 @@ export class FsaFileSink implements FileSink {
   }
 }
 
-const MAX_NAME_BYTES = 255;
 const utf8 = new TextEncoder();
 
 /** stem + suffix within 255 UTF-8 bytes: the stem is cut at a code-point boundary (sinks.md 2). */
 function fitName(stem: string, suffix: string): string {
-  let room = MAX_NAME_BYTES - utf8.encode(suffix).length;
+  let room = P.manifest.maxNameBytes - utf8.encode(suffix).length;
   let out = '';
   for (const ch of stem) {
     room -= utf8.encode(ch).length;
