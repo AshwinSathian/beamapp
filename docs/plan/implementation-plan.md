@@ -307,7 +307,7 @@ Every task below follows the same five steps unless it says otherwise:
 Notes: pure functions over injected `navigator`-like objects; user-agent list and `inAppName` values are in the file
 header. Feature tests before user-agent tests (sinks.md 1).
 
-- [ ] **APP-ROUTER** History router and fragment handling
+- [x] **APP-ROUTER** History router and fragment handling
 
 **Files:** Modify `web/src/app/router.ts`. Test: `web/src/app/router.test.ts`. Depends: ENG-BYTES.
 Notes: read `location.hash` once, decode with `b64uDecode`, then `history.replaceState(null, '', pathname)` before

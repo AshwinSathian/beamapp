@@ -1,3 +1,5 @@
+import { b64uDecode, b64uEncode } from '../engine/bytes';
+
 // Tiny history router (frontend.md 2). No hash routing: the hash carries K_link.
 //
 // parseRoute(pathname, hash), pure:
@@ -37,38 +39,76 @@ export interface HistoryLike {
   pushState(data: unknown, unused: string, url: string): void;
 }
 
+const ID = /^[A-Za-z0-9_-]{22}$/;
+const STATIC: Record<string, Route> = {
+  '/': { name: 'home' },
+  '/login': { name: 'login' },
+  '/invites': { name: 'invites' },
+};
+
+function kLinkOf(hash: string): Uint8Array | null {
+  try {
+    const k = b64uDecode(hash.startsWith('#') ? hash.slice(1) : hash);
+    return k.length === 16 ? k : null;
+  } catch {
+    return null;
+  }
+}
+
 export function parseRoute(pathname: string, hash: string): Route {
-  throw new Error('not implemented: APP-ROUTER');
+  const p = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+  const fixed = STATIC[p];
+  if (fixed) return fixed;
+  const m = /^\/([ri])\/([^/]*)$/.exec(p);
+  const id = m?.[2] ?? '';
+  if (!m || !ID.test(id)) return { name: 'notFound' };
+  return m[1] === 'r'
+    ? { name: 'receive', slotId: id, kLink: kLinkOf(hash) }
+    : { name: 'guest', inviteToken: id };
 }
 
 export function readInitialRoute(location: LocationLike, history: HistoryLike): Route {
-  throw new Error('not implemented: APP-ROUTER');
+  const route = parseRoute(location.pathname, location.hash);
+  // Strip before returning (and so before any network call): the fragment is key material (security.md).
+  if (location.hash !== '') history.replaceState(null, '', location.pathname);
+  return route;
 }
 
 export function receiveUrl(origin: string, slotId: string, kLink: Uint8Array): string {
-  throw new Error('not implemented: APP-ROUTER');
+  return `${origin}/r/${slotId}#${b64uEncode(kLink)}`;
 }
 
 export function restoreLink(history: HistoryLike, slotId: string, kLink: Uint8Array): void {
-  throw new Error('not implemented: APP-ROUTER');
+  history.replaceState(null, '', `/r/${slotId}#${b64uEncode(kLink)}`);
 }
 
 export class Router {
-  constructor(o: {
-    location: LocationLike;
-    history: HistoryLike;
-    /** Registers the popstate listener (window.addEventListener('popstate', cb) in the app). */
-    onPopState: (cb: () => void) => void;
-  }) {
-    throw new Error('not implemented: APP-ROUTER');
+  #current: Route;
+  #listeners: ((r: Route) => void)[] = [];
+  #location: LocationLike;
+  #history: HistoryLike;
+
+  constructor(o: { location: LocationLike; history: HistoryLike; onPopState: (cb: () => void) => void }) {
+    this.#location = o.location;
+    this.#history = o.history;
+    this.#current = readInitialRoute(o.location, o.history);
+    // Hash ignored here: a K_link is only read at startup.
+    o.onPopState(() => {
+      this.#set(parseRoute(this.#location.pathname, ''));
+    });
   }
   get current(): Route {
-    throw new Error('not implemented: APP-ROUTER');
+    return this.#current;
   }
   navigate(path: string): void {
-    throw new Error('not implemented: APP-ROUTER');
+    this.#history.pushState(null, '', path);
+    this.#set(parseRoute(path, ''));
   }
   onChange(cb: (r: Route) => void): void {
-    throw new Error('not implemented: APP-ROUTER');
+    this.#listeners.push(cb);
+  }
+  #set(r: Route): void {
+    this.#current = r;
+    for (const cb of this.#listeners) cb(r);
   }
 }
