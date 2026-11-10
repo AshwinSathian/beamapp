@@ -64,7 +64,11 @@ func NewCloudflare(keyID, apiToken string, hc *http.Client) Minter {
 	if hc == nil {
 		hc = http.DefaultClient
 	}
-	return &cloudflare{keyID: keyID, token: apiToken, hc: hc}
+	// Never follow redirects: the Bearer token must not travel to another URL (or scheme). A 3xx then fails
+	// the status check as ErrUpstream.
+	c := *hc
+	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &cloudflare{keyID: keyID, token: apiToken, hc: &c}
 }
 
 type cloudflare struct {
@@ -126,6 +130,9 @@ func (c *cloudflare) Mint(ctx context.Context, ttl time.Duration) ([]ICEServer, 
 		}
 		s.URLs = keep
 		if s.Username != "" {
+			if user != "" && user != s.Username {
+				return nil, "", fmt.Errorf("%w: ambiguous TURN username", ErrUpstream)
+			}
 			user = s.Username
 		}
 		servers = append(servers, s)
@@ -155,31 +162,40 @@ type peerKey struct {
 	role slots.Role
 }
 
+// slotTurn is the per-slot state. closed is set by RevokeSlot while mints are still in flight, so those
+// mints revoke their own credential on completion instead of leaking it.
+type slotTurn struct {
+	users    []string
+	inflight int
+	closed   bool
+}
+
 // Service enforces the caps in params.turn and the kill switch.
 type Service struct {
 	clock clock.Clock
 	m     Minter
 
-	mu        sync.Mutex
-	perPeer   map[peerKey]int
-	users     map[slots.ID][]string
-	day       time.Time // UTC midnight of the day `daily` counts
-	daily     int
-	manualOff bool
-	capUntil  time.Time // kill switch from the daily cap, until this instant
+	mu         sync.Mutex
+	perPeer    map[peerKey]int
+	slotsState map[slots.ID]*slotTurn
+	day        time.Time // UTC midnight of the day `daily` counts
+	daily      int
+	manualOff  bool
+	capUntil   time.Time // kill switch from the daily cap, until this instant
 
 	revokeErrs atomic.Int64
 }
 
 // NewService: m may be nil (no key configured), in which case ForSlot always returns ErrDisabled.
 func NewService(m Minter, c clock.Clock) *Service {
-	return &Service{clock: c, m: m, perPeer: map[peerKey]int{}, users: map[slots.ID][]string{}}
+	return &Service{clock: c, m: m, perPeer: map[peerKey]int{}, slotsState: map[slots.ID]*slotTurn{}}
 }
 
 // ForSlot mints credentials with TTL turn.credentialTtlSec for (id, role).
-// ErrDisabled when the kill switch is on or m is nil; ErrSlotCap after turn.maxMintsPerPeerPerSlot for that
-// (id, role); ErrDailyCap when turn.dailyMintCap mints already happened in the current UTC day, which also
-// turns the kill switch on until the next UTC midnight (then it turns itself off).
+// ErrDisabled when the kill switch is on, m is nil or the slot is being revoked; ErrSlotCap after
+// turn.maxMintsPerPeerPerSlot for that (id, role); ErrDailyCap when turn.dailyMintCap mints already happened
+// in the current UTC day, which also turns the kill switch on until the next UTC midnight (then it turns
+// itself off).
 func (s *Service) ForSlot(ctx context.Context, id slots.ID, role slots.Role) ([]ICEServer, error) {
 	if s.m == nil {
 		return nil, ErrDisabled
@@ -190,11 +206,12 @@ func (s *Service) ForSlot(ctx context.Context, id slots.ID, role slots.Role) ([]
 
 	// Reserve both counters before the network call so concurrent requests cannot overshoot a cap.
 	s.mu.Lock()
-	if !day.Equal(s.day) {
+	if day.After(s.day) { // a backward clock jump must not reset the count
 		s.day, s.daily = day, 0
 	}
+	st := s.slotsState[id]
 	switch {
-	case s.manualOff || now.Before(s.capUntil):
+	case s.manualOff || now.Before(s.capUntil) || (st != nil && st.closed):
 		s.mu.Unlock()
 		return nil, ErrDisabled
 	case s.perPeer[k] >= spec.P.Turn.MaxMintsPerPeerPerSlot:
@@ -205,48 +222,94 @@ func (s *Service) ForSlot(ctx context.Context, id slots.ID, role slots.Role) ([]
 		s.mu.Unlock()
 		return nil, ErrDailyCap
 	}
+	if st == nil {
+		st = &slotTurn{}
+		s.slotsState[id] = st
+	}
+	st.inflight++
 	s.perPeer[k]++
 	s.daily++
 	s.mu.Unlock()
 
 	servers, user, err := s.m.Mint(ctx, time.Duration(spec.P.Turn.CredentialTTLSec)*time.Second)
+	revokeNow := ""
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err != nil {
+	st.inflight--
+	switch {
+	case st.closed: // RevokeSlot already dropped the counters; this credential is ours to revoke
+		if err == nil {
+			revokeNow = user
+		}
+		if st.inflight == 0 {
+			delete(s.slotsState, id)
+		}
+	case err != nil:
 		s.perPeer[k]--
 		if s.day.Equal(day) { // a UTC rollover during the call already reset the counter
 			s.daily--
 		}
+	default:
+		st.users = append(st.users, user)
+	}
+	s.mu.Unlock()
+	if revokeNow != "" {
+		s.revoke(revokeNow)
+		return nil, ErrDisabled
+	}
+	if err != nil {
 		return nil, err
 	}
-	s.users[id] = append(s.users[id], user)
 	return servers, nil
 }
 
-// RevokeSlot revokes every username minted for the slot. Errors are counted, not returned.
-func (s *Service) RevokeSlot(ctx context.Context, id slots.ID) {
+// revoke gives each username its own RequestTimeout so one slow call cannot starve the rest.
+func (s *Service) revoke(user string) {
+	ctx, cancel := context.WithTimeout(context.Background(), RequestTimeout)
+	defer cancel()
+	if err := s.m.Revoke(ctx, user); err != nil {
+		s.revokeErrs.Add(1)
+	}
+}
+
+// RevokeSlot revokes every username minted for the slot, and marks it closed so mints still in flight revoke
+// themselves. Errors are counted (RevokeErrors), not returned. ctx is unused: each revoke has its own timeout.
+func (s *Service) RevokeSlot(_ context.Context, id slots.ID) {
 	s.mu.Lock()
-	users := s.users[id]
-	delete(s.users, id)
+	var users []string
+	if st := s.slotsState[id]; st != nil {
+		st.closed = true
+		users, st.users = st.users, nil
+		if st.inflight == 0 {
+			delete(s.slotsState, id)
+		}
+	}
 	delete(s.perPeer, peerKey{id, slots.Sender})
 	delete(s.perPeer, peerKey{id, slots.Receiver})
 	s.mu.Unlock()
 	if s.m == nil {
 		return
 	}
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 4) // bounded: a slot holds at most a handful of usernames
 	for _, u := range users {
-		if err := s.m.Revoke(ctx, u); err != nil {
-			s.revokeErrs.Add(1)
-		}
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			s.revoke(u)
+		}()
 	}
+	wg.Wait()
 }
 
-// SetKillSwitch turns minting off (true) or on (false) until changed again.
+// RevokeErrors counts failed revokes (for metrics.TurnRevoked).
+func (s *Service) RevokeErrors() int64 { return s.revokeErrs.Load() }
+
+// SetKillSwitch turns minting off (true) or on (false) until changed again. It only affects the manual switch;
+// the daily-cap switch always runs to the next UTC midnight (the daily cap is the only spend control).
 func (s *Service) SetKillSwitch(on bool) {
 	s.mu.Lock()
 	s.manualOff = on
-	if !on {
-		s.capUntil = time.Time{}
-	}
 	s.mu.Unlock()
 }
