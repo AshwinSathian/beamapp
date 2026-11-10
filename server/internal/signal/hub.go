@@ -60,7 +60,9 @@ type Hub struct {
 	rooms   map[slots.ID]*room
 	resumes map[string]ref
 	conns   map[*conn]struct{}
-	empty   chan struct{} // closed when conns becomes empty; non-nil only while Drain waits
+	pre     int           // registered sockets that have not finished their first message yet
+	bg      int           // shutdown goroutines in flight (see async)
+	empty   chan struct{} // closed when conns and bg become empty; non-nil only while Drain waits
 }
 
 func NewHub(store *slots.Store, c clock.Clock, m *metrics.M) *Hub {
@@ -105,14 +107,46 @@ func (h *Hub) Drain(ctx context.Context) {
 		go func() { defer wg.Done(); c.shutdown(CloseRestart, "restart", "") }()
 	}
 	wg.Wait()
-	// Every handler is now unwinding; closing handshakes are bounded by the library (5 s).
-	h.waitEmpty(context.Background())
+	// Every handler is now unwinding; closing handshakes are bounded by the library (5 s), and no socket can
+	// register any more (ServeHTTP checks draining under mu), so this wait is finite. ctx is already done
+	// here, so it gets its own bound; leak_test.go requires an empty hub when Drain returns.
+	gctx, gcancel := context.WithTimeout(context.Background(), 7*time.Second)
+	defer gcancel()
+	h.waitEmpty(gctx)
+}
+
+// maxPreJoin caps sockets that are upgraded but have not yet sent a valid first message; beyond it new
+// upgrades get rate_limited. ponytail: global cap, per-IP caps if one IP ever starves honest joins.
+const maxPreJoin = 256
+
+// async runs f in a goroutine that Drain waits for. Must be called without h.mu.
+func (h *Hub) async(f func()) {
+	h.mu.Lock()
+	h.bg++
+	h.mu.Unlock()
+	go func() {
+		defer func() {
+			h.mu.Lock()
+			h.bg--
+			h.signalEmpty()
+			h.mu.Unlock()
+		}()
+		f()
+	}()
+}
+
+// signalEmpty wakes Drain when nothing is left. Caller holds h.mu.
+func (h *Hub) signalEmpty() {
+	if len(h.conns) == 0 && h.bg == 0 && h.empty != nil {
+		close(h.empty)
+		h.empty = nil
+	}
 }
 
 // waitEmpty blocks until no connections remain (true) or ctx ends (false).
 func (h *Hub) waitEmpty(ctx context.Context) bool {
 	h.mu.Lock()
-	if len(h.conns) == 0 {
+	if len(h.conns) == 0 && h.bg == 0 {
 		h.mu.Unlock()
 		return true
 	}
@@ -145,6 +179,6 @@ func (h *Hub) slotClosed(id slots.ID, _ string) {
 	}
 	h.mu.Unlock()
 	for _, c := range cs {
-		go c.shutdown(websocket.StatusNormalClosure, "slot_closed", "")
+		h.async(func() { c.shutdown(websocket.StatusNormalClosure, "slot_closed", "") })
 	}
 }

@@ -1,6 +1,7 @@
 package signal
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -59,7 +60,14 @@ type conn struct {
 	role slots.Role
 }
 
-func frame(v any) []byte { b, _ := json.Marshal(v); return b }
+// frame encodes v without HTML escaping, so a relayed d is not inflated (<, > and & stay one byte each).
+func frame(v any) []byte {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(v)
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
+}
 
 type kv = map[string]any
 
@@ -150,8 +158,24 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ws.SetReadLimit(int64(spec.P.Signalling.MaxMessageBytes))
 	ctx, cancel := context.WithCancel(context.Background())
 	c := &conn{h: h, ws: ws, ctx: ctx, cancel: cancel, out: make(chan []byte, spec.P.Signalling.QueuePerSlot)}
+	// Every upgrade costs one limiter token, joined or not (server.md 6; security.md T16), so idle sockets
+	// cannot be opened for free.
+	allowed := h.limiter.Allow(ratelimit.ClientIP(r))
+	// Draining is checked and the socket registered under one lock: Drain can never wait on a socket that
+	// arrived after it started (security.md T18).
 	h.mu.Lock()
+	switch {
+	case h.draining.Load():
+		h.mu.Unlock()
+		c.shutdown(CloseRestart, "restart", "")
+		return
+	case !allowed || h.pre >= maxPreJoin:
+		h.mu.Unlock()
+		h.reject(c, CloseRateLimit, "rate_limited")
+		return
+	}
 	h.conns[c] = struct{}{}
+	h.pre++
 	h.mu.Unlock()
 	c.wg.Add(1)
 	go c.pinger()
@@ -159,20 +183,24 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		cancel()
 		_ = ws.CloseNow()
 		c.wg.Wait()
+		h.detach(c) // no-op unless c is still attached; also covers a failed "joined" write
 		h.remove(c)
 	}()
 
-	if !h.handshake(c, ratelimit.ClientIP(r)) {
+	ok := h.handshake(c)
+	h.mu.Lock()
+	h.pre--
+	h.mu.Unlock()
+	if !ok {
 		return
 	}
 	c.wg.Add(1)
 	go c.writer()
 	h.readLoop(c)
-	h.detach(c)
 }
 
 // handshake reads the first message and attaches. It returns false after closing the socket.
-func (h *Hub) handshake(c *conn, ip string) bool {
+func (h *Hub) handshake(c *conn) bool {
 	// A socket that never sends join is dropped after one write timeout (no dedicated parameter exists).
 	rctx, rcancel := context.WithTimeout(c.ctx, h.writeTimeout)
 	typ, data, err := c.ws.Read(rctx)
@@ -187,10 +215,6 @@ func (h *Hub) handshake(c *conn, ip string) bool {
 	}
 	if h.draining.Load() {
 		c.shutdown(CloseRestart, "restart", "")
-		return false
-	}
-	if !h.limiter.Allow(ip) {
-		h.reject(c, CloseRateLimit, "rate_limited")
 		return false
 	}
 	if e.Proto < spec.P.Protocol.MinAcceptedVersion || e.Proto > spec.P.Protocol.Version {
@@ -228,13 +252,15 @@ func (h *Hub) handshake(c *conn, ip string) bool {
 		_, serr = h.store.Get(c.id)
 	}
 	if serr != nil {
+		h.reject(c, CloseNoSlot, "slot_expired") // before slotClosed, which would close c with 1000 first
 		h.slotClosed(c.id, "")
-		h.reject(c, CloseNoSlot, "slot_expired")
 		return false
 	}
 	if res.old != nil {
-		go res.old.shutdown(websocket.StatusNormalClosure, "replaced", "")
+		old := res.old
+		h.async(func() { old.shutdown(websocket.StatusNormalClosure, "replaced", "") })
 	}
+	h.kill(res.full)
 	h.metrics.Inc(metrics.WSJoined)
 	slog.Info("ws_join", "event", "ws_join", "slot", short(c.id))
 	// Written before the writer starts, so "joined" always precedes queued messages.
@@ -250,6 +276,7 @@ type attachResult struct {
 	peer    bool
 	resume  string
 	old     *conn
+	full    []*conn // slow peers to close with queue_full, after the lock is released
 }
 
 // attach binds c to (id, role), or to the slot behind a valid resume token when resume is non-empty.
@@ -291,42 +318,65 @@ func (h *Hub) attach(c *conn, id slots.ID, role slots.Role, resume string) attac
 	old := sd.c
 	sd.c, sd.exp = c, time.Time{}
 	c.id, c.role = id, role
-	if old == nil && other.c != nil {
-		other.c.trySend(frame(kv{"t": "peer", "state": "present"}))
+	var full []*conn
+	if old == nil && other.c != nil && !other.c.trySend(frame(kv{"t": "peer", "state": "present"})) {
+		full = append(full, other.c)
 	}
+	salvage(sd, old)
 	for _, b := range sd.pending {
 		c.trySend(b)
 	}
 	sd.pending = nil
-	return attachResult{peer: other.c != nil, resume: sd.resume, old: old}
+	return attachResult{peer: other.c != nil, resume: sd.resume, old: old, full: full}
+}
+
+// salvage moves frames old never wrote back to the side's pending queue (up to queuePerSlot), so a resume
+// still delivers them. Frames the writer already took are lost with the socket (resume covers that).
+func salvage(sd *side, old *conn) {
+	for old != nil && len(sd.pending) < spec.P.Signalling.QueuePerSlot {
+		select {
+		case b := <-old.out:
+			sd.pending = append(sd.pending, b)
+		default:
+			return
+		}
+	}
+}
+
+// dropLocked ends the attachment of side i: its unwritten frames return to pending, the resume clock starts
+// and the other peer is told. Slow peers to close are appended to full. Caller holds h.mu.
+func (h *Hub) dropLocked(rm *room, i int, full *[]*conn) {
+	sd, other := &rm.side[i], &rm.side[1-i]
+	salvage(sd, sd.c)
+	sd.c = nil
+	sd.exp = h.clock.Now().Add(time.Duration(spec.P.Signalling.ResumeTokenTtlMs) * time.Millisecond)
+	if other.c != nil && !other.c.trySend(frame(kv{"t": "peer", "state": "gone"})) {
+		*full = append(*full, other.c)
+	}
 }
 
 // detach marks c's side gone (unless a rejoin already replaced it) and starts the resume clock.
 func (h *Hub) detach(c *conn) {
+	var full []*conn
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	rm := h.rooms[c.id]
-	if rm == nil {
-		return
+	if rm := h.rooms[c.id]; rm != nil && rm.side[idx(c.role)].c == c {
+		h.dropLocked(rm, idx(c.role), &full)
 	}
-	sd, other := &rm.side[idx(c.role)], &rm.side[1-idx(c.role)]
-	if sd.c != c {
-		return
-	}
-	sd.c = nil
-	sd.exp = h.clock.Now().Add(time.Duration(spec.P.Signalling.ResumeTokenTtlMs) * time.Millisecond)
-	if other.c != nil {
-		other.c.trySend(frame(kv{"t": "peer", "state": "gone"}))
+	h.mu.Unlock()
+	h.kill(full)
+}
+
+// kill closes slow peers (full queue) with 1008 queue_full. Must be called without h.mu.
+func (h *Hub) kill(cs []*conn) {
+	for _, c := range cs {
+		h.async(func() { h.metrics.Inc(metrics.WSRejected); c.shutdown(ClosePolicy, "queue_full", "queue_full") })
 	}
 }
 
 func (h *Hub) remove(c *conn) {
 	h.mu.Lock()
 	delete(h.conns, c)
-	if len(h.conns) == 0 && h.empty != nil {
-		close(h.empty)
-		h.empty = nil
-	}
+	h.signalEmpty()
 	h.mu.Unlock()
 }
 
@@ -344,7 +394,10 @@ func (h *Hub) readLoop(c *conn) {
 		h.store.Touch(c.id)
 		switch e.T {
 		case "ping":
-			c.trySend(frame(kv{"t": "pong"}))
+			if !c.trySend(frame(kv{"t": "pong"})) {
+				h.reject(c, ClosePolicy, "queue_full")
+				return
+			}
 		case "msg":
 			if len(*e.D) > maxD {
 				h.reject(c, ClosePolicy, "too_large")
@@ -366,17 +419,34 @@ func (h *Hub) readLoop(c *conn) {
 	}
 }
 
-// forward delivers b to the other peer, or queues it (up to queuePerSlot) while that peer is absent.
+// forward delivers b to the other peer, or queues it (up to queuePerSlot) while that peer is absent. A peer
+// whose own queue is full is the slow reader: it is dropped (its backlog returns to pending) and closed
+// with queue_full, then b is queued like for an absent peer.
 func (h *Hub) forward(c *conn, b []byte) bool {
+	var full []*conn
+	ok := h.forwardLocked(c, b, &full)
+	h.kill(full)
+	return ok
+}
+
+func (h *Hub) forwardLocked(c *conn, b []byte, full *[]*conn) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	rm := h.rooms[c.id]
 	if rm == nil {
 		return false
 	}
-	other := &rm.side[1-idx(c.role)]
+	if rm.side[idx(c.role)].c != c {
+		return true // replaced socket: it is being closed, its messages are ignored
+	}
+	i := 1 - idx(c.role)
+	other := &rm.side[i]
 	if other.c != nil {
-		return other.c.trySend(b)
+		if other.c.trySend(b) {
+			return true
+		}
+		*full = append(*full, other.c)
+		h.dropLocked(rm, i, full)
 	}
 	if len(other.pending) >= spec.P.Signalling.QueuePerSlot {
 		return false
@@ -390,7 +460,7 @@ func (h *Hub) flag(c *conn, set func(*side), get func(*side) bool) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	rm := h.rooms[c.id]
-	if rm == nil {
+	if rm == nil || rm.side[idx(c.role)].c != c {
 		return false
 	}
 	set(&rm.side[idx(c.role)])
