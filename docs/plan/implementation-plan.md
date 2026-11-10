@@ -86,19 +86,19 @@ gate fails, the owner decides whether to pause M1 and change the spec.
 
 ### Engine (web/src/engine) — read docs/spec/crypto.md, protocol.md, engine.md first
 
-- [ ] **ENG-BYTES** Byte helpers and error classes
+- [x] **ENG-BYTES** Byte helpers and error classes
 
 **Files:** Modify `web/src/engine/bytes.ts`, `web/src/engine/errors.ts`. Test: `web/src/engine/bytes.test.ts`.
 **Interfaces:** Produces every export in engine.md 1 `bytes.ts` and `errors.ts`.
 
-- [ ] Step 1: `make test-task T=ENG-BYTES` → fails with "not implemented" (and 3 `RangeError` assertions).
-- [ ] Step 2: Implement. `u32be`/`u64be` throw `RangeError` outside range; `u64be(number)` requires
+- [x] Step 1: `make test-task T=ENG-BYTES` → fails with "not implemented" (and 3 `RangeError` assertions).
+- [x] Step 2: Implement. `u32be`/`u64be` throw `RangeError` outside range; `u64be(number)` requires
   `Number.isSafeInteger`. Use `DataView` for packing. `b64uDecode` rejects `=`, `+`, `/`, whitespace and
   impossible lengths (`len % 4 == 1`) with `ProtocolError('bad_base64')`. `ctEqual`: return false on length
   mismatch, otherwise OR the XOR of every byte (no early exit). `randomBytes` uses `crypto.getRandomValues` in
   ≤ 65,536-byte slices (the API's per-call limit).
-- [ ] Step 3: `make test-task T=ENG-BYTES` → PASS. `make verify` → gate ok.
-- [ ] Step 4: Commit `engine: byte helpers and errors (ENG-BYTES)`.
+- [x] Step 3: `make test-task T=ENG-BYTES` → PASS. `make verify` → gate ok.
+- [x] Step 4: Commit `engine: byte helpers and errors (ENG-BYTES)`.
 
 - [ ] **ENG-KDF** HMAC and the HKDF construction
 
