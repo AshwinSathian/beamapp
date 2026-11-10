@@ -385,7 +385,7 @@ removes only entries this sink created.
 Notes: response headers exactly sinks.md 3; `sw.ts` stays a thin shell over `streams.ts`; never `skipWaiting()`
 while a stream is open. Whole-buffer chunks are transferred; subarray views are copied before transfer.
 
-- [ ] **SINK-ZIP** Streamed zip for folders
+- [x] **SINK-ZIP** Streamed zip for folders
 
 **Files:** Modify `web/src/sinks/zip.ts`. Test: `web/src/sinks/zip.test.ts`. Depends: SINK-SW.
 Notes: `client-zip` loaded with dynamic `import()`; store only; explicit directory entries. Entry abort before any

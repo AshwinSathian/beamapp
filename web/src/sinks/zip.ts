@@ -18,29 +18,210 @@
 //   zipFilename(d): `BeamApp yyyy-mm-dd hh.mm.zip` in local time, zero-padded.
 //   needsZip64Warning(totalBytes): totalBytes > sink.zip64WarnBytes.
 import type { FileSink } from '../engine/io';
+import { SinkError } from '../engine/errors';
+import { P } from '../engine/params';
+
+const two = (n: number): string => String(n).padStart(2, '0');
 
 export function zipFilename(d: Date): string {
-  throw new Error('not implemented: SINK-ZIP');
+  return `BeamApp ${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}.${two(d.getMinutes())}.zip`;
 }
 
 export function needsZip64Warning(totalBytes: number): boolean {
-  throw new Error('not implemented: SINK-ZIP');
+  return totalBytes > P.sink.zip64WarnBytes;
 }
 
+interface Item {
+  name: string;
+  lastModified: Date;
+  /** Files only: resolves true on the first byte or close (emit the member), false when dropped. */
+  decided?: Promise<boolean>;
+  decide?: (emit: boolean) => void;
+  stream?: ReadableStream<Uint8Array>;
+}
+
+const writeFailed = (): SinkError => new SinkError('write_failed');
+
 export class ZipSink {
+  private readonly queue: Item[] = [];
+  private wake: (() => void) | null = null;
+  private ended = false;
+  private err: Error | null = null;
+  private open: { done: boolean } | null = null;
+  private waiters: Array<{ res: () => void; rej: (e: Error) => void }> = [];
+  private errorStreams: Array<(e: Error) => void> = [];
+  private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  private readonly done: Promise<void>;
+
+  private constructor(
+    private readonly out: FileSink,
+    private readonly now: Date,
+  ) {
+    this.done = this.pump();
+  }
+
   static create(o: { out: FileSink; now: Date }): ZipSink {
-    throw new Error('not implemented: SINK-ZIP');
+    return new ZipSink(o.out, o.now);
   }
+
   openEntry(segments: string[], mtime?: number): FileSink {
-    throw new Error('not implemented: SINK-ZIP');
+    this.guard();
+    // engine.md 4: files arrive one at a time; two open entries would interleave bytes in the stream.
+    if (this.open && !this.open.done) {
+      void this.fail(writeFailed());
+      throw writeFailed();
+    }
+    const state = { done: false };
+    this.open = state;
+    let ctrl!: ReadableStreamDefaultController<Uint8Array>;
+    let decide!: (emit: boolean) => void;
+    const decided = new Promise<boolean>((r) => (decide = r));
+    let decidedYet = false;
+    const settle = (emit: boolean): void => {
+      if (decidedYet) return;
+      decidedYet = true;
+      decide(emit);
+    };
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        start: (c) => {
+          ctrl = c;
+          this.errorStreams.push((e) => {
+            settle(false);
+            try {
+              c.error(e);
+            } catch {
+              /* already closed */
+            }
+          });
+        },
+        // highWaterMark 0: pull fires only when the zip writer wants more, which is our write() backpressure.
+        pull: () => {
+          const w = this.waiters;
+          this.waiters = [];
+          for (const x of w) x.res();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    this.push({ name: segments.join('/'), lastModified: new Date(mtime ?? this.now), decided, stream });
+
+    let offset = 0;
+    return {
+      write: async (off: number, data: Uint8Array): Promise<void> => {
+        this.guard();
+        if (state.done) throw writeFailed();
+        if (off !== offset) throw new SinkError('bad_offset');
+        if (data.byteLength === 0) return;
+        settle(true);
+        offset += data.byteLength;
+        // Copy: the caller may reuse its buffer while the zip writer still holds the chunk (Q51).
+        ctrl.enqueue(data.slice());
+        await new Promise<void>((res, rej) => this.waiters.push({ res, rej }));
+        this.guard();
+      },
+      close: (): Promise<void> => {
+        this.guard();
+        if (state.done) throw writeFailed();
+        state.done = true;
+        settle(true);
+        ctrl.close();
+        return Promise.resolve();
+      },
+      abort: async (): Promise<void> => {
+        if (state.done) return;
+        state.done = true;
+        if (offset > 0) {
+          // A half-written member cannot be dropped from a streamed zip (sinks.md 3).
+          await this.fail(writeFailed());
+          throw writeFailed();
+        }
+        settle(false);
+        ctrl.close();
+      },
+    };
   }
+
   addDir(segments: string[]): void {
-    throw new Error('not implemented: SINK-ZIP');
+    this.guard();
+    this.push({ name: segments.join('/') + '/', lastModified: this.now });
   }
-  finish(): Promise<void> {
-    throw new Error('not implemented: SINK-ZIP');
+
+  async finish(): Promise<void> {
+    if (!this.err) {
+      if (this.open && !this.open.done) await this.fail(writeFailed());
+      this.ended = true;
+      this.wake?.();
+    }
+    await this.done;
+    if (this.err) throw this.err;
   }
-  abort(): Promise<void> {
-    throw new Error('not implemented: SINK-ZIP');
+
+  async abort(): Promise<void> {
+    await this.fail(writeFailed());
+  }
+
+  private guard(): void {
+    if (this.err) throw this.err;
+  }
+
+  private push(it: Item): void {
+    this.queue.push(it);
+    this.wake?.();
+  }
+
+  private async fail(e: Error): Promise<void> {
+    if (this.err) return;
+    this.err = e;
+    const w = this.waiters;
+    this.waiters = [];
+    for (const x of w) x.rej(e);
+    for (const f of this.errorStreams) f(e);
+    this.wake?.();
+    void this.reader?.cancel().catch(() => undefined);
+    await this.out.abort();
+  }
+
+  private async *entries(): AsyncGenerator<{
+    name: string;
+    lastModified: Date;
+    input?: ReadableStream<Uint8Array>;
+  }> {
+    let i = 0;
+    for (;;) {
+      while (i < this.queue.length) {
+        const it = this.queue[i++] as Item;
+        if (!it.decided) yield { name: it.name, lastModified: it.lastModified };
+        else if (await it.decided)
+          yield {
+            name: it.name,
+            lastModified: it.lastModified,
+            input: it.stream as ReadableStream<Uint8Array>,
+          };
+        if (this.err) return;
+      }
+      if (this.err || this.ended) return;
+      await new Promise<void>((r) => (this.wake = r));
+    }
+  }
+
+  private async pump(): Promise<void> {
+    try {
+      // Dynamic import keeps client-zip out of the main chunk (plan SINK-ZIP).
+      const { downloadZip } = await import('client-zip');
+      const body = downloadZip(this.entries(), { buffersAreUTF8: true }).body;
+      if (!body) throw writeFailed();
+      this.reader = body.getReader();
+      let off = 0;
+      for (;;) {
+        const { done, value } = await this.reader.read();
+        if (done) break;
+        await this.out.write(off, value);
+        off += value.byteLength;
+      }
+      if (!this.err) await this.out.close();
+    } catch (e) {
+      if (!this.err) await this.fail(e instanceof SinkError ? e : writeFailed());
+    }
   }
 }
