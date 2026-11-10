@@ -106,12 +106,39 @@ describe('PathAllocator state and budget', () => {
       MAX_PATH_UNITS,
     );
   });
-  it('children follow a renamed directory', () => {
+  it('children follow a renamed explicit dir', () => {
     const a = new PathAllocator();
     expect(a.allocate(['x'], 'file')).toEqual(['x']);
     expect(a.allocate(['X'], 'dir')).toEqual(['X (1)']);
     expect(a.allocate(['X', 'y'], 'file')).toEqual(['X (1)', 'y']);
     expect(a.allocate(['x'], 'dir')).toEqual(['X (1)']);
+  });
+  it('a parent segment that is a file is bad_path (sinks.md 5 rule 4)', () => {
+    const a = new PathAllocator();
+    a.allocate(['x'], 'file');
+    expect(code(() => a.allocate(['X', 'a'], 'file'))).toBe('bad_path');
+  });
+  it('a real dir with a renamed dir name does not merge with it', () => {
+    const a = new PathAllocator();
+    a.allocate(['x'], 'file');
+    expect(a.allocate(['X'], 'dir')).toEqual(['X (1)']);
+    expect(a.allocate(['X (1)', 'a'], 'file')).toEqual(['X (1) (1)', 'a']);
+    const b = new PathAllocator();
+    b.allocate(['x'], 'file');
+    expect(b.allocate(['X (1)', 'a'], 'file')).toEqual(['X (1)', 'a']);
+    expect(b.allocate(['X'], 'dir')).toEqual(['X (2)']);
+  });
+  it('a failed call does not advance numbering', () => {
+    const a = new PathAllocator();
+    expect(a.allocate(['r.pdf'], 'file')).toEqual(['r.pdf']);
+    expect(code(() => a.allocate(['r.pdf', 'q'.repeat(250), 'z'.repeat(250)], 'file'))).toBeDefined();
+    expect(a.allocate(['r.pdf'], 'file')).toEqual(['r (1).pdf']);
+  });
+  it('an over-long extension is not an extension when deduping', () => {
+    const a = new PathAllocator();
+    const name = 'a.' + 'b'.repeat(250);
+    expect(a.allocate([name], 'file')).toHaveLength(1);
+    expect(a.allocate([name], 'file')[0]).toMatch(/^a\.b+ \(1\)$|^a\.b* \(1\)$/);
   });
   it('empty segment list is bad_path', () => {
     expect(code(() => new PathAllocator().allocate([], 'file'))).toBe('bad_path');

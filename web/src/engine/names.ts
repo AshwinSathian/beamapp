@@ -19,6 +19,12 @@ function splitExt(name: string): [string, string] {
   return i > 0 ? [name.slice(0, i), name.slice(i)] : [name, ''];
 }
 
+/** splitExt, except an extension over MAX_EXT_BYTES is not one (sinks.md 5 rule 3). */
+function splitName(name: string): [string, string] {
+  const [base, ext] = splitExt(name);
+  return byteLen(ext) - 1 > MAX_EXT_BYTES ? [name, ''] : [base, ext];
+}
+
 /** Drop code points from the end of base until base+suffix+ext fits both budgets; null if base would be empty. */
 function fit(base: string, suffix: string, ext: string, maxBytes: number, maxUnits: number): string | null {
   const cps = Array.from(base);
@@ -55,8 +61,7 @@ export function sanitizeSegment(seg: string): string {
     .replace(TRAIL, '')
     .normalize('NFC'); // stripping can leave a new composable pair
   if (s === '') return '_';
-  let [base, ext] = splitExt(s);
-  if (byteLen(ext) - 1 > MAX_EXT_BYTES) [base, ext] = [s, ''];
+  const [base, ext] = splitName(s);
   return build(base, '', ext, P.manifest.maxNameBytes, Infinity) ?? '_';
 }
 
@@ -76,6 +81,7 @@ export function splitAndSanitize(path: string): string[] {
 interface Node {
   name: string;
   isDir: boolean;
+  renamed?: true; // dir created under a collision-renamed name: reachable only through the alias map
   kids: Map<string, Node>;
   alias: Map<string, Node>; // folded original dir segment -> renamed dir node, so children follow the rename
   next: Map<string, number>; // per truncated stem+ext+digit width: first suffix not yet tried
@@ -104,7 +110,8 @@ export class PathAllocator {
       const asDir = !isLast || kind === 'dir';
       const seg = raw.normalize('NFC');
       const key = fold(seg);
-      const hit = asDir ? (dir.alias.get(key) ?? dir.kids.get(key)) : undefined;
+      const kid = dir.kids.get(key);
+      const hit = asDir ? (dir.alias.get(key) ?? (kid?.renamed ? undefined : kid)) : undefined;
       const prefix = out.length ? out.join('/').length + 1 : 0;
       if (hit?.isDir) {
         if (prefix + hit.name.length > MAX_PATH_UNITS) throw new SinkError('path_too_long');
@@ -112,22 +119,30 @@ export class PathAllocator {
         dir = hit;
         return;
       }
-      const [base, ext] = splitExt(seg);
+      const [base, ext] = splitName(seg);
       const budget = (suffix: string) =>
         build(base, suffix, ext, P.manifest.maxNameBytes, MAX_PATH_UNITS - prefix);
       const parent = dir;
+      const plain = budget('');
+      if (plain === null) throw new SinkError('path_too_long');
       const node = mk('', asDir);
+      // sinks.md 5 rule 4: only the last segment is deduped; a parent segment may not land on a file.
+      if (!isLast && parent.kids.get(fold(plain)) && !parent.kids.get(fold(plain))?.isDir) {
+        throw new SinkError('bad_path');
+      }
       const take = (cand: string) => {
         node.name = cand;
         pending.push(() => {
           parent.kids.set(fold(cand), node);
-          if (asDir && fold(cand) !== key) parent.alias.set(key, node);
+          // Only an explicit dir entry (last segment) renamed by dedupe is followed by later children.
+          if (asDir && isLast && fold(cand) !== key) {
+            node.renamed = true;
+            parent.alias.set(key, node);
+          }
         });
         out.push(cand);
         dir = node;
       };
-      const plain = budget('');
-      if (plain === null) throw new SinkError('path_too_long');
       if (!parent.kids.has(fold(plain))) {
         take(plain);
         return;
@@ -143,12 +158,12 @@ export class PathAllocator {
           const cand = budget(` (${n})`);
           if (cand === null) throw new SinkError('path_too_long');
           if (!parent.kids.has(fold(cand))) {
-            parent.next.set(k, n + 1);
+            pending.push(() => parent.next.set(k, n + 1));
             take(cand);
             return;
           }
         }
-        parent.next.set(k, end);
+        pending.push(() => parent.next.set(k, end));
       }
     });
     for (const f of pending) f();

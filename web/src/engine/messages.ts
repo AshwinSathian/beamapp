@@ -194,6 +194,7 @@ export function parseCtrl(json: unknown): CtrlMessage {
       const page = int(m.page, 'page');
       const pages = int(m.pages, 'pages', Number.MAX_SAFE_INTEGER, 1);
       if (page >= pages || !Array.isArray(m.entries)) return bad('manifest');
+      if (m.entries.length > P.manifest.pageMaxEntries) throw new ProtocolError('bad_manifest'); // bounds the parse; manifest.ts enforces it too
       return { type: 'manifest', page, pages, entries: m.entries.map(entry) };
     }
     case 'accept':
