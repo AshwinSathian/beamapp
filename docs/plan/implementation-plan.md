@@ -356,7 +356,7 @@ SeqGuard resets when a new key schedule is installed (engine.md 6).
 Notes: the pure policy functions carry the logic; the `PeerLink` class wires them to `RTCPeerConnection` and is
 exercised by e2e. Assert `pc.sctp.maxMessageSize >= P.frame.maxMessage` (missing property = pass).
 
-- [ ] **WRK-CRYPTO** Crypto worker and RPC
+- [x] **WRK-CRYPTO** Crypto worker and RPC
 
 **Files:** Modify `web/src/workers/rpc.ts`, `web/src/workers/crypto.worker.ts`. Test: `web/src/workers/rpc.test.ts`.
 Depends: ENG-TRANSFER, ENG-HANDSHAKE.

@@ -11,6 +11,8 @@
 // the same class with the same code ('other' -> AppError('unexpected')). A request for an unknown method answers
 // kind 'protocol', code 'unknown_method'. Messages that do not
 // match the wire format are ignored. A response for an unknown id is ignored.
+import { HandshakeError, ProtocolError, SinkError } from '../engine/errors';
+import { AppError, isErrorCode } from '../flows/errors';
 import type { CtrlManifest, FileFailReason, SealedSigMessage } from '../engine/messages';
 
 export interface RpcPort {
@@ -36,27 +38,122 @@ export type Handlers<M extends MethodMap> = {
   [K in keyof M]: (p: M[K]['params']) => Promise<M[K]['result']>;
 };
 
+type ErrKind = 'protocol' | 'handshake' | 'sink' | 'app' | 'other';
+const KINDS: readonly string[] = ['protocol', 'handshake', 'sink', 'app', 'other'];
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
+
+/** Serialises by class, never the message (it may hold a file name or path). Also used for the worker `error` event. */
+export function toWireError(e: unknown): { kind: ErrKind; code: string } {
+  if (e instanceof ProtocolError) return { kind: 'protocol', code: e.code };
+  if (e instanceof HandshakeError) return { kind: 'handshake', code: e.code };
+  if (e instanceof SinkError) return { kind: 'sink', code: e.code };
+  if (e instanceof AppError) return { kind: 'app', code: e.code };
+  return { kind: 'other', code: 'unexpected' };
+}
+
+/** Rebuilds the same class. The wire is untrusted: an app code outside the catalog becomes 'unexpected'. */
+export function fromWireError(err: { kind: string; code: string }): Error {
+  switch (err.kind) {
+    case 'protocol':
+      return new ProtocolError(err.code);
+    case 'handshake':
+      return new HandshakeError(err.code);
+    case 'sink':
+      return new SinkError(err.code);
+    case 'app':
+      return new AppError(isErrorCode(err.code) ? err.code : 'unexpected');
+    default:
+      return new AppError('unexpected');
+  }
+}
+
 export class RpcPeer<
   Local extends MethodMap,
   Remote extends MethodMap,
   LocalEv extends EventMap,
   RemoteEv extends EventMap,
 > {
+  readonly #port: RpcPort;
+  readonly #handlers: Handlers<Local>;
+  #nextId = 1;
+  readonly #pending = new Map<number, { resolve: (v: never) => void; reject: (e: Error) => void }>();
+  readonly #listeners = new Map<string, ((p: never) => void)[]>();
+
   constructor(port: RpcPort, handlers: Handlers<Local>) {
-    throw new Error('not implemented: WRK-CRYPTO');
+    this.#port = port;
+    this.#handlers = handlers;
+    port.onmessage = (ev) => {
+      this.#receive(ev.data);
+    };
   }
+
+  #receive(w: unknown): void {
+    if (!isObj(w)) return;
+    if (
+      w.k === 'req' &&
+      typeof w.id === 'number' &&
+      Number.isSafeInteger(w.id) &&
+      w.id > 0 &&
+      typeof w.m === 'string'
+    ) {
+      void this.#serve(w.id, w.m, w.p);
+    } else if (w.k === 'res' && typeof w.id === 'number') {
+      const p = this.#pending.get(w.id);
+      if (!p) return;
+      if (w.ok === true) {
+        this.#pending.delete(w.id);
+        p.resolve(w.v as never);
+      } else if (
+        w.ok === false &&
+        isObj(w.err) &&
+        typeof w.err.kind === 'string' &&
+        typeof w.err.code === 'string'
+      ) {
+        this.#pending.delete(w.id);
+        p.reject(
+          fromWireError(
+            KINDS.includes(w.err.kind) ? { kind: w.err.kind, code: w.err.code } : { kind: 'other', code: '' },
+          ),
+        );
+      }
+    } else if (w.k === 'ev' && typeof w.e === 'string') {
+      for (const cb of this.#listeners.get(w.e) ?? []) cb(w.p as never);
+    }
+  }
+
+  async #serve(id: number, m: string, p: unknown): Promise<void> {
+    try {
+      if (!Object.hasOwn(this.#handlers, m)) throw new ProtocolError('unknown_method');
+      const h = this.#handlers[m] as (p: unknown) => Promise<unknown>;
+      this.#port.postMessage({ k: 'res', id, ok: true, v: await h(p) } satisfies RpcWire);
+    } catch (e) {
+      this.#port.postMessage({ k: 'res', id, ok: false, err: toWireError(e) } satisfies RpcWire);
+    }
+  }
+
   call<K extends keyof Remote & string>(
     m: K,
     p: Remote[K]['params'],
     transfer?: Transferable[],
   ): Promise<Remote[K]['result']> {
-    throw new Error('not implemented: WRK-CRYPTO');
+    const id = this.#nextId++;
+    return new Promise((resolve, reject) => {
+      this.#pending.set(id, { resolve, reject });
+      try {
+        this.#port.postMessage({ k: 'req', id, m, p } satisfies RpcWire, transfer);
+      } catch (e) {
+        this.#pending.delete(id);
+        reject(e instanceof Error ? e : new AppError('unexpected'));
+      }
+    });
   }
   emit<E extends keyof LocalEv & string>(e: E, p: LocalEv[E], transfer?: Transferable[]): void {
-    throw new Error('not implemented: WRK-CRYPTO');
+    this.#port.postMessage({ k: 'ev', e, p } satisfies RpcWire, transfer);
   }
   on<E extends keyof RemoteEv & string>(e: E, cb: (p: RemoteEv[E]) => void): void {
-    throw new Error('not implemented: WRK-CRYPTO');
+    const l = this.#listeners.get(e) ?? [];
+    l.push(cb);
+    this.#listeners.set(e, l);
   }
 }
 
