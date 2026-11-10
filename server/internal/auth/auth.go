@@ -63,7 +63,8 @@ func VerifyPassphrase(phc, pass string) (bool, error) {
 	}
 	salt, err1 := b64.DecodeString(p[4])
 	want, err2 := b64.DecodeString(p[5])
-	if err1 != nil || err2 != nil || len(salt) == 0 || len(want) == 0 || m == 0 || t == 0 || th == 0 {
+	if err1 != nil || err2 != nil || len(salt) < saltLen || len(want) != keyLen || m == 0 || t == 0 || th == 0 ||
+		m > 4*uint32(spec.P.Auth.Argon2MemoryKiB) || t > 10 || th > 4 { // bound work from a hostile hash
 		return false, ErrBadHash
 	}
 	got := argon2.IDKey([]byte(pass), salt, t, m, th, uint32(len(want)))
@@ -148,10 +149,32 @@ func (i *Invites) Create(label string) (inv Invite, token string) {
 	}
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	i.prune()
 	cp := inv
 	i.byHash[sha256.Sum256([]byte(token))] = &cp
 	i.order = append(i.order, &cp)
 	return inv, token
+}
+
+// prune drops used or long-expired invites (more than inviteTtlMs past expiry) so memory stays bounded.
+func (i *Invites) prune() {
+	cutoff := i.clock.Now().Add(-time.Duration(spec.P.Auth.InviteTTLMs) * time.Millisecond)
+	keep := i.order[:0:0]
+	for _, p := range i.order {
+		if p.ExpiresAt.Before(cutoff) {
+			continue
+		}
+		keep = append(keep, p)
+	}
+	if len(keep) == len(i.order) {
+		return
+	}
+	i.order = keep
+	for h, q := range i.byHash {
+		if q.ExpiresAt.Before(cutoff) {
+			delete(i.byHash, h)
+		}
+	}
 }
 
 // Redeem marks the invite used. ErrInviteUsed, ErrInviteExpired, ErrInviteUnknown (also for revoked).
@@ -231,11 +254,20 @@ func SameOriginGuard(allowed ...string) func(http.Handler) http.Handler {
 
 // LoginThrottle limits passphrase guessing without letting an attacker lock the owner out.
 type LoginThrottle struct {
-	clock  clock.Clock
-	mu     sync.Mutex
-	fails  map[string][]time.Time // per-IP failure times, last 15 minutes
-	global []time.Time            // every permitted attempt, last hour
+	clock     clock.Clock
+	attemptMu sync.Mutex // serialises Attempt: one passphrase verification at a time
+	mu        sync.Mutex
+	fails     map[string][]time.Time // per-IP failure times, last 15 minutes
+	global    [60]bucket             // permitted attempts per minute, last hour
+	nextSweep time.Time
 }
+
+type bucket struct {
+	min int64 // unix minute
+	n   int
+}
+
+const sweepAbove = 1024 // len(fails) beyond which stale IPs are swept (at most once a minute)
 
 func NewLoginThrottle(c clock.Clock) *LoginThrottle {
 	return &LoginThrottle{clock: c, fails: map[string][]time.Time{}}
@@ -253,10 +285,21 @@ func recent(ts []time.Time, now time.Time, window time.Duration) []time.Time {
 // Before is called before every login attempt. It returns ErrThrottled once ip has
 // rate.loginFailuresPer15MinPerIp failures in the last 15 minutes. Across all IPs, attempts beyond
 // rate.loginGlobalPerHourBeforeDelay in the last hour get delay = rate.loginGlobalDelayMs (never refused).
+//
+// Before only sees failures already recorded, so parallel callers that verify between Before and Failed
+// all pass. The SRV-HTTP login handler MUST call Attempt instead (docs/open-questions.md Q37).
 func (t *LoginThrottle) Before(ip string) (delay time.Duration, err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	now := t.clock.Now()
+	if len(t.fails) > sweepAbove && !now.Before(t.nextSweep) {
+		for k, v := range t.fails {
+			if len(recent(v, now, 15*time.Minute)) == 0 {
+				delete(t.fails, k)
+			}
+		}
+		t.nextSweep = now.Add(time.Minute)
+	}
 	f := recent(t.fails[ip], now, 15*time.Minute)
 	if len(f) == 0 {
 		delete(t.fails, ip)
@@ -266,11 +309,21 @@ func (t *LoginThrottle) Before(ip string) (delay time.Duration, err error) {
 	if len(f) >= spec.P.Rate.LoginFailuresPer15MinPerIP {
 		return 0, ErrThrottled
 	}
-	t.global = recent(t.global, now, time.Hour)
-	if len(t.global) >= spec.P.Rate.LoginGlobalPerHourBeforeDelay {
+	min := now.Unix() / 60
+	total := 0
+	for _, b := range t.global {
+		if b.min > min-60 {
+			total += b.n
+		}
+	}
+	if total >= spec.P.Rate.LoginGlobalPerHourBeforeDelay {
 		delay = time.Duration(spec.P.Rate.LoginGlobalDelayMs) * time.Millisecond
 	}
-	t.global = append(t.global, now)
+	b := &t.global[min%60]
+	if b.min != min {
+		*b = bucket{min: min}
+	}
+	b.n++
 	return delay, nil
 }
 
@@ -279,6 +332,22 @@ func (t *LoginThrottle) Failed(ip string) {
 	t.mu.Lock()
 	t.fails[ip] = append(t.fails[ip], t.clock.Now())
 	t.mu.Unlock()
+}
+
+// Attempt is Before, verify, and Failed (when verify returns false) as one step, serialised process-wide so
+// only one 64 MiB argon2 verification runs at a time and in-flight attempts cannot bypass the per-IP limit.
+// ErrThrottled means verify was not called. delay is the global delay Before returned; the caller applies it.
+// SRV-HTTP's login handler MUST use Attempt, not Before/Failed.
+func (t *LoginThrottle) Attempt(ip string, verify func() bool) (ok bool, delay time.Duration, err error) {
+	t.attemptMu.Lock()
+	defer t.attemptMu.Unlock()
+	if delay, err = t.Before(ip); err != nil {
+		return false, 0, err
+	}
+	if ok = verify(); !ok {
+		t.Failed(ip)
+	}
+	return ok, delay, nil
 }
 
 // CookieName is "__Host-s" in production and "s" in dev mode.
