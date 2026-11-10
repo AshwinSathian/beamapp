@@ -138,16 +138,16 @@ gate fails, the owner decides whether to pause M1 and change the spec.
   by feeding frames that break two rules at once.
 - [x] Step 3: PASS. Step 4: Commit `engine: frame header codec (ENG-FRAMES)`.
 
-- [ ] **ENG-MSG** Message types and validators
+- [x] **ENG-MSG** Message types and validators
 
 **Files:** Modify `web/src/engine/messages.ts`. Test: `web/src/engine/messages.test.ts`. Depends: ENG-BYTES.
 **Interfaces:** `parseCtrl`, `parseSealedSig`, `parsePlainSig`, the unions.
 
-- [ ] Step 1: `make test-task T=ENG-MSG` → fails.
-- [ ] Step 2: Hand-written validators: check `typeof`, integer ranges (`Number.isSafeInteger`), string byte lengths
+- [x] Step 1: `make test-task T=ENG-MSG` → fails.
+- [x] Step 2: Hand-written validators: check `typeof`, integer ranges (`Number.isSafeInteger`), string byte lengths
   (UTF-8, not `.length`), array lengths, then build a new object with only known fields (never return the input
   object). Unknown `type` → `unknown_ctrl`; anything else → `bad_message`. Limits from `P`.
-- [ ] Step 3: PASS. Step 4: Commit `engine: message validation (ENG-MSG)`.
+- [x] Step 3: PASS. Step 4: Commit `engine: message validation (ENG-MSG)`.
 
 - [ ] **ENG-AEAD** Data, control and signalling sealing
 

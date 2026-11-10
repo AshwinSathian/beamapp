@@ -1,8 +1,32 @@
 // Message types for protocol.md sections 3 (signalling payloads) and 5 (control frames).
 // Wire key order (relevant only to test vectors): "type" first, then fields in the protocol.md table order.
 
-const ni = (): never => {
-  throw new Error('not implemented: ENG-MSG');
+import { b64uDecode, utf8 } from './bytes';
+import { ProtocolError } from './errors';
+import { P } from './params';
+
+const bad = (what: string): never => {
+  throw new ProtocolError('bad_message', what);
+};
+type Obj = Record<string, unknown>;
+const obj = (v: unknown, what: string): Obj =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Obj) : bad(what);
+const int = (v: unknown, what: string, max = Number.MAX_SAFE_INTEGER, min = 0): number =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max ? v : bad(what);
+const str = (v: unknown, what: string, maxChars = Infinity): string =>
+  typeof v === 'string' && v.length <= maxChars ? v : bad(what);
+const oneOf = <T extends string>(v: unknown, set: readonly T[], what: string): T =>
+  set.includes(v as T) ? (v as T) : bad(what);
+/** b64u string that decodes to exactly n bytes. Returns the string as received. */
+const b64n = (v: unknown, n: number, what: string): string => {
+  const s = str(v, what);
+  let len = -1;
+  try {
+    len = b64uDecode(s).length;
+  } catch {
+    /* fall through to bad() */
+  }
+  return len === n ? s : bad(what);
 };
 
 // ---------- signalling, plain (kind 0x00) ----------
@@ -126,15 +150,136 @@ export type CtrlMessage =
   | CtrlCancel
   | CtrlDone;
 
+function entry(v: unknown): ManifestEntry {
+  const e = obj(v, 'entry');
+  const i = int(e.i, 'entry.i');
+  const path = str(e.path, 'entry.path');
+  if (e.kind === 'dir') return { i, kind: 'dir', path };
+  if (e.kind !== 'file') return bad('entry.kind');
+  const out: ManifestFileEntry = {
+    i,
+    kind: 'file',
+    // deriveFileKey does not check the id length, so it is enforced here.
+    id: b64n(e.id, 16, 'entry.id'),
+    path,
+    size: int(e.size, 'entry.size', P.manifest.maxFileSize),
+  };
+  if (e.mtime !== undefined) out.mtime = int(e.mtime, 'entry.mtime');
+  return out;
+}
+
+function fileFailReason(v: unknown): FileFailReason {
+  return oneOf(v, FILE_FAIL_REASONS, 'reason');
+}
+
 /** ProtocolError('unknown_ctrl') for an unknown type; ProtocolError('bad_message') for a bad field or limit. */
 export function parseCtrl(json: unknown): CtrlMessage {
-  return ni();
+  const m = obj(json, 'ctrl');
+  switch (m.type) {
+    case 'open':
+      return {
+        type: 'open',
+        commit: b64n(m.commit, 32, 'commit'),
+        proto: int(m.proto, 'proto'),
+        build: str(m.build, 'build', 64),
+      };
+    case 'manifest': {
+      const page = int(m.page, 'page');
+      const pages = int(m.pages, 'pages', Number.MAX_SAFE_INTEGER, 1);
+      if (page >= pages || !Array.isArray(m.entries) || m.entries.length > P.manifest.pageMaxEntries)
+        return bad('manifest');
+      return { type: 'manifest', page, pages, entries: m.entries.map(entry) };
+    }
+    case 'accept':
+      if (typeof m.verify !== 'boolean') return bad('verify');
+      return {
+        type: 'accept',
+        window: int(m.window, 'window', P.transfer.windowChunks, 1),
+        verify: m.verify,
+      };
+    case 'decline':
+      return { type: 'decline' };
+    case 'ack':
+      return { type: 'ack', fileIdx: int(m.fileIdx, 'fileIdx'), next: int(m.next, 'next') };
+    case 'resume':
+      return { type: 'resume', epoch: int(m.epoch, 'epoch') };
+    case 'position':
+      return { type: 'position', fileIdx: int(m.fileIdx, 'fileIdx'), next: int(m.next, 'next') };
+    case 'fileFailed':
+      return { type: 'fileFailed', fileIdx: int(m.fileIdx, 'fileIdx'), reason: fileFailReason(m.reason) };
+    case 'text': {
+      const body = str(m.body, 'body');
+      return utf8(body).length <= P.transfer.textMaxBytes ? { type: 'text', body } : bad('body');
+    }
+    case 'cancel':
+      return { type: 'cancel', reason: oneOf(m.reason, CANCEL_REASONS, 'reason') };
+    case 'done': {
+      if (m.digests === undefined) return { type: 'done' };
+      if (!Array.isArray(m.digests)) return bad('digests');
+      return {
+        type: 'done',
+        digests: m.digests.map((d) => {
+          const o = obj(d, 'digest');
+          return { fileIdx: int(o.fileIdx, 'fileIdx'), blake3: b64n(o.blake3, 32, 'blake3') };
+        }),
+      };
+    }
+    default:
+      throw new ProtocolError('unknown_ctrl');
+  }
 }
+
+function sdp(v: unknown): SdpInit {
+  const o = obj(v, 'sdp');
+  const type = oneOf(o.type, ['offer', 'answer', 'pranswer', 'rollback'] as const, 'sdp.type');
+  return o.sdp === undefined ? { type } : { type, sdp: str(o.sdp, 'sdp.sdp') };
+}
+
+const nullableStr = (v: unknown, what: string) => (v === null ? null : str(v, what));
+
+function ice(v: unknown): IceInit {
+  const o = obj(v, 'candidate');
+  const out: IceInit = {};
+  if (o.candidate !== undefined) out.candidate = str(o.candidate, 'candidate');
+  if (o.sdpMid !== undefined) out.sdpMid = nullableStr(o.sdpMid, 'sdpMid');
+  if (o.sdpMLineIndex !== undefined)
+    out.sdpMLineIndex = o.sdpMLineIndex === null ? null : int(o.sdpMLineIndex, 'sdpMLineIndex', 65535);
+  if (o.usernameFragment !== undefined) out.usernameFragment = nullableStr(o.usernameFragment, 'ufrag');
+  return out;
+}
+
 /** ProtocolError('bad_message') for an unknown type, bad field or limit. */
 export function parseSealedSig(json: unknown): SealedSigMessage {
-  return ni();
+  const m = obj(json, 'sig');
+  switch (m.type) {
+    case 'peerInfo':
+      return { type: 'peerInfo', label: str(m.label, 'label', 80) };
+    case 'allow':
+      return { type: 'allow' };
+    case 'deny':
+      return { type: 'deny' };
+    case 'sdp':
+      return { type: 'sdp', sdp: sdp(m.sdp) };
+    case 'ice':
+      return { type: 'ice', candidate: m.candidate === null ? null : ice(m.candidate) };
+    case 'needRelay':
+      return { type: 'needRelay' };
+    case 'cancel':
+      return { type: 'cancel', reason: str(m.reason, 'reason') };
+    default:
+      return bad('type');
+  }
 }
 /** ProtocolError('bad_message') for an unknown type, bad field or limit. */
 export function parsePlainSig(json: unknown): PlainSigMessage {
-  return ni();
+  const m = obj(json, 'sig');
+  if (m.type === 'hello')
+    return {
+      type: 'hello',
+      pk: b64n(m.pk, 65, 'pk'),
+      proto: int(m.proto, 'proto'),
+      build: str(m.build, 'build', 64),
+    };
+  if (m.type === 'confirm') return { type: 'confirm', tag: b64n(m.tag, 32, 'tag') };
+  return bad('type');
 }
