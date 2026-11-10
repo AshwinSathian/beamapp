@@ -139,7 +139,8 @@ function finish(
     const reason = phase === 'failed' ? 'error' : phase === 'cancelled' ? 'cancel' : 'done';
     effects.push({ type: 'bye', reason });
   }
-  return { state: { ...s, phase, error }, effects };
+  // Terminal phases drop the slot (token + link with K_link); the bye effect is already built from it.
+  return { state: { ...s, phase, error, slot: null }, effects };
 }
 
 export function senderReducer(s: SenderState, e: SenderEvent): SenderStep {
@@ -195,7 +196,11 @@ export function senderReducer(s: SenderState, e: SenderEvent): SenderStep {
       if (e.type === 'allow')
         return go({ phase: 'connecting' }, { type: 'sendAllow' }, { type: 'startPeer' });
       if (e.type === 'deny') {
-        return go({ phase: 'cancelled' }, { type: 'sendDeny' }, { type: 'bye', reason: 'cancel' });
+        return go(
+          { phase: 'cancelled', slot: null },
+          { type: 'sendDeny' },
+          { type: 'bye', reason: 'cancel' },
+        );
       }
       return ignore;
     case 'connecting':
@@ -204,7 +209,7 @@ export function senderReducer(s: SenderState, e: SenderEvent): SenderStep {
         : ignore;
     case 'offering':
       if (e.type === 'accepted') return go({ phase: 'sending' }, { type: 'acquireWakeLock' });
-      if (e.type === 'done') return finish(s, 'done', null); // text-only: nothing was sent as files
+      if (e.type === 'done' && s.items.length === 0) return finish(s, 'done', null); // text-only: nothing was sent as files
       return ignore;
     case 'sending':
       if (e.type === 'progress') {
