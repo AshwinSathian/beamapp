@@ -9,8 +9,9 @@ const MAX_PATH_UNITS = 260;
 const enc = new TextEncoder();
 const byteLen = (s: string) => enc.encode(s).length;
 // eslint-disable-next-line no-control-regex
-const STRIP = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g;
+const STRIP = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g;
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+const TRAIL = /[. ]+$/;
 
 /** Split at the last dot (not a leading one): [base, ext incl. dot]. */
 function splitExt(name: string): [string, string] {
@@ -32,21 +33,31 @@ function fit(base: string, suffix: string, ext: string, maxBytes: number, maxUni
   return cps.length > 0 ? cps.join('') + suffix + ext : null;
 }
 
+/** Truncate, then apply rule 2 to the result (trailing strip, reserved prefix) so truncation cannot undo it. */
+function build(base: string, suffix: string, ext: string, maxBytes: number, maxUnits: number): string | null {
+  for (let pre = 0; pre <= 1; pre++) {
+    let c = fit(base, suffix, ext, maxBytes - pre, maxUnits - pre);
+    if (c !== null && !suffix && !ext) c = c.replace(TRAIL, '') || null;
+    if (c === null) return null;
+    if (pre === 0 && RESERVED.test(c.split('.')[0] as string)) continue; // refit with room for '_'
+    return pre ? '_' + c : c;
+  }
+  return null;
+}
+
 /** sinks.md 5 rule 2-3 for one segment. Never returns '' (empty becomes '_'). */
 export function sanitizeSegment(seg: string): string {
-  let s = seg
+  const s = seg
+    .replace(/\p{Cs}/gu, '\ufffd') // lone surrogates only; FSA would map them to U+FFFD and collide
     .normalize('NFC')
     .replace(STRIP, '')
     .replace(/[<>:"|?*]/g, '_')
-    .replace(/[. ]+$/, '');
-  if (RESERVED.test(s.split('.')[0] as string)) s = '_' + s;
+    .replace(TRAIL, '')
+    .normalize('NFC'); // stripping can leave a new composable pair
   if (s === '') return '_';
-  if (byteLen(s) <= P.manifest.maxNameBytes) return s;
   let [base, ext] = splitExt(s);
   if (byteLen(ext) - 1 > MAX_EXT_BYTES) [base, ext] = [s, ''];
-  const out = fit(base, '', ext, P.manifest.maxNameBytes, Infinity);
-  // Truncation may expose a trailing dot or space; strip again (rule 2 intent).
-  return out === null ? '_' : ext ? out : out.replace(/[. ]+$/, '') || '_';
+  return build(base, '', ext, P.manifest.maxNameBytes, Infinity) ?? '_';
 }
 
 /** sinks.md 5 rule 1 then sanitizeSegment per segment. SinkError('bad_path') on '', '/x', '..', '.', '\\', 'C:'. */
@@ -66,12 +77,13 @@ interface Node {
   name: string;
   isDir: boolean;
   kids: Map<string, Node>;
+  next: Map<string, number>; // per folded name: first suffix not yet tried
 }
 const fold = (s: string) => s.normalize('NFC').toLocaleLowerCase('und');
 
 /** sinks.md 5 rules 4-5. One per transfer. */
 export class PathAllocator {
-  private root: Node = { name: '', isDir: true, kids: new Map() };
+  private root: Node = { name: '', isDir: true, kids: new Map(), next: new Map() };
 
   allocate(segments: string[], kind: 'file' | 'dir'): string[] {
     let dir = this.root;
@@ -79,7 +91,7 @@ export class PathAllocator {
     for (const seg of segments.slice(0, -1)) {
       let n = dir.kids.get(fold(seg));
       if (!n) {
-        n = { name: seg, isDir: true, kids: new Map() };
+        n = { name: seg, isDir: true, kids: new Map(), next: new Map() };
         dir.kids.set(fold(seg), n);
       } else if (!n.isDir) {
         throw new SinkError('bad_path'); // a file already owns this folded name
@@ -94,11 +106,13 @@ export class PathAllocator {
 
     const prefix = out.length ? out.join('/').length + 1 : 0;
     const [base, ext] = splitExt(last);
-    for (let n = 0; ; n++) {
-      const cand = fit(base, n ? ` (${n})` : '', ext, P.manifest.maxNameBytes, MAX_PATH_UNITS - prefix);
+    const key = fold(last);
+    for (let n = dir.next.get(key) ?? 0; ; n++) {
+      const cand = build(base, n ? ` (${n})` : '', ext, P.manifest.maxNameBytes, MAX_PATH_UNITS - prefix);
       if (cand === null) throw new SinkError('path_too_long');
       if (!dir.kids.has(fold(cand))) {
-        dir.kids.set(fold(cand), { name: cand, isDir: kind === 'dir', kids: new Map() });
+        dir.kids.set(fold(cand), { name: cand, isDir: kind === 'dir', kids: new Map(), next: new Map() });
+        dir.next.set(key, n + 1);
         return [...out, cand];
       }
     }

@@ -170,7 +170,8 @@
       "tests": {
         "go": [],
         "web": [
-          "src/engine/names.test.ts"
+          "src/engine/names.test.ts",
+          "src/engine/names.hardening.test.ts"
         ]
       }
     },
