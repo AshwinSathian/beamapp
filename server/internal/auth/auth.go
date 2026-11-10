@@ -2,11 +2,21 @@
 package auth
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
+	"sync"
 	"time"
 
+	"golang.org/x/crypto/argon2"
+
 	"beamapp/server/internal/clock"
+	"beamapp/spec"
 )
 
 var (
@@ -17,22 +27,98 @@ var (
 	ErrBadHash       = errors.New("malformed passphrase hash")
 )
 
+const (
+	saltLen = 16
+	keyLen  = 32
+)
+
+var b64 = base64.RawStdEncoding
+
 // HashPassphrase returns an argon2id PHC string:
 // $argon2id$v=19$m=<auth.argon2MemoryKiB>,t=<auth.argon2Time>,p=<auth.argon2Threads>$<salt>$<hash>
 // with a 16-byte random salt, a 32-byte key, both standard base64 without padding.
-func HashPassphrase(pass string) (string, error) { panic("not implemented: SRV-AUTH") }
+func HashPassphrase(pass string) (string, error) {
+	salt := make([]byte, saltLen)
+	if _, err := rand.Read(salt); err != nil {
+		return "", err
+	}
+	a := spec.P.Auth
+	key := argon2.IDKey([]byte(pass), salt, uint32(a.Argon2Time), uint32(a.Argon2MemoryKiB), uint8(a.Argon2Threads), keyLen)
+	return fmt.Sprintf("$argon2id$v=19$m=%d,t=%d,p=%d$%s$%s",
+		a.Argon2MemoryKiB, a.Argon2Time, a.Argon2Threads, b64.EncodeToString(salt), b64.EncodeToString(key)), nil
+}
 
 // VerifyPassphrase checks pass against phc in constant time, using the parameters stored in phc.
 // ErrBadHash if phc is not a well-formed argon2id PHC string.
-func VerifyPassphrase(phc, pass string) (bool, error) { panic("not implemented: SRV-AUTH") }
+func VerifyPassphrase(phc, pass string) (bool, error) {
+	p := strings.Split(phc, "$")
+	if len(p) != 6 || p[0] != "" || p[1] != "argon2id" || p[2] != "v=19" {
+		return false, ErrBadHash
+	}
+	var m, t uint32
+	var th uint8
+	var tail string
+	if n, err := fmt.Sscanf(p[3]+"!", "m=%d,t=%d,p=%d%s", &m, &t, &th, &tail); n != 4 || err != nil || tail != "!" {
+		return false, ErrBadHash
+	}
+	salt, err1 := b64.DecodeString(p[4])
+	want, err2 := b64.DecodeString(p[5])
+	if err1 != nil || err2 != nil || len(salt) == 0 || len(want) == 0 || m == 0 || t == 0 || th == 0 {
+		return false, ErrBadHash
+	}
+	got := argon2.IDKey([]byte(pass), salt, t, m, th, uint32(len(want)))
+	return subtle.ConstantTimeCompare(got, want) == 1, nil
+}
+
+// token128 is 16 random bytes as base64url (22 characters).
+func token128() string {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		panic(err) // crypto/rand failing is unrecoverable
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
+}
 
 // Sessions are in-memory owner sessions with 128-bit random ids (base64url), valid auth.sessionTtlMs.
-type Sessions struct{ clock clock.Clock }
+type Sessions struct {
+	clock clock.Clock
+	mu    sync.Mutex
+	m     map[string]time.Time
+}
 
-func NewSessions(c clock.Clock) *Sessions                  { panic("not implemented: SRV-AUTH") }
-func (s *Sessions) Create() (id string, expires time.Time) { panic("not implemented: SRV-AUTH") }
-func (s *Sessions) Valid(id string) bool                   { panic("not implemented: SRV-AUTH") }
-func (s *Sessions) Revoke(id string)                       { panic("not implemented: SRV-AUTH") }
+func NewSessions(c clock.Clock) *Sessions { return &Sessions{clock: c, m: map[string]time.Time{}} }
+
+func (s *Sessions) Create() (id string, expires time.Time) {
+	id = token128()
+	expires = s.clock.Now().Add(time.Duration(spec.P.Auth.SessionTTLMs) * time.Millisecond)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.clock.Now()
+	for k, e := range s.m { // sweep expired so the map cannot grow without bound
+		if !now.Before(e) {
+			delete(s.m, k)
+		}
+	}
+	s.m[id] = expires
+	return id, expires
+}
+
+func (s *Sessions) Valid(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	e, ok := s.m[id]
+	if ok && !s.clock.Now().Before(e) {
+		delete(s.m, id)
+		return false
+	}
+	return ok
+}
+
+func (s *Sessions) Revoke(id string) {
+	s.mu.Lock()
+	delete(s.m, id)
+	s.mu.Unlock()
+}
 
 // Invite is what the owner sees. The token itself is never stored; only its SHA-256.
 type Invite struct {
@@ -43,45 +129,179 @@ type Invite struct {
 }
 
 // Invites are single-use guest tokens (128-bit, base64url), valid auth.inviteTtlMs.
-type Invites struct{ clock clock.Clock }
+type Invites struct {
+	clock  clock.Clock
+	mu     sync.Mutex
+	byHash map[[32]byte]*Invite // keyed by SHA-256 of the token
+	order  []*Invite            // creation order for List
+}
 
-func NewInvites(c clock.Clock) *Invites                           { panic("not implemented: SRV-AUTH") }
-func (i *Invites) Create(label string) (inv Invite, token string) { panic("not implemented: SRV-AUTH") }
+func NewInvites(c clock.Clock) *Invites {
+	return &Invites{clock: c, byHash: map[[32]byte]*Invite{}}
+}
+
+func (i *Invites) Create(label string) (inv Invite, token string) {
+	token = token128()
+	inv = Invite{
+		ID: token128(), Label: label,
+		ExpiresAt: i.clock.Now().Add(time.Duration(spec.P.Auth.InviteTTLMs) * time.Millisecond),
+	}
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	cp := inv
+	i.byHash[sha256.Sum256([]byte(token))] = &cp
+	i.order = append(i.order, &cp)
+	return inv, token
+}
 
 // Redeem marks the invite used. ErrInviteUsed, ErrInviteExpired, ErrInviteUnknown (also for revoked).
-func (i *Invites) Redeem(token string) (Invite, error) { panic("not implemented: SRV-AUTH") }
-func (i *Invites) Revoke(id string) error              { panic("not implemented: SRV-AUTH") }
-func (i *Invites) List() []Invite                      { panic("not implemented: SRV-AUTH") }
+func (i *Invites) Redeem(token string) (Invite, error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	p, ok := i.byHash[sha256.Sum256([]byte(token))]
+	switch {
+	case !ok:
+		return Invite{}, ErrInviteUnknown
+	case p.Used:
+		return Invite{}, ErrInviteUsed
+	case !i.clock.Now().Before(p.ExpiresAt):
+		return Invite{}, ErrInviteExpired
+	}
+	p.Used = true
+	return *p, nil
+}
+
+func (i *Invites) Revoke(id string) error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	for n, p := range i.order {
+		if p.ID == id {
+			i.order = append(i.order[:n:n], i.order[n+1:]...)
+			for h, q := range i.byHash {
+				if q == p {
+					delete(i.byHash, h)
+				}
+			}
+			return nil
+		}
+	}
+	return ErrInviteUnknown
+}
+
+func (i *Invites) List() []Invite {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	out := make([]Invite, len(i.order))
+	for n, p := range i.order {
+		out[n] = *p
+	}
+	return out
+}
 
 // SameOriginGuard rejects state-changing requests (anything but GET, HEAD, OPTIONS) with 403
 // {"error":"bad_origin"} unless Origin equals one of allowed exactly and Sec-Fetch-Site, when present, is
 // "same-origin". Production passes exactly config.origin; dev adds the Vite origins (server.md 6).
 func SameOriginGuard(allowed ...string) func(http.Handler) http.Handler {
-	panic("not implemented: SRV-AUTH")
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method {
+			case http.MethodGet, http.MethodHead, http.MethodOptions:
+				next.ServeHTTP(w, r)
+				return
+			}
+			o := r.Header.Get("Origin")
+			ok := false
+			for _, a := range allowed {
+				ok = ok || (o != "" && o == a)
+			}
+			if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+				ok = false
+			}
+			if !ok {
+				w.Header().Set("Content-Type", "application/json")
+				w.Header().Set("Cache-Control", "no-store")
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(`{"error":"bad_origin"}`))
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
 
 // LoginThrottle limits passphrase guessing without letting an attacker lock the owner out.
-type LoginThrottle struct{ clock clock.Clock }
+type LoginThrottle struct {
+	clock  clock.Clock
+	mu     sync.Mutex
+	fails  map[string][]time.Time // per-IP failure times, last 15 minutes
+	global []time.Time            // every permitted attempt, last hour
+}
 
-func NewLoginThrottle(c clock.Clock) *LoginThrottle { panic("not implemented: SRV-AUTH") }
+func NewLoginThrottle(c clock.Clock) *LoginThrottle {
+	return &LoginThrottle{clock: c, fails: map[string][]time.Time{}}
+}
+
+// recent drops entries older than window; ts is ascending.
+func recent(ts []time.Time, now time.Time, window time.Duration) []time.Time {
+	n := 0
+	for n < len(ts) && !ts[n].After(now.Add(-window)) {
+		n++
+	}
+	return ts[n:]
+}
 
 // Before is called before every login attempt. It returns ErrThrottled once ip has
 // rate.loginFailuresPer15MinPerIp failures in the last 15 minutes. Across all IPs, attempts beyond
 // rate.loginGlobalPerHourBeforeDelay in the last hour get delay = rate.loginGlobalDelayMs (never refused).
 func (t *LoginThrottle) Before(ip string) (delay time.Duration, err error) {
-	panic("not implemented: SRV-AUTH")
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	now := t.clock.Now()
+	f := recent(t.fails[ip], now, 15*time.Minute)
+	if len(f) == 0 {
+		delete(t.fails, ip)
+	} else {
+		t.fails[ip] = f
+	}
+	if len(f) >= spec.P.Rate.LoginFailuresPer15MinPerIP {
+		return 0, ErrThrottled
+	}
+	t.global = recent(t.global, now, time.Hour)
+	if len(t.global) >= spec.P.Rate.LoginGlobalPerHourBeforeDelay {
+		delay = time.Duration(spec.P.Rate.LoginGlobalDelayMs) * time.Millisecond
+	}
+	t.global = append(t.global, now)
+	return delay, nil
 }
 
 // Failed records a failed attempt for ip.
-func (t *LoginThrottle) Failed(ip string) { panic("not implemented: SRV-AUTH") }
+func (t *LoginThrottle) Failed(ip string) {
+	t.mu.Lock()
+	t.fails[ip] = append(t.fails[ip], t.clock.Now())
+	t.mu.Unlock()
+}
 
 // CookieName is "__Host-s" in production and "s" in dev mode.
-func CookieName(dev bool) string { panic("not implemented: SRV-AUTH") }
+func CookieName(dev bool) string {
+	if dev {
+		return "s"
+	}
+	return "__Host-s"
+}
 
 // SessionCookie: Path=/, HttpOnly, SameSite=Strict, Max-Age from expires; Secure unless dev.
+// Max-Age is the session TTL (server.md 1: 43200); the cookie is minted at Create, so expires is that TTL away.
 func SessionCookie(id string, expires time.Time, dev bool) *http.Cookie {
-	panic("not implemented: SRV-AUTH")
+	return &http.Cookie{
+		Name: CookieName(dev), Value: id, Path: "/", HttpOnly: true, Secure: !dev,
+		SameSite: http.SameSiteStrictMode, MaxAge: int(spec.P.Auth.SessionTTLMs / 1000),
+	}
 }
 
 // ClearSessionCookie expires the cookie (MaxAge < 0) with the same name, path and flags.
-func ClearSessionCookie(dev bool) *http.Cookie { panic("not implemented: SRV-AUTH") }
+func ClearSessionCookie(dev bool) *http.Cookie {
+	return &http.Cookie{
+		Name: CookieName(dev), Path: "/", HttpOnly: true, Secure: !dev,
+		SameSite: http.SameSiteStrictMode, MaxAge: -1,
+	}
+}

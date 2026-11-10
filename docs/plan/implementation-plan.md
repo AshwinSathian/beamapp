@@ -229,10 +229,10 @@ gate fails, the owner decides whether to pause M1 and change the spec.
   `RemoteAddr` is loopback; IPv6 → `/64` prefix string. Limiter: map of `*rate.Limiter` with LRU eviction at
   10,000 keys (container/list). Step 3: PASS. Step 4: Commit `server: rate limits (SRV-RATE)`.
 
-- [ ] **SRV-AUTH** Passphrase, sessions, invites, guards, throttle
+- [x] **SRV-AUTH** Passphrase, sessions, invites, guards, throttle
 
 **Files:** Modify `server/internal/auth/*.go`. Test: package `server/internal/auth`. Depends: SRV-RATE.
-- [ ] Step 1: fails. Step 2: `go get golang.org/x/crypto@v0.58.0`. PHC format per server.md 5 / the e2e fixture
+- [x] Step 1: fails. Step 2: `go get golang.org/x/crypto@v0.58.0`. PHC format per server.md 5 / the e2e fixture
   (known-answer test). Sessions and invites in maps guarded by a mutex; invite tokens stored as SHA-256.
   `SameOriginGuard(allowed ...string)`. Throttle: per-IP failures, global hourly counter → delay, never refuse
   globally. Step 3: PASS. Step 4: Commit `server: auth (SRV-AUTH)`.
