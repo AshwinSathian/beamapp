@@ -100,18 +100,18 @@ gate fails, the owner decides whether to pause M1 and change the spec.
 - [x] Step 3: `make test-task T=ENG-BYTES` → PASS. `make verify` → gate ok.
 - [x] Step 4: Commit `engine: byte helpers and errors (ENG-BYTES)`.
 
-- [ ] **ENG-KDF** HMAC and the HKDF construction
+- [x] **ENG-KDF** HMAC and the HKDF construction
 
 **Files:** Modify `web/src/engine/kdf.ts`. Test: `web/src/engine/kdf.test.ts`. Depends: ENG-BYTES.
 **Interfaces:** `hmacSha256`, `hkdfExtract`, `expandLabel`, `deriveFileKey` (engine.md 1).
 
-- [ ] Step 1: `make test-task T=ENG-KDF` → fails.
-- [ ] Step 2: Implement with `crypto.subtle.importKey('raw', key, {name:'HMAC', hash:'SHA-256'}, false, ['sign'])`
+- [x] Step 1: `make test-task T=ENG-KDF` → fails.
+- [x] Step 2: Implement with `crypto.subtle.importKey('raw', key, {name:'HMAC', hash:'SHA-256'}, false, ['sign'])`
   and `sign`. `expandLabel(prk, label, th) = HMAC(prk, utf8('beam/v1/' + label) || th || 0x01)`.
   `deriveFileKey(dataKey, fileId) = HMAC(dataKey, utf8('beam/v1/file') || fileId || 0x01)`. Do not use
   WebCrypto HKDF (crypto.md 1).
-- [ ] Step 3: PASS; `make verify`.
-- [ ] Step 4: Commit `engine: HMAC-based HKDF (ENG-KDF)`.
+- [x] Step 3: PASS; `make verify`.
+- [x] Step 4: Commit `engine: HMAC-based HKDF (ENG-KDF)`.
 
 - [ ] **ENG-HANDSHAKE** Ephemeral keys, transcript, key schedule, confirmation, emoji code
 
