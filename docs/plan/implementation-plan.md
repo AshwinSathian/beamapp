@@ -128,15 +128,15 @@ gate fails, the owner decides whether to pause M1 and change the spec.
 - [x] Step 3: PASS (the vectors in `testdata/vectors/handshake.json` import fixed scalars as JWK).
 - [x] Step 4: Commit `engine: handshake and key schedule (ENG-HANDSHAKE)`.
 
-- [ ] **ENG-FRAMES** Frame header encode/decode and validation order
+- [x] **ENG-FRAMES** Frame header encode/decode and validation order
 
 **Files:** Modify `web/src/engine/frames.ts`. Test: `web/src/engine/frames.test.ts`. Depends: ENG-BYTES.
 
-- [ ] Step 1: `make test-task T=ENG-FRAMES` → fails.
-- [ ] Step 2: Implement `encodeHeader`/`decodeFrame` per protocol.md 4 with `DataView` (`setBigUint64` for
+- [x] Step 1: `make test-task T=ENG-FRAMES` → fails.
+- [x] Step 2: Implement `encodeHeader`/`decodeFrame` per protocol.md 4 with `DataView` (`setBigUint64` for
   `chunkIdx`). Validation order and error codes are exactly protocol.md 4 rules 1–4; the tests check the order
   by feeding frames that break two rules at once.
-- [ ] Step 3: PASS. Step 4: Commit `engine: frame header codec (ENG-FRAMES)`.
+- [x] Step 3: PASS. Step 4: Commit `engine: frame header codec (ENG-FRAMES)`.
 
 - [ ] **ENG-MSG** Message types and validators
 
