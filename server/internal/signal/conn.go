@@ -262,7 +262,13 @@ func (h *Hub) handshake(c *conn) bool {
 	evicted := c.evicted
 	h.preDone(c)
 	h.mu.Unlock()
-	if err != nil || evicted {
+	if evicted {
+		// The eviction's own shutdown may still be queued; run it here (sync.Once) so the err frame is written
+		// before ServeHTTP's deferred CloseNow.
+		c.shutdownWithin(CloseRateLimit, "rate_limited", "rate_limited", rejectGrace)
+		return false
+	}
+	if err != nil {
 		return false
 	}
 	e, perr := parseEnvelope(data)
