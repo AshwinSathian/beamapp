@@ -81,6 +81,8 @@ export function createApi(o: { fetch: FetchLike; origin?: string }): Api {
         method,
         headers,
         credentials: 'same-origin',
+        mode: 'same-origin',
+        redirect: 'error', // a redirect (e.g. an Access login page) is a host problem, not data
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       });
     } catch {
@@ -99,7 +101,13 @@ export function createApi(o: { fetch: FetchLike; origin?: string }): Api {
     }
     return new AppError(mapApiError(route, res.status, code, hasInvite));
   }
-  const json = async <T>(r: Response): Promise<T> => (await r.json()) as T;
+  const json = async <T>(r: Response): Promise<T> => {
+    try {
+      return (await r.json()) as T;
+    } catch {
+      throw new AppError('unexpected');
+    }
+  };
 
   return {
     async login(passphrase) {
