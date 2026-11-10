@@ -10,8 +10,8 @@ import {
 import { toErrorCode } from './errors';
 
 export interface SenderFlowDeps {
-  /** Runs one effect. Synchronous effects must complete before dispatch returns. */
-  run(effect: SenderEffect, dispatch: (e: SenderEvent) => void): void;
+  /** Runs one effect. Synchronous effects must complete before dispatch returns; a rejected promise becomes an `error` event. */
+  run(effect: SenderEffect, dispatch: (e: SenderEvent) => void): unknown;
 }
 
 export class SenderFlow {
@@ -32,7 +32,11 @@ export class SenderFlow {
         this.state = step.state;
         for (const fx of step.effects) {
           try {
-            this.deps.run(fx, this.dispatch);
+            const r = this.deps.run(fx, this.dispatch);
+            if (r instanceof Promise)
+              r.catch((err: unknown) => {
+                this.dispatch({ type: 'error', code: toErrorCode(err) });
+              });
           } catch (err) {
             this.q.push({ type: 'error', code: toErrorCode(err) }); // later effects (wake lock, bye) still run
           }
@@ -40,6 +44,7 @@ export class SenderFlow {
       }
     } finally {
       this.busy = false;
+      this.q.length = 0; // a reducer throw must not replay stale events on the next dispatch
     }
   };
 }

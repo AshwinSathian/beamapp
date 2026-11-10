@@ -12,7 +12,7 @@ async function toAllowPrompt(run: (fx: SenderEffect, d: (e: SenderEvent) => void
   const { SenderFlow } = await import('./sender.svelte');
   const f = new SenderFlow({ run });
   const d = f.dispatch; // unbound use must work
-  d({ type: 'pick', items: [{ name: 'a', size: 1 } as never] });
+  d({ type: 'pick', items: [{ path: 'a', kind: 'file', size: 1 }] });
   d({ type: 'share' });
   d({ type: 'slotCreated', ...slot });
   d({ type: 'peerJoined' });

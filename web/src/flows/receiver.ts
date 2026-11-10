@@ -179,7 +179,6 @@ const ACTIVE: readonly ReceiverPhase[] = [
   'receiving',
 ];
 const DATA: readonly ReceiverPhase[] = ['connecting', 'reviewing', 'choosingDestination', 'receiving'];
-const LIVE: readonly ReceiverPhase[] = ['connecting', 'reviewing', 'choosingDestination', 'receiving'];
 
 /** Enters a terminal phase with the ordered cleanup effects from the header. */
 function finish(
@@ -226,9 +225,9 @@ export function receiverReducer(s: ReceiverState, e: ReceiverEvent): ReceiverSte
     case 'cancel':
       return finish(s, 'cancelled', null);
     case 'text':
-      return LIVE.includes(s.phase) ? go({ text: e.body }) : ignore;
+      return DATA.includes(s.phase) ? go({ text: e.body }) : ignore;
     case 'path':
-      return LIVE.includes(s.phase) ? go({ path: e.path }) : ignore;
+      return DATA.includes(s.phase) ? go({ path: e.path }) : ignore;
   }
 
   switch (s.phase) {
@@ -265,7 +264,11 @@ export function receiverReducer(s: ReceiverState, e: ReceiverEvent): ReceiverSte
         );
       }
       if (e.type === 'decline') {
-        return go({ phase: 'declined' }, { type: 'declineTransfer' }, { type: 'bye', reason: 'cancel' });
+        return go(
+          { phase: 'declined', receiverToken: null },
+          { type: 'declineTransfer' },
+          { type: 'bye', reason: 'cancel' },
+        );
       }
       return ignore;
     case 'choosingDestination':
