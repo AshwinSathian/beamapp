@@ -98,7 +98,8 @@
       "tests": {
         "go": [],
         "web": [
-          "src/engine/kdf.test.ts"
+          "src/engine/kdf.test.ts",
+          "src/engine/kdf.hardening.test.ts"
         ]
       }
     },

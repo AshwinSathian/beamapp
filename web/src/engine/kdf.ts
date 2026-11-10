@@ -23,5 +23,6 @@ export function expandLabel(prk: Uint8Array, label: Label, th: Uint8Array): Prom
 }
 /** HMAC-SHA256(dataKey, utf8("beam/v1/file") || fileId || 0x01). crypto.md 6. */
 export function deriveFileKey(dataKey: Uint8Array, fileId: Uint8Array): Promise<Uint8Array> {
+  if (fileId.length !== 16) throw new RangeError('fileId must be 16 bytes');
   return hmacSha256(dataKey, concat(utf8('beam/v1/file'), fileId, ONE));
 }
