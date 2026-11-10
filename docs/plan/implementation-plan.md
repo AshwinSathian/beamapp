@@ -327,7 +327,7 @@ Notes: the reducer is a pure `switch` on `(state.phase, event.type)`; return the
 events (tests use `toBe`). Effects are data, never functions. The `.svelte.ts` wrapper owns one `$state` and an
 effect runner; it is covered by e2e, not unit tests.
 
-- [ ] **FLOW-RECEIVER** Receiver reducer and runes wrapper
+- [x] **FLOW-RECEIVER** Receiver reducer and runes wrapper
 
 **Files:** Modify `web/src/flows/receiver.ts`, `web/src/flows/receiver.svelte.ts`. Test: `web/src/flows/receiver.test.ts`.
 Depends: FLOW-ERRORS.

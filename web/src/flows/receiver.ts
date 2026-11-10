@@ -38,6 +38,7 @@
 import type { ErrorCode } from './errors';
 import type { FileFailReason } from '../engine/messages';
 import type { SinkKind } from '../sinks/select';
+import { maxDigestFiles } from '../engine/pipe';
 
 export const RECEIVER_PHASES = [
   'landing',
@@ -124,6 +125,11 @@ export interface ReceiverStep {
   effects: ReceiverEffect[];
 }
 
+/** Q30: Verify is offered only when one `done` frame can carry a digest per file. The UI hides the option otherwise. */
+export function canVerify(m: ManifestSummary | null): boolean {
+  return m !== null && m.fileCount > 0 && m.fileCount <= maxDigestFiles;
+}
+
 export function initialReceiverState(o: {
   slotId: string;
   linkValid: boolean;
@@ -131,19 +137,178 @@ export function initialReceiverState(o: {
   /** Defaults to true. */
   webrtcAvailable?: boolean;
 }): ReceiverState {
-  throw new Error('not implemented: FLOW-RECEIVER');
+  const base: ReceiverState = {
+    phase: 'landing',
+    slotId: o.slotId,
+    receiverToken: null,
+    peer: null,
+    path: null,
+    manifest: null,
+    text: null,
+    verify: false,
+    progress: { writtenBytes: 0, totalBytes: 0 },
+    doneFiles: [],
+    failedFiles: [],
+    verified: {},
+    notice: null,
+    error: null,
+  };
+  const error: ErrorCode | null = !o.linkValid
+    ? 'link_invalid'
+    : o.inAppBrowser
+      ? 'in_app_browser'
+      : o.webrtcAvailable === false
+        ? 'webrtc_unavailable'
+        : null;
+  return error ? { ...base, phase: 'failed', error } : base;
 }
 
 export function initialReceiverEffects(s: ReceiverState): ReceiverEffect[] {
-  throw new Error('not implemented: FLOW-RECEIVER');
+  return s.phase === 'failed' && (s.error === 'in_app_browser' || s.error === 'webrtc_unavailable')
+    ? [{ type: 'restoreLink' }]
+    : [];
+}
+
+const ACTIVE: readonly ReceiverPhase[] = [
+  'claiming',
+  'handshaking',
+  'waitingAllow',
+  'connecting',
+  'reviewing',
+  'choosingDestination',
+  'receiving',
+];
+const DATA: readonly ReceiverPhase[] = ['connecting', 'reviewing', 'choosingDestination', 'receiving'];
+const LIVE: readonly ReceiverPhase[] = ['connecting', 'reviewing', 'choosingDestination', 'receiving'];
+
+/** Enters a terminal phase with the ordered cleanup effects from the header. */
+function finish(
+  s: ReceiverState,
+  phase: 'done' | 'failed' | 'cancelled',
+  error: ErrorCode | null,
+): ReceiverStep {
+  const effects: ReceiverEffect[] = [];
+  // Q36: cancelTransfer is fire and forget; the sink abort may still be running when the next screen shows.
+  if (phase !== 'done' && DATA.includes(s.phase)) effects.push({ type: 'cancelTransfer' });
+  if (s.phase === 'receiving') effects.push({ type: 'releaseWakeLock' });
+  if (s.phase !== 'claiming') {
+    effects.push({
+      type: 'bye',
+      reason: phase === 'failed' ? 'error' : phase === 'cancelled' ? 'cancel' : 'done',
+    });
+  }
+  return { state: { ...s, phase, error }, effects };
 }
 
 export function receiverReducer(s: ReceiverState, e: ReceiverEvent): ReceiverStep {
-  throw new Error('not implemented: FLOW-RECEIVER');
+  const ignore: ReceiverStep = { state: s, effects: [] };
+  const go = (patch: Partial<ReceiverState>, ...effects: ReceiverEffect[]): ReceiverStep => ({
+    state: { ...s, ...patch },
+    effects,
+  });
+
+  if (s.phase === 'done') {
+    return e.type === 'verified' && s.verify
+      ? go({ verified: { ...s.verified, [e.fileIdx]: e.ok } })
+      : ignore;
+  }
+  if (s.phase === 'landing')
+    return e.type === 'receive' ? go({ phase: 'claiming' }, { type: 'claim' }) : ignore;
+  if (!ACTIVE.includes(s.phase)) return ignore;
+  switch (e.type) {
+    case 'error':
+      return finish(s, 'failed', e.code);
+    case 'peerLeft':
+      return finish(s, 'failed', 'peer_left');
+    case 'peerCancelled':
+      return finish(s, 'failed', 'cancelled_by_peer');
+    case 'cancel':
+      return finish(s, 'cancelled', null);
+    case 'text':
+      return LIVE.includes(s.phase) ? go({ text: e.body }) : ignore;
+    case 'path':
+      return LIVE.includes(s.phase) ? go({ path: e.path }) : ignore;
+  }
+
+  switch (s.phase) {
+    case 'claiming':
+      return e.type === 'claimed'
+        ? go({ phase: 'handshaking', receiverToken: e.receiverToken }, { type: 'connectSignalling' })
+        : ignore;
+    case 'handshaking':
+      return e.type === 'peerInfo'
+        ? go({ phase: 'waitingAllow', peer: { label: e.label, sas: e.sas } })
+        : ignore;
+    case 'waitingAllow':
+      if (e.type === 'allowed') return go({ phase: 'connecting' });
+      if (e.type === 'denied') return finish(s, 'failed', 'sender_declined');
+      return ignore;
+    case 'connecting':
+      if (e.type === 'connected') return go({ path: e.path });
+      if (e.type === 'manifest') {
+        const { sink } = e.summary;
+        if (sink.kind === 'refuse') return finish(s, 'failed', sink.reason ?? 'too_large_for_browser');
+        const textOnly = e.summary.fileCount === 0 && e.summary.dirCount === 0;
+        return go({ manifest: e.summary, ...(textOnly ? {} : { phase: 'reviewing' as const }) });
+      }
+      if (e.type === 'done') {
+        const m = s.manifest;
+        return m && m.fileCount === 0 && m.dirCount === 0 ? finish(s, 'done', null) : ignore;
+      }
+      return ignore;
+    case 'reviewing':
+      if (e.type === 'save' && s.manifest) {
+        return go(
+          { phase: 'choosingDestination', verify: e.verify && canVerify(s.manifest), notice: null },
+          { type: 'pickDestination', sink: s.manifest.sink.kind },
+        );
+      }
+      if (e.type === 'decline') {
+        return go({ phase: 'declined' }, { type: 'declineTransfer' }, { type: 'bye', reason: 'cancel' });
+      }
+      return ignore;
+    case 'choosingDestination':
+      if (e.type === 'destinationReady') {
+        return go({ phase: 'receiving' }, { type: 'accept', verify: s.verify }, { type: 'acquireWakeLock' });
+      }
+      if (e.type === 'pickerCancelled') return go({ phase: 'reviewing' });
+      if (e.type === 'folderBlocked') return go({ phase: 'reviewing', notice: 'folder_blocked' });
+      return ignore;
+    case 'receiving':
+      switch (e.type) {
+        case 'progress':
+          return go({ progress: { writtenBytes: e.writtenBytes, totalBytes: e.totalBytes } });
+        case 'fileDone':
+          return s.doneFiles.includes(e.fileIdx) ? ignore : go({ doneFiles: [...s.doneFiles, e.fileIdx] });
+        case 'fileFailed':
+          return go({ failedFiles: [...s.failedFiles, { fileIdx: e.fileIdx, reason: e.reason }] });
+        case 'verified':
+          // Q30: a result only counts when the user asked for Verify; the engine emits it per matching digest.
+          return s.verify ? go({ verified: { ...s.verified, [e.fileIdx]: e.ok } }) : ignore;
+        case 'done':
+          return finish(s, 'done', null);
+      }
+      return ignore;
+  }
+  return ignore;
 }
 
 /** User-visible stage (screens.md 1). null: no stage label (landing, claiming) or an error/notice screen. */
 export type ReceiverStage = 'waiting' | 'connecting' | 'receiving' | 'done';
 export function receiverStage(phase: ReceiverPhase): ReceiverStage | null {
-  throw new Error('not implemented: FLOW-RECEIVER');
+  switch (phase) {
+    case 'handshaking':
+    case 'waitingAllow':
+    case 'reviewing':
+    case 'choosingDestination':
+      return 'waiting';
+    case 'connecting':
+      return 'connecting';
+    case 'receiving':
+      return 'receiving';
+    case 'done':
+      return 'done';
+    default:
+      return null;
+  }
 }
