@@ -211,6 +211,7 @@
           "src/engine/transfer.test.ts",
           "src/engine/transfer.manyfiles.test.ts",
           "src/engine/transfer.hardening.test.ts",
+          "src/engine/transfer.hardening2.test.ts",
           "tests/property/transfer.property.test.ts"
         ]
       }

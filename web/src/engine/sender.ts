@@ -1,6 +1,6 @@
 import { createBLAKE3, type IHasher } from 'hash-wasm';
 import { clearAeadKeyCache, openCtrl, sealData, totalChunks } from './aead';
-import { b64uEncode, utf8 } from './bytes';
+import { b64uEncode, ctEqual, utf8 } from './bytes';
 import { ProtocolError } from './errors';
 import type { KeySchedule } from './handshake';
 import type { Channel, Clock, SourceFile } from './io';
@@ -8,7 +8,7 @@ import { deriveFileKey } from './kdf';
 import { ManifestAssembler, paginate } from './manifest';
 import type { CtrlAck, CtrlMessage, CtrlPosition, FileFailReason, ManifestEntry } from './messages';
 import { P } from './params';
-import { Pipe, before, checkOpen, openMsg } from './pipe';
+import { CTRL_ALLOWANCE, Pipe, before, checkOpen, maxDigestFiles, openMsg } from './pipe';
 
 export interface SenderEvents {
   onProgress(sentBytes: number, ackedBytes: number, totalBytes: number): void;
@@ -53,8 +53,10 @@ export class SenderEngine {
   private peerOpen = false;
   private minSeq = 0n;
   private inbox: Promise<void> = Promise.resolve();
+  private queued = 0; // receiver frames of the current channel not yet processed
 
   private cur = { f: 0, c: 0 }; // next chunk to send
+  private hi = { f: 0, c: 0 }; // highest position ever queued: no ack or position may pass it
   private lastAck = { f: 0, n: 0 };
   private inFlight: { f: number; c: number }[] = [];
   private failed = new Map<number, FileFailReason>();
@@ -108,8 +110,10 @@ export class SenderEngine {
    * First channel or a reconnect (engine.md 6): sends open, then the offer (text, manifest) until accepted, then
    * resume. ks: the key schedule of a re-run handshake (epoch and seq counters restart at 0 under it).
    */
-  attach(channel: Channel, ks?: KeySchedule): Promise<void> {
+  attach(channel: Channel, newKs?: KeySchedule): Promise<void> {
     if (this.over) return Promise.resolve();
+    // A key schedule equal to the current one is not new: resetting epoch and seq would reuse (key, nonce).
+    const ks = newKs && !ctEqual(newKs.keys['data/s2r'], this.ks.keys['data/s2r']) ? newKs : undefined;
     if (ks) {
       // Q13: a replaced key schedule must not leave the old CryptoKeys cached.
       this.ks = ks;
@@ -124,11 +128,21 @@ export class SenderEngine {
     this.inFlight = [];
     this.seals = [];
     this.awaitPos = false;
+    this.queued = 0;
     channel.onFrame((f) => {
+      if (this.over || g !== this.pipe.gen) return;
+      // The receiver's frames are acks and a few control messages; a flood is a protocol violation (engine.md 5).
+      if (++this.queued > CTRL_ALLOWANCE) {
+        this.fatal(new ProtocolError('bad_message'));
+        return;
+      }
       this.inbox = this.inbox
         .then(() => this.step(f, g))
         .catch((e: unknown) => {
           this.fatal(asError(e));
+        })
+        .finally(() => {
+          if (g === this.pipe.gen) this.queued--;
         });
     });
     channel.onDrain(() => {
@@ -180,6 +194,8 @@ export class SenderEngine {
     switch (msg.type) {
       case 'accept':
         if (this.st !== 'offering') return; // repeated accept
+        // The digests must fit one done frame; refuse rather than send done without them (Q-digest).
+        if (msg.verify && this.files.length > maxDigestFiles) throw new ProtocolError('bad_message');
         this.accepted = { window: msg.window, verify: msg.verify };
         this.st = 'sending';
         this.mustStat = true;
@@ -202,6 +218,9 @@ export class SenderEngine {
         if (msg.reason !== 'too_large_for_sink' && msg.reason !== 'write_failed')
           throw new ProtocolError('bad_message');
         if (msg.fileIdx >= this.files.length) throw new ProtocolError('bad_message');
+        // A new failure for a file already acked past cannot be true; a repeat of a known one is harmless.
+        if (msg.fileIdx < this.lastAck.f && !this.failed.has(msg.fileIdx))
+          throw new ProtocolError('bad_message');
         this.markFailed(msg.fileIdx, msg.reason);
         void this.pump();
         return;
@@ -219,13 +238,16 @@ export class SenderEngine {
     const len = this.files.length;
     const file = this.files[f];
     const ok = f === len ? n === 0 : file !== undefined && n < totalChunks(file.size);
-    if (!ok || before(f, n, this.lastAck.f, this.lastAck.n)) throw new ProtocolError('bad_message');
+    // Never before what was acked, never past what was sent.
+    if (!ok || before(f, n, this.lastAck.f, this.lastAck.n) || before(this.hi.f, this.hi.c, f, n))
+      throw new ProtocolError('bad_message');
   }
 
   private onAck(m: CtrlAck): void {
     if (this.st === 'offering' && this.files.length > 0) throw new ProtocolError('bad_state');
     this.checkPos(m.fileIdx, m.next);
     this.lastAck = { f: m.fileIdx, n: m.next };
+    this.pruneKeys();
     while (this.inFlight[0] && before(this.inFlight[0].f, this.inFlight[0].c, m.fileIdx, m.next))
       this.inFlight.shift();
     this.progress();
@@ -238,6 +260,7 @@ export class SenderEngine {
     this.checkPos(m.fileIdx, m.next);
     this.awaitPos = false;
     this.lastAck = { f: m.fileIdx, n: m.next };
+    this.pruneKeys();
     this.inFlight = [];
     this.cur = { f: m.fileIdx, c: m.next };
     this.skipFailed();
@@ -257,13 +280,11 @@ export class SenderEngine {
     this.st = 'done';
     let msg: CtrlMessage = { type: 'done' };
     if (this.accepted?.verify) {
+      // One digest per delivered file; the count was bounded by maxDigestFiles when accept arrived.
       const digests: { fileIdx: number; blake3: string }[] = [];
       for (const [k, d] of [...this.digests].sort((a, b) => a[0] - b[0]))
         if (!this.failed.has(k)) digests.push({ fileIdx: k, blake3: b64uEncode(d) });
-      const withDigests: CtrlMessage = { type: 'done', digests };
-      // ponytail: a done frame is one control frame, so ~900 digests is the ceiling; beyond it we send no digests
-      // (the receiver sees onDone without them and must treat the files as unverified). Spec gap, see report.
-      if (utf8(JSON.stringify(withDigests)).length <= P.frame.ctrlMaxPlaintext) msg = withDigests;
+      msg = { type: 'done', digests };
     }
     this.doneMsg = msg;
     this.pipe.ctrl(msg);
@@ -413,9 +434,9 @@ export class SenderEngine {
     if (last) {
       if (this.hash?.f === f && this.accepted?.verify) this.digests.set(f, this.hash.h.digest('binary'));
       this.hash = undefined;
-      this.cur = { f: f + 1, c: 0 };
+      this.setCur(f + 1, 0);
       this.skipFailed();
-    } else this.cur = { f, c: c + 1 };
+    } else this.setCur(f, c + 1);
     this.seals.push(this.pipe.emit(sealed, g));
     while (this.seals.length >= P.transfer.encryptInFlight) await this.seals.shift();
   }
@@ -436,8 +457,17 @@ export class SenderEngine {
   }
 
   private skipFailed(): void {
-    while (this.cur.f < this.files.length && this.failed.has(this.cur.f))
-      this.cur = { f: this.cur.f + 1, c: 0 };
+    while (this.cur.f < this.files.length && this.failed.has(this.cur.f)) this.setCur(this.cur.f + 1, 0);
+  }
+
+  private setCur(f: number, c: number): void {
+    this.cur = { f, c };
+    if (before(this.hi.f, this.hi.c, f, c)) this.hi = { f, c };
+  }
+
+  /** Key material of files before the acked position is not needed again. */
+  private pruneKeys(): void {
+    for (const k of this.keys.keys()) if (k < this.lastAck.f) this.keys.delete(k);
   }
 
   private bytesAt(f: number, c: number): number {

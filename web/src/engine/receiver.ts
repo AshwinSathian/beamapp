@@ -1,5 +1,5 @@
 import { clearAeadKeyCache, openCtrl, openData } from './aead';
-import { b64uDecode } from './bytes';
+import { b64uDecode, ctEqual } from './bytes';
 import { ProtocolError, SinkError } from './errors';
 import { FrameType, decodeFrame } from './frames';
 import type { KeySchedule } from './handshake';
@@ -9,7 +9,7 @@ import { ManifestAssembler } from './manifest';
 import type { CtrlDone, CtrlManifest, FileFailReason, ManifestFileEntry } from './messages';
 import { PathAllocator, splitAndSanitize } from './names';
 import { P } from './params';
-import { Pipe, checkOpen, openMsg } from './pipe';
+import { CTRL_ALLOWANCE, Pipe, checkOpen, maxDigestFiles, openMsg } from './pipe';
 
 export interface ReceiverEvents {
   onManifest(m: ManifestAssembler): void;
@@ -45,6 +45,7 @@ export class ReceiverEngine {
   private peerOpen = false;
   private minSeq = 0n;
   private inbox: Promise<void> = Promise.resolve();
+  private queued = 0; // frames of the current channel received and not yet processed (engine.md 5)
 
   private asm: ManifestAssembler | undefined; // first manifest, still arriving
   private re: ManifestAssembler | undefined; // a repeat of it after a reconnect
@@ -63,6 +64,7 @@ export class ReceiverEngine {
   private ackTimer: unknown;
   private finalSent = false;
   private keys = new Map<number, Promise<{ id: Uint8Array; key: Uint8Array }>>();
+  private delivered = new Set<number>(); // files that completed rule 4
 
   constructor(o: ReceiverOptions) {
     this.o = o;
@@ -75,8 +77,10 @@ export class ReceiverEngine {
   }
 
   /** First channel or a reconnect (engine.md 6). ks: the key schedule of a re-run handshake. */
-  attach(channel: Channel, ks?: KeySchedule): Promise<void> {
+  attach(channel: Channel, newKs?: KeySchedule): Promise<void> {
     if (this.over) return Promise.resolve();
+    // A key schedule equal to the current one is not new: resetting seq would reuse (key, nonce). Q-attach.
+    const ks = newKs && !ctEqual(newKs.keys['data/s2r'], this.ks.keys['data/s2r']) ? newKs : undefined;
     if (ks) {
       // Q13: a replaced key schedule must not leave the old CryptoKeys cached. Position and sinks are kept.
       this.ks = ks;
@@ -85,12 +89,23 @@ export class ReceiverEngine {
       this.minSeq = 0n;
     }
     const g = this.pipe.attach(channel, ks !== undefined);
+    this.queued = 0;
     this.peerOpen = false;
     this.asm = undefined; // a partial manifest is assembled again from the repeated offer
     this.re = undefined;
     channel.onFrame((f) => {
-      if (this.closing || this.over) return;
-      this.inbox = this.inbox.then(() => this.step(f, g)).catch((e: unknown) => this.fatal(asError(e)));
+      if (this.closing || this.over || g !== this.pipe.gen) return;
+      // engine.md 5: the sender may not have more than the window (plus control frames) outstanding.
+      if (++this.queued > P.transfer.windowChunks + CTRL_ALLOWANCE) {
+        void this.fatal(new ProtocolError('bad_message'));
+        return;
+      }
+      this.inbox = this.inbox
+        .then(() => this.step(f, g))
+        .catch((e: unknown) => this.fatal(asError(e)))
+        .finally(() => {
+          if (g === this.pipe.gen) this.queued--;
+        });
     });
     channel.onClose(() => {
       if (g === this.pipe.gen) this.pipe.dead = true;
@@ -104,6 +119,8 @@ export class ReceiverEngine {
     if (this.over || this.closing) return;
     if (!this.manifest) throw new Error('accept before the manifest is complete');
     if (this.files.length === 0) return; // nothing to accept: the final ack was sent with the manifest
+    if (opts?.verify && this.files.length > maxDigestFiles)
+      throw new RangeError('verify: too many files for done');
     this.accepted = { verify: opts?.verify === true };
     this.sendAccept();
   }
@@ -134,7 +151,7 @@ export class ReceiverEngine {
   // ---------- inbound, strictly one frame at a time ----------
 
   private async step(frame: Uint8Array, g: number): Promise<void> {
-    if (this.stale(g)) return;
+    if (this.stale(g)) return; // includes closing: only the write in progress finishes before the abort
     if (frame[1] === FrameType.DATA) return this.data(frame);
     const { seq, msg } = await openCtrl(this.ks.keys['ctrl/s2r'], 1, frame, this.minSeq);
     if (this.stale(g)) return;
@@ -163,6 +180,10 @@ export class ReceiverEngine {
         return;
       case 'resume':
         if (!this.accepted || !this.manifest) throw new ProtocolError('bad_state');
+        // A refusal that died with the old channel: tell the sender before it learns the position (it rejects a
+        // fileFailed for a file it already acked past). Repeats are idempotent there.
+        for (const [k, r] of [...this.failed].sort((a, b) => a[0] - b[0]))
+          if (r === 'too_large_for_sink') this.pipe.ctrl({ type: 'fileFailed', fileIdx: k, reason: r });
         this.pipe.ctrl({ type: 'position', fileIdx: this.pos.fileIdx, next: this.pos.next });
         return;
       case 'fileFailed':
@@ -192,6 +213,10 @@ export class ReceiverEngine {
       if (a.length !== b.length || a.some((e, i) => JSON.stringify(e) !== JSON.stringify(b[i])))
         throw new ProtocolError('bad_manifest');
       if (this.accepted) this.sendAccept(); // our accept may have died with the old channel
+      if (this.files.length === 0) {
+        this.finalSent = false; // the final ack may have died too; nothing else would repeat it
+        this.maybeFinish();
+      }
       return;
     }
     const asm = (this.asm ??= new ManifestAssembler());
@@ -237,7 +262,7 @@ export class ReceiverEngine {
   /** engine.md 4 rules 1 to 6 for one DATA frame. */
   private async data(frame: Uint8Array): Promise<void> {
     if (!this.peerOpen || !this.accepted || !this.manifest) throw new ProtocolError('bad_state');
-    if (this.finished) return;
+    if (this.finished || this.closing) return;
     const { header } = decodeFrame(frame);
     const f = this.pos.fileIdx;
     const c = header.chunkIdx;
@@ -286,6 +311,7 @@ export class ReceiverEngine {
     }
     if (this.isOver()) return;
     this.sink = undefined;
+    this.delivered.add(f);
     this.o.events.onFileDone(f);
     this.advance();
     this.sendAck();
@@ -295,6 +321,7 @@ export class ReceiverEngine {
   private advance(): void {
     let f = this.pos.fileIdx + 1;
     while (f < this.files.length && this.failed.has(f)) f++;
+    this.keys.delete(this.pos.fileIdx); // the file is finished: drop its key material
     this.pos = { fileIdx: f, next: 0 };
   }
 
@@ -327,7 +354,8 @@ export class ReceiverEngine {
   private refuse(f: number): void {
     this.failed.set(f, 'too_large_for_sink');
     this.pipe.ctrl({ type: 'fileFailed', fileIdx: f, reason: 'too_large_for_sink' });
-    this.o.events.onFileFailed(f, 'too_large_for_sink');
+    // Wire reason stays too_large_for_sink (the protocol has no other); locally say what really happened.
+    this.o.events.onFileFailed(f, this.pathTooLong.has(f) ? 'path_too_long' : 'too_large_for_sink');
     this.advance();
     this.sendAck();
   }
@@ -371,12 +399,12 @@ export class ReceiverEngine {
     if (this.finished) return; // a repeat after a reconnect
     if (!this.manifest || this.pos.fileIdx < this.files.length) throw new ProtocolError('premature_done');
     let digests: { fileIdx: number; blake3: Uint8Array }[] | undefined;
-    if (m.digests && this.accepted?.verify) {
-      // Q11: bounded by the manifest, each file at most once.
-      if (m.digests.length > this.files.length) throw new ProtocolError('bad_message');
+    if (this.accepted?.verify) {
+      // Q11/Q-digest: exactly one digest for each file that was delivered, none for a failed one.
       const seen = new Set<number>();
+      if (!m.digests || m.digests.length !== this.delivered.size) throw new ProtocolError('bad_message');
       digests = m.digests.map((d) => {
-        if (d.fileIdx >= this.files.length || seen.has(d.fileIdx)) throw new ProtocolError('bad_message');
+        if (!this.delivered.has(d.fileIdx) || seen.has(d.fileIdx)) throw new ProtocolError('bad_message');
         seen.add(d.fileIdx);
         return { fileIdx: d.fileIdx, blake3: b64uDecode(d.blake3) };
       });
@@ -392,11 +420,11 @@ export class ReceiverEngine {
 
   /** Methods, not field reads: state changes across awaits, which flow analysis cannot see. */
   private isOver(): boolean {
-    return this.over;
+    return this.over || this.closing;
   }
 
   private stale(g: number): boolean {
-    return this.over || g !== this.pipe.gen;
+    return this.over || this.closing || g !== this.pipe.gen;
   }
 
   private async abortSink(): Promise<void> {

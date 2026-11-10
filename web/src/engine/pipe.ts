@@ -11,6 +11,24 @@ import { P } from './params';
 /** `open.build`: a fixed engine label. The app's own build string travels in the signalling hello. */
 export const ENGINE_BUILD = 'beam-engine';
 
+/**
+ * Control frames that may sit in an inbox besides the data window (engine.md 5): open, text, resume, done, a few
+ * fileFailed, and one page per `pageMaxEntries` entries. A peer that queues more than this is not following the
+ * protocol; the engine closes the session instead of buffering without bound.
+ */
+const CTRL_SLACK = 8;
+export const CTRL_ALLOWANCE = Math.ceil(P.manifest.maxEntries / P.manifest.pageMaxEntries) + CTRL_SLACK;
+
+/**
+ * Most files whose digests fit the single `done` control frame (engine.md 3 rule 4, Q-digest): frame budget minus
+ * the empty message, divided by the worst-case entry (a comma, the widest fileIdx and a 32 byte b64u digest).
+ */
+const BLAKE3_B64U_LEN = Math.ceil((32 * 4) / 3);
+const DIGEST_ENTRY =
+  1 + JSON.stringify({ fileIdx: P.manifest.maxEntries - 1, blake3: 'A'.repeat(BLAKE3_B64U_LEN) }).length;
+const DONE_EMPTY = JSON.stringify({ type: 'done', digests: [] }).length;
+export const maxDigestFiles = Math.floor((P.frame.ctrlMaxPlaintext - DONE_EMPTY) / DIGEST_ENTRY);
+
 /** True when position (f1, c1) is strictly before (f2, c2). */
 export const before = (f1: number, c1: number, f2: number, c2: number): boolean =>
   f1 < f2 || (f1 === f2 && c1 < c2);
