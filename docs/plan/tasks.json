@@ -161,7 +161,8 @@
         "go": [],
         "web": [
           "src/engine/aead.test.ts",
-          "src/engine/aead.nonce.test.ts"
+          "src/engine/aead.nonce.test.ts",
+          "src/engine/aead.size.test.ts"
         ]
       }
     },

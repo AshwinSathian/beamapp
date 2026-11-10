@@ -12,19 +12,21 @@ import {
 import { P } from './params';
 
 const { chunkPlaintext: CHUNK, tagLen: TAG } = P.frame;
-const U32_MAX = 0xffffffff;
-const U64_MAX = 0xffffffffffffffffn;
 
 export type DirTag = 1 | 2;
 
-// crypto.md 10 / engine.md 1: CryptoKeys cached per key array; clearAeadKeyCache() at session end.
+// crypto.md 10 / engine.md 1: CryptoKeys cached per key array identity (never an encoding of the key bytes).
+// Key arrays must be treated as immutable once passed in. Call clearAeadKeyCache() whenever a key schedule is
+// replaced or the session ends (worker/session tasks, see docs/open-questions.md Q13).
 let keyCache = new WeakMap<Uint8Array, CryptoKey>();
 export function clearAeadKeyCache(): void {
   keyCache = new WeakMap();
 }
-// Key arrays must be treated as immutable once passed in: the cache is keyed by array identity.
-async function aesKey(raw: Uint8Array): Promise<CryptoKey> {
+const checkKey = (raw: Uint8Array): void => {
   if (raw.length !== 32) throw new RangeError('AES-256 key must be 32 bytes');
+};
+async function aesKey(raw: Uint8Array): Promise<CryptoKey> {
+  checkKey(raw);
   let k = keyCache.get(raw);
   if (!k) {
     k = await crypto.subtle.importKey('raw', raw as BufferSource, 'AES-GCM', false, ['encrypt', 'decrypt']);
@@ -33,18 +35,21 @@ async function aesKey(raw: Uint8Array): Promise<CryptoKey> {
   return k;
 }
 // crypto.md 10: debug-only per-key nonce set. import.meta.env.DEV is false in production builds (tree-shaken).
-// Keyed by CryptoKey, so it covers one key array; the same bytes in two arrays are not linked. Message carries no secrets.
-const usedNonces = new WeakMap<CryptoKey, Set<string>>();
-function assertFreshNonce(k: CryptoKey, iv: Uint8Array): void {
+// Keyed by the raw key array identity (survives clearAeadKeyCache and cold imports); the same bytes in two
+// arrays are not linked. Message carries no secrets.
+const usedNonces = new WeakMap<Uint8Array, Set<string>>();
+function assertFreshNonce(key: Uint8Array, iv: Uint8Array): void {
   const id = b64uEncode(iv);
-  let seen = usedNonces.get(k);
-  if (!seen) usedNonces.set(k, (seen = new Set()));
+  let seen = usedNonces.get(key);
+  if (!seen) usedNonces.set(key, (seen = new Set()));
   if (seen.has(id)) throw new Error('AES-GCM nonce reuse under one key');
   seen.add(id);
 }
 const gcmSeal = async (key: Uint8Array, iv: Uint8Array, aad: Uint8Array, pt: Uint8Array) => {
+  // Synchronous before any await so concurrent seals cannot slip past the check.
+  checkKey(key);
+  if (import.meta.env.DEV) assertFreshNonce(key, iv);
   const k = await aesKey(key);
-  if (import.meta.env.DEV) assertFreshNonce(k, iv);
   return new Uint8Array(
     await crypto.subtle.encrypt(
       { name: 'AES-GCM', iv: iv as BufferSource, additionalData: aad as BufferSource, tagLength: TAG * 8 },
@@ -59,11 +64,12 @@ async function gcmOpen(
   aad: Uint8Array,
   ct: Uint8Array,
 ): Promise<Uint8Array> {
+  const k = await aesKey(key); // outside the try: a bad key is a local error, not tampering
   try {
     return new Uint8Array(
       await crypto.subtle.decrypt(
         { name: 'AES-GCM', iv: iv as BufferSource, additionalData: aad as BufferSource, tagLength: TAG * 8 },
-        await aesKey(key),
+        k,
         ct as BufferSource,
       ),
     );
@@ -72,16 +78,8 @@ async function gcmOpen(
   }
 }
 
-/** Defence in depth before encodeHeader (frames.ts does not range-check on encode). */
-function checkHeader(h: FrameHeader): void {
-  const u32 = (n: number) => Number.isInteger(n) && n >= 0 && n <= U32_MAX;
-  if (!u32(h.fileIdx) || !u32(h.epoch)) throw new RangeError('fileIdx/epoch must be u32');
-  if (h.chunkIdx < 0n || h.chunkIdx > U64_MAX) throw new RangeError('chunkIdx must be u64');
-  if (!u32(h.ctLen) || h.ctLen < TAG || h.ctLen > CHUNK + TAG) throw new RangeError('ctLen out of range');
-  if (h.type === FrameType.CTRL && (h.fileIdx !== 0 || h.epoch !== 0 || h.isFinal))
-    throw new RangeError('CTRL header must have fileIdx 0, epoch 0, isFinal false');
-}
-const header = (h: FrameHeader): Uint8Array => (checkHeader(h), encodeHeader(h));
+// encodeHeader (frames.ts) validates every header field, so it is the single range check.
+const header = encodeHeader;
 
 const AAD_DATA = utf8('beam/v1/data');
 const AAD_CTRL = utf8('beam/v1/ctrl');
@@ -156,6 +154,8 @@ export interface DataOpenInput {
 export async function openData(i: DataOpenInput): Promise<{ header: FrameHeader; plaintext: Uint8Array }> {
   const { header: h, headerBytes, ct } = decodeFrame(i.frame);
   if (h.type !== FrameType.DATA) throw new ProtocolError('bad_type');
+  // engine.md 3 names no code for an invalid size; bad_chunk (docs/open-questions.md Q12).
+  if (!Number.isSafeInteger(i.fileSize) || i.fileSize < 0) throw new ProtocolError('bad_chunk');
   const total = totalChunks(i.fileSize);
   if (h.chunkIdx >= BigInt(total)) throw new ProtocolError('bad_chunk');
   const idx = Number(h.chunkIdx);
