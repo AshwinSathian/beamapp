@@ -1,3 +1,5 @@
+import { HandshakeError, ProtocolError, SinkError } from '../engine/errors';
+
 // The ErrorCode catalog (docs/design/copy.md, error table). Every failed flow state carries exactly one of these;
 // the UI renders the matching ErrorPanel. Raw error messages never reach the screen.
 export const ERROR_CODES = [
@@ -58,5 +60,25 @@ export class AppError extends Error {
  * - anything else                                 → unexpected
  */
 export function toErrorCode(e: unknown): ErrorCode {
-  throw new Error('not implemented: FLOW-SENDER');
+  if (e instanceof AppError) return e.code;
+  if (e instanceof HandshakeError) return 'confirm_failed';
+  if (e instanceof ProtocolError) {
+    // Engine-only codes (unexpected_ctrl, bad_state, premature_done, bad_message...) have no copy: Q44.
+    return e.code === 'declined' || e.code === 'cancelled' ? 'cancelled_by_peer' : 'unexpected';
+  }
+  if (e instanceof SinkError) {
+    switch (e.code) {
+      case 'disk_full':
+        return 'disk_full';
+      case 'permission':
+        return 'permission_denied';
+      case 'folder_blocked':
+        return 'folder_blocked';
+      case 'too_large_for_browser':
+        return 'too_large_for_browser';
+      default:
+        return 'write_failed'; // incl. path_too_long (Q25)
+    }
+  }
+  return 'unexpected';
 }

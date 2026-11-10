@@ -314,7 +314,7 @@ Notes: read `location.hash` once, decode with `b64uDecode`, then `history.replac
 returning; no network call may happen before the strip (the test asserts call order). Also `receiveUrl` and
 `restoreLink` (file header).
 
-- [ ] **FLOW-ERRORS** Error classification
+- [x] **FLOW-ERRORS** Error classification
 
 **Files:** Modify `web/src/flows/errors.ts`. Test: `web/src/flows/errors.test.ts`. Depends: ENG-BYTES.
 Notes: mapping table in frontend.md 7; `AppError` keeps its code; unknown errors → `unexpected`.
