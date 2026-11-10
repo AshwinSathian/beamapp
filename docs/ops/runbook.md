@@ -96,3 +96,7 @@ sudo launchctl kickstart -k system/com.beamapp.server   # also logs out every se
 
 Five failures from one IP block that IP for 15 minutes. Wait, or restart the server (throttle state is in
 memory). Global attempts beyond 60 per hour are delayed by 10 s each, never refused.
+
+## Cloudflare rate-limit rule for /api/login
+
+The server serialises logins and caps its queue (open-questions Q42), but no server-side design can promise the owner is never locked out by a distributed attacker. In the Cloudflare dashboard add a rate-limiting rule (WAF > Rate limiting rules) on `URI Path equals /api/login`, for example 10 requests per 10 minutes per IP, action Block, and a Managed Challenge for the path if available.

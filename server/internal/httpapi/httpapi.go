@@ -3,6 +3,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -23,11 +24,14 @@ import (
 	"beamapp/server/internal/signal"
 	"beamapp/server/internal/slots"
 	"beamapp/server/internal/turn"
+	"beamapp/server/internal/web"
 	"beamapp/spec"
 )
 
 // MaxBody bounds every JSON request body; larger bodies get 413 {"error":"too_large"}.
 const MaxBody = 4096
+
+const maxInviteLabel = 60 // server.md 2
 
 // Deps are the long-lived components the router needs. Static serves everything that is not /api, /ws or
 // /healthz (normally web.New).
@@ -63,7 +67,9 @@ func NewRouter(d Deps) http.Handler {
 		origins: []string{d.Config.Origin},
 	}
 	if d.Config.Dev {
-		a.origins = append(a.origins, "http://127.0.0.1:5173", "http://localhost:5173")
+		for _, h := range web.DevViteHosts {
+			a.origins = append(a.origins, "http://"+h)
+		}
 	}
 	mux := http.NewServeMux()
 	// Each path gets its method patterns plus a method-less fallback that answers 405 as JSON. The method
@@ -94,7 +100,9 @@ func NewRouter(d Deps) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = io.WriteString(w, "ok\n")
 	}})
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) { writeErr(w, http.StatusNotFound, "not_found") })
+	notFound := func(w http.ResponseWriter, _ *http.Request) { writeErr(w, http.StatusNotFound, "not_found") }
+	mux.HandleFunc("/api/", notFound)
+	mux.HandleFunc("/api", notFound)
 	if d.Static != nil {
 		mux.Handle("/", d.Static)
 	}
@@ -110,6 +118,7 @@ type api struct {
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(code)
 	if v != nil {
 		_ = json.NewEncoder(w).Encode(v)
@@ -136,19 +145,26 @@ func (a *api) limited(w http.ResponseWriter, r *http.Request, l *ratelimit.Limit
 	return true
 }
 
-// readJSON decodes a body capped at MaxBody into v. An empty body leaves v untouched when optional.
+// readJSON decodes a body capped at MaxBody into v: oversize -> 413, malformed or trailing data -> 400. An
+// empty body leaves v untouched when optional.
 func readJSON(w http.ResponseWriter, r *http.Request, v any, optional bool) bool {
-	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxBody)).Decode(v)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxBody))
 	var tooBig *http.MaxBytesError
 	switch {
-	case err == nil, optional && errors.Is(err, io.EOF):
-		return true
 	case errors.As(err, &tooBig):
 		writeErr(w, http.StatusRequestEntityTooLarge, "too_large")
-	default:
+		return false
+	case err != nil:
 		writeErr(w, http.StatusBadRequest, "bad_request")
+		return false
+	case optional && len(bytes.TrimSpace(body)) == 0:
+		return true
 	}
-	return false
+	if json.Unmarshal(body, v) != nil { // rejects trailing data too
+		writeErr(w, http.StatusBadRequest, "bad_request")
+		return false
+	}
+	return true
 }
 
 func (a *api) isOwner(r *http.Request) bool {
@@ -254,6 +270,11 @@ func (a *api) createSlot(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
+		// Read-only invite check first, so capacity answers (503/429) never tell a prober that a token is live.
+		if err := a.Invites.Check(token); err != nil {
+			a.inviteErr(w, err)
+			return
+		}
 		if a.limited(w, r, a.redeem) {
 			return
 		}
@@ -262,15 +283,8 @@ func (a *api) createSlot(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		inv, err := a.Invites.Redeem(token)
-		switch {
-		case errors.Is(err, auth.ErrInviteUsed):
-			writeErr(w, http.StatusForbidden, "invite_used")
-			return
-		case errors.Is(err, auth.ErrInviteExpired):
-			writeErr(w, http.StatusForbidden, "invite_expired")
-			return
-		case err != nil:
-			writeErr(w, http.StatusUnauthorized, "unauthorized")
+		if err != nil {
+			a.inviteErr(w, err)
 			return
 		}
 		guest, inviteID = true, inv.ID
@@ -284,6 +298,17 @@ func (a *api) createSlot(w http.ResponseWriter, r *http.Request) {
 		"slotId": enc16(sl.ID), "senderToken": enc16(tok),
 		"expiresAt": sl.CreatedAt.Add(time.Duration(spec.P.Slot.CreatedTtlMs) * time.Millisecond).UTC().Format(time.RFC3339),
 	})
+}
+
+func (a *api) inviteErr(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, auth.ErrInviteUsed):
+		writeErr(w, http.StatusForbidden, "invite_used")
+	case errors.Is(err, auth.ErrInviteExpired):
+		writeErr(w, http.StatusForbidden, "invite_expired")
+	default:
+		writeErr(w, http.StatusUnauthorized, "unauthorized")
+	}
 }
 
 // slotCapacity writes the response for a capacity error and reports whether err was nil.
@@ -406,7 +431,7 @@ func (a *api) createInvite(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req, true) {
 		return
 	}
-	if utf8.RuneCountInString(req.Label) > 60 {
+	if utf8.RuneCountInString(req.Label) > maxInviteLabel {
 		writeErr(w, http.StatusBadRequest, "bad_request")
 		return
 	}

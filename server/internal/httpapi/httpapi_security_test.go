@@ -40,8 +40,10 @@ func TestLoginParallelStopsAtLimit(t *testing.T) {
 	for c := range codes {
 		got[c]++
 	}
-	if got[401] != spec.P.Rate.LoginFailuresPer15MinPerIP || got[429] != n-got[401] {
-		t.Fatalf("codes %v, want exactly %d verifications then 429", got, spec.P.Rate.LoginFailuresPer15MinPerIP)
+	// Q42: one queued-or-running attempt per ClientIP, so a burst yields 1..limit verifications; the invariant is
+	// that verifications never exceed the per-IP limit and every other request is refused with 429 (no 5xx, no 200).
+	if got[401] < 1 || got[401] > spec.P.Rate.LoginFailuresPer15MinPerIP || got[429] != n-got[401] {
+		t.Fatalf("codes %v, want 1..%d verifications and the rest 429", got, spec.P.Rate.LoginFailuresPer15MinPerIP)
 	}
 	if v := a.d.Metrics.Get(metrics.LoginFailed); int(v) != got[401] {
 		t.Fatalf("login.failed=%d", v)

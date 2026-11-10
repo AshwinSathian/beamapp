@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -178,6 +179,22 @@ func (i *Invites) prune() {
 	}
 }
 
+// Check is a read-only Redeem: same errors, nothing consumed.
+func (i *Invites) Check(token string) error {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	p, ok := i.byHash[sha256.Sum256([]byte(token))]
+	switch {
+	case !ok:
+		return ErrInviteUnknown
+	case p.Used:
+		return ErrInviteUsed
+	case !i.clock.Now().Before(p.ExpiresAt):
+		return ErrInviteExpired
+	}
+	return nil
+}
+
 // Redeem marks the invite used. ErrInviteUsed, ErrInviteExpired, ErrInviteUnknown (also for revoked).
 func (i *Invites) Redeem(token string) (Invite, error) {
 	i.mu.Lock()
@@ -256,7 +273,8 @@ func SameOriginGuard(allowed ...string) func(http.Handler) http.Handler {
 // LoginThrottle limits passphrase guessing without letting an attacker lock the owner out.
 type LoginThrottle struct {
 	clock      clock.Clock
-	attemptSem chan struct{} // capacity 1: serialises Attempt/AttemptCtx, one passphrase verification at a time
+	inflight   map[string]struct{} // ips with a queued or running AttemptCtx
+	attemptSem chan struct{}       // capacity 1: serialises Attempt/AttemptCtx, one passphrase verification at a time
 	mu         sync.Mutex
 	fails      map[string][]time.Time // per-IP failure times, last 15 minutes
 	global     [60]bucket             // permitted attempts per minute, last hour
@@ -271,7 +289,7 @@ type bucket struct {
 const sweepAbove = 1024 // len(fails) beyond which stale IPs are swept (at most once a minute)
 
 func NewLoginThrottle(c clock.Clock) *LoginThrottle {
-	return &LoginThrottle{clock: c, fails: map[string][]time.Time{}, attemptSem: make(chan struct{}, 1)}
+	return &LoginThrottle{clock: c, fails: map[string][]time.Time{}, attemptSem: make(chan struct{}, 1), inflight: map[string]struct{}{}}
 }
 
 // recent drops entries older than window; ts is ascending.
@@ -338,23 +356,60 @@ func (t *LoginThrottle) Failed(ip string) {
 // Attempt is Before, verify, and Failed (when verify returns false) as one step, serialised process-wide so
 // only one 64 MiB argon2 verification runs at a time and in-flight attempts cannot bypass the per-IP limit.
 // ErrThrottled means verify was not called. delay is the global delay Before returned; the caller applies it.
-// SRV-HTTP's login handler MUST use Attempt, not Before/Failed.
+// Attempt keeps no queue limits; the SRV-HTTP login handler uses AttemptCtx.
 func (t *LoginThrottle) Attempt(ip string, verify func() bool) (ok bool, delay time.Duration, err error) {
-	return t.AttemptCtx(context.Background(), ip, verify)
+	return t.attempt(context.Background(), ip, verify, false)
 }
 
-// blocked reports whether ip is already over its failure limit (read only: nothing is recorded).
+// maxLoginWaiters caps queued-or-running AttemptCtx calls process-wide; beyond it ErrThrottled at once (Q42).
+const maxLoginWaiters = 4
+
+// key48 maps an IPv6 ClientIP "<v6>/64" to a "<v6>/48" failure key; "" for IPv4 and anything else.
+func key48(ip string) string {
+	p, err := netip.ParsePrefix(ip)
+	if err != nil || !p.Addr().Is6() {
+		return ""
+	}
+	return netip.PrefixFrom(p.Addr(), 48).Masked().String()
+}
+
+// blocked reports whether ip, or its IPv6 /48, is already over its failure limit (read only).
 func (t *LoginThrottle) blocked(ip string) bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return len(recent(t.fails[ip], t.clock.Now(), 15*time.Minute)) >= spec.P.Rate.LoginFailuresPer15MinPerIP
+	now := t.clock.Now()
+	for _, k := range []string{ip, key48(ip)} {
+		if k != "" && len(recent(t.fails[k], now, 15*time.Minute)) >= spec.P.Rate.LoginFailuresPer15MinPerIP {
+			return true
+		}
+	}
+	return false
 }
 
-// AttemptCtx is Attempt that gives up while queued: an already throttled ip returns ErrThrottled without
-// queueing, and a done ctx returns ctx.Err() without calling verify (docs/open-questions.md Q41).
+// AttemptCtx is Attempt that never queues unboundedly (docs/open-questions.md Q41, Q42): an ip already over
+// its limit (per address or per IPv6 /48), a second concurrent attempt from the same ip, or more than
+// maxLoginWaiters attempts overall return ErrThrottled without verifying; a done ctx returns ctx.Err().
 func (t *LoginThrottle) AttemptCtx(ctx context.Context, ip string, verify func() bool) (ok bool, delay time.Duration, err error) {
-	if t.blocked(ip) {
-		return false, 0, ErrThrottled
+	return t.attempt(ctx, ip, verify, true)
+}
+
+func (t *LoginThrottle) attempt(ctx context.Context, ip string, verify func() bool, strict bool) (ok bool, delay time.Duration, err error) {
+	if strict {
+		if t.blocked(ip) {
+			return false, 0, ErrThrottled
+		}
+		t.mu.Lock()
+		if _, busy := t.inflight[ip]; busy || len(t.inflight) >= maxLoginWaiters {
+			t.mu.Unlock()
+			return false, 0, ErrThrottled
+		}
+		t.inflight[ip] = struct{}{}
+		t.mu.Unlock()
+		defer func() {
+			t.mu.Lock()
+			delete(t.inflight, ip)
+			t.mu.Unlock()
+		}()
 	}
 	select {
 	case t.attemptSem <- struct{}{}:
@@ -365,11 +420,17 @@ func (t *LoginThrottle) AttemptCtx(ctx context.Context, ip string, verify func()
 	if ctx.Err() != nil {
 		return false, 0, ctx.Err()
 	}
+	if strict && t.blocked(ip) { // failures recorded while this call was queued
+		return false, 0, ErrThrottled
+	}
 	if delay, err = t.Before(ip); err != nil {
 		return false, 0, err
 	}
 	if ok = verify(); !ok {
 		t.Failed(ip)
+		if k := key48(ip); strict && k != "" {
+			t.Failed(k)
+		}
 	}
 	return ok, delay, nil
 }

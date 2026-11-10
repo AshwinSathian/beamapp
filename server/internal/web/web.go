@@ -25,6 +25,9 @@ func Embedded() fs.FS {
 	return sub
 }
 
+// DevViteHosts are the Vite dev server hosts allowed in dev (CSP connect-src here, Origin checks in httpapi).
+var DevViteHosts = []string{"127.0.0.1:5173", "localhost:5173"}
+
 // CSP returns the exact Content-Security-Policy for origin (security.md 4). connect-src is 'self' plus the
 // origin's WebSocket form (https -> wss, http -> ws). In dev, ws://127.0.0.1:5173 and ws://localhost:5173 (the
 // Vite dev server) come first: dev connect-src = 'self' ws://127.0.0.1:5173 ws://localhost:5173 <origin-ws>.
@@ -32,7 +35,9 @@ func CSP(origin string, dev bool) string {
 	ws := strings.Replace(origin, "http", "ws", 1) // https -> wss, http -> ws
 	conn := "'self' "
 	if dev {
-		conn += "ws://127.0.0.1:5173 ws://localhost:5173 "
+		for _, h := range DevViteHosts {
+			conn += "ws://" + h + " "
+		}
 	}
 	conn += ws
 	return "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; " +
