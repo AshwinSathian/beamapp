@@ -109,13 +109,19 @@ func (h *Hub) Drain(ctx context.Context) {
 	var wg sync.WaitGroup
 	for _, c := range cs {
 		wg.Add(1)
-		go func() { defer wg.Done(); c.shutdownWithin(CloseRestart, "restart", "", drainCloseGrace) }()
+		go func() {
+			defer wg.Done()
+			// abort also bounds a shutdown that already holds c.once (kill, replace, reject)
+			t := time.AfterFunc(drainCloseGrace, c.abort)
+			defer t.Stop()
+			c.shutdownWithin(CloseRestart, "restart", "", drainCloseGrace)
+		}()
 	}
 	wg.Wait()
 	// Every handler is now unwinding, and no socket can register any more (ServeHTTP checks draining under
 	// mu), so this wait is finite. ctx is already done here, so it gets its own bound; leak_test.go requires an
-	// empty hub when Drain returns. Worst case after ctx: drainCloseGrace + drainFinalWait = 4 s, so 120 s
-	// drain + 4 s + 5 s Shutdown = 129 s stays below the launchd ExitTimeOut (130 s).
+	// empty hub when Drain returns. Worst case after ctx: drainCloseGrace (abort drops every TCP conn by then)
+	// + drainFinalWait = 4 s, so 120 s + 4 s + 5 s Shutdown = 129 s stays below the launchd ExitTimeOut (130 s).
 	gctx, gcancel := context.WithTimeout(context.Background(), drainFinalWait)
 	defer gcancel()
 	h.waitEmpty(gctx)
@@ -125,7 +131,7 @@ func (h *Hub) Drain(ctx context.Context) {
 const (
 	maxPreJoin         = 256             // sockets upgraded but without a valid first message; the oldest is evicted beyond it
 	maxPreJoinPerIP    = 4               // the same, per ClientIP; extra sockets get rate_limited
-	maxPreJoinPerNet48 = 16              // the same, summed over one IPv6 /48 (ClientIP already folds to /64)
+	maxPreJoinPerNet48 = 16              // the same, summed over one IPv6 /48 (ClientIP folds to /64); the oldest of that /48 is evicted
 	rejectGrace        = time.Second     // err frame and close handshake bound for rate_limited rejects and evictions
 	drainCloseGrace    = time.Second     // per step bound of the 1012 close once Drain's ctx has expired
 	drainFinalWait     = 3 * time.Second // wait for handlers to unwind after that

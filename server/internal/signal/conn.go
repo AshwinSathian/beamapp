@@ -1,6 +1,7 @@
 package signal
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -8,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -56,8 +58,10 @@ type conn struct {
 	wg      sync.WaitGroup
 	ip      string // ClientIP, for the pre-join cap
 	net48   string // IPv6 /48 of ip ("" for IPv4), for the aggregate pre-join cap
-	pre     bool   // in Hub.preq; guarded by Hub.mu
-	evicted bool   // chosen by the pre-join eviction; guarded by Hub.mu
+	rawMu   sync.Mutex
+	raw     net.Conn // the hijacked TCP conn, set by hijackRW
+	pre     bool     // in Hub.preq; guarded by Hub.mu
+	evicted bool     // chosen by the pre-join eviction; guarded by Hub.mu
 
 	// set once by attach, before the writer starts
 	id   slots.ID
@@ -104,10 +108,39 @@ func (c *conn) shutdown(code websocket.StatusCode, reason, errCode string) {
 	})
 }
 
+// abort cancels the connection context and drops the TCP connection under the library. CloseNow does not
+// abort a Close in flight (coder/websocket v1.8.15) and cancel only aborts a Read or Write on c.ctx, so
+// closing the raw conn is the only thing that always unblocks a handshake wait.
+func (c *conn) abort() {
+	c.cancel()
+	c.rawMu.Lock()
+	if c.raw != nil {
+		_ = c.raw.Close()
+	}
+	c.rawMu.Unlock()
+}
+
+// hijackRW records the net.Conn that websocket.Accept hijacks. http.ResponseController also works through
+// middleware wrappers that implement Unwrap.
+type hijackRW struct {
+	http.ResponseWriter
+	c *conn
+}
+
+func (w hijackRW) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	nc, brw, err := http.NewResponseController(w.ResponseWriter).Hijack()
+	if err == nil {
+		w.c.rawMu.Lock()
+		w.c.raw = nc
+		w.c.rawMu.Unlock()
+	}
+	return nc, brw, err
+}
+
 // shutdownWithin is shutdown with every step bounded by d: the optional err frame gets d to be written, the
-// close handshake gets d, then the socket is dropped. CloseNow waits for a Close in flight (coder/websocket),
-// so the connection context is cancelled first, which aborts that Close. Safe from any goroutine; returns
-// with no goroutine left behind.
+// close handshake gets d, then the TCP connection is dropped (abort). Safe from any goroutine; returns with no
+// goroutine left behind. If another shutdown already holds c.once this blocks behind it; callers that need a
+// hard bound arm time.AfterFunc(d, c.abort) around the call (Drain does).
 func (c *conn) shutdownWithin(code websocket.StatusCode, reason, errCode string, d time.Duration) {
 	c.once.Do(func() {
 		if errCode != "" {
@@ -120,8 +153,7 @@ func (c *conn) shutdownWithin(code websocket.StatusCode, reason, errCode string,
 		select {
 		case <-done:
 		case <-time.After(d):
-			c.cancel()
-			_ = c.ws.CloseNow()
+			c.abort()
 			<-done
 		}
 		c.cancel()
@@ -183,13 +215,15 @@ func (h *Hub) reject(c *conn, code websocket.StatusCode, errCode string) {
 // this connection ends.
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// The origin check happens in httpapi before this handler (server.md 1), with the dev origin set.
-	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	ctx, cancel := context.WithCancel(context.Background())
+	c := &conn{h: h, ctx: ctx, cancel: cancel, out: make(chan []byte, spec.P.Signalling.QueuePerSlot)}
+	ws, err := websocket.Accept(hijackRW{w, c}, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
 	if err != nil {
+		cancel()
 		return
 	}
+	c.ws = ws
 	ws.SetReadLimit(int64(spec.P.Signalling.MaxMessageBytes))
-	ctx, cancel := context.WithCancel(context.Background())
-	c := &conn{h: h, ws: ws, ctx: ctx, cancel: cancel, out: make(chan []byte, spec.P.Signalling.QueuePerSlot)}
 	// Every upgrade costs one limiter token, joined or not (server.md 6; security.md T16), so idle sockets
 	// cannot be opened for free.
 	c.ip = ratelimit.ClientIP(r)
@@ -203,17 +237,30 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.mu.Unlock()
 		c.shutdown(CloseRestart, "restart", "")
 		return
-	case !allowed || h.preIP[c.ip] >= maxPreJoinPerIP || (c.net48 != "" && h.preNet[c.net48] >= maxPreJoinPerNet48):
+	case !allowed || h.preIP[c.ip] >= maxPreJoinPerIP:
 		h.mu.Unlock()
 		h.reject(c, CloseRateLimit, "rate_limited")
 		return
 	}
 	// At the cap the oldest pre-join socket makes room, so idle sockets can never lock out a newcomer.
-	var victim *conn
+	// The same holds per IPv6 /48: the oldest pre-join socket of that /48 makes room. The per-IP cap above
+	// stays a reject.
+	var victims []*conn
+	evict := func(v *conn) {
+		v.evicted = true
+		h.preDone(v)
+		victims = append(victims, v)
+	}
+	if c.net48 != "" && h.preNet[c.net48] >= maxPreJoinPerNet48 {
+		for _, v := range h.preq {
+			if v.net48 == c.net48 {
+				evict(v)
+				break
+			}
+		}
+	}
 	if len(h.preq) >= maxPreJoin {
-		victim = h.preq[0]
-		victim.evicted = true
-		h.preDone(victim)
+		evict(h.preq[0])
 	}
 	h.conns[c] = struct{}{}
 	c.pre = true
@@ -223,7 +270,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.preNet[c.net48]++
 	}
 	h.mu.Unlock()
-	if victim != nil {
+	for _, victim := range victims {
 		h.async(func() {
 			h.metrics.Inc(metrics.WSRejected)
 			victim.shutdownWithin(CloseRateLimit, "rate_limited", "rate_limited", rejectGrace)
