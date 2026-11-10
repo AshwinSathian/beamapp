@@ -497,7 +497,8 @@
         "go": [],
         "web": [
           "src/sinks/fsa.test.ts",
-          "src/sinks/fsa.diskfull.test.ts"
+          "src/sinks/fsa.diskfull.test.ts",
+          "src/sinks/fsa.orphan.test.ts"
         ]
       }
     },

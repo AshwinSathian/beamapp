@@ -94,6 +94,7 @@ export class FsaFileSink implements FileSink {
   async write(offset: number, data: Uint8Array): Promise<void> {
     if (this.state !== 'open') throw new SinkError('write_failed');
     if (offset !== this.next) throw new SinkError('bad_offset');
+    this.next = offset + data.length; // before the await: an overlapping write fails bad_offset
     try {
       await this.w.write({ type: 'write', position: offset, data });
     } catch (e) {
@@ -101,7 +102,6 @@ export class FsaFileSink implements FileSink {
       await this.abort();
       throw mapFsError(e);
     }
-    this.next = offset + data.length;
   }
 
   async close(): Promise<void> {
@@ -131,6 +131,21 @@ export class FsaFileSink implements FileSink {
       // best effort
     }
   }
+}
+
+const MAX_NAME_BYTES = 255;
+const utf8 = new TextEncoder();
+
+/** stem + suffix within 255 UTF-8 bytes: the stem is cut at a code-point boundary (sinks.md 2). */
+function fitName(stem: string, suffix: string): string {
+  let room = MAX_NAME_BYTES - utf8.encode(suffix).length;
+  let out = '';
+  for (const ch of stem) {
+    room -= utf8.encode(ch).length;
+    if (room < 0) break;
+    out += ch;
+  }
+  return out + suffix;
 }
 
 /** Longest " (n)" probe run before giving up (sinks.md 2). */
@@ -165,7 +180,13 @@ export class FsaDirTarget {
         throw e2 instanceof TypeError || isName(e2, 'TypeError') ? new SinkError('bad_path') : mapFsError(e2);
       }
     }
-    return FsaFileSink.open(handle, dir);
+    try {
+      return await FsaFileSink.open(handle, dir);
+    } catch (e) {
+      // createFree already made the empty entry and nobody holds a sink to abort it.
+      await dir.removeEntry(handle.name).catch(() => {});
+      throw e;
+    }
   }
 
   /** Probe without create; create the first free "<stem> (n)<.ext>". Raw errors propagate to openFile. */
@@ -174,13 +195,18 @@ export class FsaDirTarget {
     const stem = dot > 0 ? name.slice(0, dot) : name;
     const ext = dot > 0 ? name.slice(dot) : '';
     for (let n = 0; n <= MAX_PROBES; n++) {
-      const candidate = n === 0 ? name : `${stem} (${n})${ext}`;
+      const candidate = fitName(stem, n === 0 ? ext : ` (${n})${ext}`);
       try {
         await dir.getFileHandle(candidate);
+        continue; // a file has this name
       } catch (e) {
+        // A directory of this name makes the probe fail with TypeMismatchError: also taken.
+        if (isName(e, 'TypeMismatchError')) continue;
         if (!isName(e, 'NotFoundError')) throw e;
-        return dir.getFileHandle(candidate, { create: true });
       }
+      const h = await dir.getFileHandle(candidate, { create: true });
+      // The API has no exclusive create; if someone made it between probe and create it is not empty.
+      if ((await h.getFile()).size === 0) return h;
     }
     throw new SinkError('bad_path');
   }
