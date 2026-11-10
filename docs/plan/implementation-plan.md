@@ -368,7 +368,7 @@ reads `File` slices for the sender (Files are cloneable into workers).
 
 **Files:** Modify `web/src/sinks/select.ts`. Test: `web/src/sinks/select.test.ts`. Depends: APP-ENV.
 
-- [ ] **SINK-FSA** File System Access sinks
+- [x] **SINK-FSA** File System Access sinks
 
 **Files:** Modify `web/src/sinks/fsa.ts`. Tests: `web/src/sinks/fsa.test.ts`; Create
 `web/src/sinks/fsa.diskfull.test.ts` (Review Focus 2). Depends: ENG-NAMES.

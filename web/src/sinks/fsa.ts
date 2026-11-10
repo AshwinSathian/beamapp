@@ -23,7 +23,7 @@
 //     'SecurityError' -> SinkError('permission'); a SinkError passes through; anything else -> SinkError('write_failed').
 //     Every rejection from a handle or writable goes through mapFsError.
 import type { FileSink } from '../engine/io';
-import type { SinkError } from '../engine/errors';
+import { SinkError } from '../engine/errors';
 
 /** Slice size for read-back verification reads (sinks.md 6, frontend.md 8). */
 export const READBACK_SLICE_BYTES = 4 * 1024 * 1024;
@@ -47,42 +47,141 @@ export interface FsaDirectoryHandleLike {
   removeEntry(name: string): Promise<void>;
 }
 
+// The File System Access pickers are not in lib.dom for every TS target; type them locally.
+interface FsaWindow {
+  showSaveFilePicker(o: { suggestedName: string }): Promise<FsaFileHandleLike>;
+  showDirectoryPicker(o: { mode: 'readwrite'; id: string }): Promise<FsaDirectoryHandleLike>;
+}
+
+// No await before the picker call: it must run inside the click's transient activation (sinks.md 2).
 export function pickSaveFile(suggestedName: string): Promise<FsaFileHandleLike> {
-  throw new Error('not implemented: SINK-FSA');
+  return (window as unknown as FsaWindow).showSaveFilePicker({ suggestedName });
 }
 export function pickDirectory(): Promise<FsaDirectoryHandleLike> {
-  throw new Error('not implemented: SINK-FSA');
+  return (window as unknown as FsaWindow).showDirectoryPicker({ mode: 'readwrite', id: 'beamapp-receive' });
 }
 
 export function mapFsError(e: unknown): SinkError {
-  throw new Error('not implemented: SINK-FSA');
+  if (e instanceof SinkError) return e;
+  const name = typeof e === 'object' && e !== null ? (e as { name?: unknown }).name : undefined;
+  if (name === 'QuotaExceededError') return new SinkError('disk_full');
+  if (name === 'NotAllowedError' || name === 'SecurityError') return new SinkError('permission');
+  return new SinkError('write_failed');
 }
+
+const isName = (e: unknown, n: string) =>
+  typeof e === 'object' && e !== null && (e as { name?: unknown }).name === n;
 
 export class FsaFileSink implements FileSink {
+  private next = 0;
+  private state: 'open' | 'closed' | 'dead' = 'open';
+
+  private constructor(
+    private readonly w: FsaWritableLike,
+    private readonly handle: FsaFileHandleLike,
+    private readonly parent: FsaDirectoryHandleLike | null,
+  ) {}
+
   /** `parent` is needed for abort's removeEntry; null for a handle from showSaveFilePicker (abort then only aborts). */
-  static open(handle: FsaFileHandleLike, parent: FsaDirectoryHandleLike | null): Promise<FsaFileSink> {
-    throw new Error('not implemented: SINK-FSA');
+  static async open(handle: FsaFileHandleLike, parent: FsaDirectoryHandleLike | null): Promise<FsaFileSink> {
+    try {
+      return new FsaFileSink(await handle.createWritable(), handle, parent);
+    } catch (e) {
+      throw mapFsError(e);
+    }
   }
-  write(offset: number, data: Uint8Array): Promise<void> {
-    throw new Error('not implemented: SINK-FSA');
+
+  async write(offset: number, data: Uint8Array): Promise<void> {
+    if (this.state !== 'open') throw new SinkError('write_failed');
+    if (offset !== this.next) throw new SinkError('bad_offset');
+    try {
+      await this.w.write({ type: 'write', position: offset, data });
+    } catch (e) {
+      // A failed write leaves a hole; never report this file complete (lossless). Drop the partial entry now.
+      await this.abort();
+      throw mapFsError(e);
+    }
+    this.next = offset + data.length;
   }
-  close(): Promise<void> {
-    throw new Error('not implemented: SINK-FSA');
+
+  async close(): Promise<void> {
+    if (this.state !== 'open') throw new SinkError('write_failed');
+    try {
+      await this.w.close();
+      this.state = 'closed';
+    } catch (e) {
+      await this.abort();
+      throw mapFsError(e);
+    }
   }
-  abort(): Promise<void> {
-    throw new Error('not implemented: SINK-FSA');
+
+  /** Idempotent, never throws. Removes only an entry this sink created (parent non-null). */
+  async abort(): Promise<void> {
+    if (this.state !== 'open') return;
+    this.state = 'dead';
+    try {
+      await this.w.abort();
+    } catch {
+      // already failed or closed; still remove the partial entry below
+    }
+    if (!this.parent) return;
+    try {
+      await this.parent.removeEntry(this.handle.name);
+    } catch {
+      // best effort
+    }
   }
 }
 
+/** Longest " (n)" probe run before giving up (sinks.md 2). */
+const MAX_PROBES = 999;
+
 export class FsaDirTarget {
-  constructor(root: FsaDirectoryHandleLike) {
-    throw new Error('not implemented: SINK-FSA');
+  constructor(private readonly root: FsaDirectoryHandleLike) {}
+
+  async ensureDir(segments: string[]): Promise<FsaDirectoryHandleLike> {
+    let dir = this.root;
+    try {
+      for (const s of segments) dir = await dir.getDirectoryHandle(s, { create: true });
+    } catch (e) {
+      throw mapFsError(e);
+    }
+    return dir;
   }
-  ensureDir(segments: string[]): Promise<FsaDirectoryHandleLike> {
-    throw new Error('not implemented: SINK-FSA');
-  }
+
   /** Creates parent directories as needed; picks a free name (header rule) so existing files are untouched. */
-  openFile(segments: string[]): Promise<FsaFileSink> {
-    throw new Error('not implemented: SINK-FSA');
+  async openFile(segments: string[]): Promise<FsaFileSink> {
+    const dir = await this.ensureDir(segments.slice(0, -1));
+    const name = segments[segments.length - 1];
+    if (name === undefined) throw new SinkError('bad_path');
+    let handle: FsaFileHandleLike;
+    try {
+      handle = await this.createFree(dir, name);
+    } catch (e) {
+      if (!(isName(e, 'TypeError') || e instanceof TypeError)) throw mapFsError(e);
+      try {
+        handle = await this.createFree(dir, '_' + name);
+      } catch (e2) {
+        throw e2 instanceof TypeError || isName(e2, 'TypeError') ? new SinkError('bad_path') : mapFsError(e2);
+      }
+    }
+    return FsaFileSink.open(handle, dir);
+  }
+
+  /** Probe without create; create the first free "<stem> (n)<.ext>". Raw errors propagate to openFile. */
+  private async createFree(dir: FsaDirectoryHandleLike, name: string): Promise<FsaFileHandleLike> {
+    const dot = name.lastIndexOf('.');
+    const stem = dot > 0 ? name.slice(0, dot) : name;
+    const ext = dot > 0 ? name.slice(dot) : '';
+    for (let n = 0; n <= MAX_PROBES; n++) {
+      const candidate = n === 0 ? name : `${stem} (${n})${ext}`;
+      try {
+        await dir.getFileHandle(candidate);
+      } catch (e) {
+        if (!isName(e, 'NotFoundError')) throw e;
+        return dir.getFileHandle(candidate, { create: true });
+      }
+    }
+    throw new SinkError('bad_path');
   }
 }
