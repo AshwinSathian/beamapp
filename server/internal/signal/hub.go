@@ -3,6 +3,7 @@ package signal
 
 import (
 	"context"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -62,6 +63,7 @@ type Hub struct {
 	conns   map[*conn]struct{}
 	preq    []*conn        // registered sockets that have not finished their first message yet, oldest first
 	preIP   map[string]int // preq entries per ClientIP
+	preNet  map[string]int // preq entries per IPv6 /48
 	bg      int            // shutdown goroutines in flight (see async)
 	empty   chan struct{}  // closed when conns and bg become empty; non-nil only while Drain waits
 }
@@ -78,6 +80,7 @@ func NewHub(store *slots.Store, c clock.Clock, m *metrics.M) *Hub {
 		resumes:      map[string]ref{},
 		conns:        map[*conn]struct{}{},
 		preIP:        map[string]int{},
+		preNet:       map[string]int{},
 	}
 	store.OnClose(h.slotClosed)
 	return h
@@ -106,13 +109,13 @@ func (h *Hub) Drain(ctx context.Context) {
 	var wg sync.WaitGroup
 	for _, c := range cs {
 		wg.Add(1)
-		go func() { defer wg.Done(); c.shutdownWithin(CloseRestart, "restart", drainCloseGrace) }()
+		go func() { defer wg.Done(); c.shutdownWithin(CloseRestart, "restart", "", drainCloseGrace) }()
 	}
 	wg.Wait()
 	// Every handler is now unwinding, and no socket can register any more (ServeHTTP checks draining under
 	// mu), so this wait is finite. ctx is already done here, so it gets its own bound; leak_test.go requires an
-	// empty hub when Drain returns. Worst case after ctx: drainCloseGrace + drainFinalWait, far below the
-	// launchd ExitTimeOut (130 s) minus the 120 s drain and 5 s Shutdown.
+	// empty hub when Drain returns. Worst case after ctx: drainCloseGrace + drainFinalWait = 4 s, so 120 s
+	// drain + 4 s + 5 s Shutdown = 129 s stays below the launchd ExitTimeOut (130 s).
 	gctx, gcancel := context.WithTimeout(context.Background(), drainFinalWait)
 	defer gcancel()
 	h.waitEmpty(gctx)
@@ -120,10 +123,12 @@ func (h *Hub) Drain(ctx context.Context) {
 
 // Signalling limits not in spec/params.json (docs/open-questions.md Q39).
 const (
-	maxPreJoin      = 256             // sockets upgraded but without a valid first message; the oldest is evicted beyond it
-	maxPreJoinPerIP = 4               // the same, per ClientIP; extra sockets get rate_limited
-	drainCloseGrace = 2 * time.Second // 1012 close handshake bound once Drain's ctx has expired
-	drainFinalWait  = 7 * time.Second // wait for handlers to unwind after that
+	maxPreJoin         = 256             // sockets upgraded but without a valid first message; the oldest is evicted beyond it
+	maxPreJoinPerIP    = 4               // the same, per ClientIP; extra sockets get rate_limited
+	maxPreJoinPerNet48 = 16              // the same, summed over one IPv6 /48 (ClientIP already folds to /64)
+	rejectGrace        = time.Second     // err frame and close handshake bound for rate_limited rejects and evictions
+	drainCloseGrace    = time.Second     // per step bound of the 1012 close once Drain's ctx has expired
+	drainFinalWait     = 3 * time.Second // wait for handlers to unwind after that
 )
 
 // preDone removes c from the pre-join set; idempotent. Caller holds h.mu.
@@ -141,6 +146,20 @@ func (h *Hub) preDone(c *conn) {
 	if h.preIP[c.ip]--; h.preIP[c.ip] <= 0 {
 		delete(h.preIP, c.ip)
 	}
+	if c.net48 != "" {
+		if h.preNet[c.net48]--; h.preNet[c.net48] <= 0 {
+			delete(h.preNet, c.net48)
+		}
+	}
+}
+
+// net48 maps a ClientIP of the form "<v6>/64" to its /48 prefix; "" for IPv4 and anything else.
+func net48(ip string) string {
+	p, err := netip.ParsePrefix(ip)
+	if err != nil {
+		return ""
+	}
+	return netip.PrefixFrom(p.Addr(), 48).Masked().String()
 }
 
 // async runs f in a goroutine that Drain waits for. Must be called without h.mu.

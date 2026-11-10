@@ -70,6 +70,8 @@ func fake(t *testing.T, status int, body string, hang bool) (*http.Client, *redi
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if hang {
+			// Drain the body first: net/http only watches for a client disconnect after the request body is read.
+			_, _ = io.Copy(io.Discard, r.Body)
 			<-r.Context().Done()
 			return
 		}

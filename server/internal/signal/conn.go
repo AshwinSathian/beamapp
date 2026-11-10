@@ -47,15 +47,17 @@ func idx(r slots.Role) int {
 }
 
 type conn struct {
-	h      *Hub
-	ws     *websocket.Conn
-	ctx    context.Context
-	cancel context.CancelFunc
-	out    chan []byte // capacity queuePerSlot, drained by the writer goroutine
-	once   sync.Once
-	wg     sync.WaitGroup
-	ip     string // ClientIP, for the pre-join cap
-	pre    bool   // in Hub.preq; guarded by Hub.mu
+	h       *Hub
+	ws      *websocket.Conn
+	ctx     context.Context
+	cancel  context.CancelFunc
+	out     chan []byte // capacity queuePerSlot, drained by the writer goroutine
+	once    sync.Once
+	wg      sync.WaitGroup
+	ip      string // ClientIP, for the pre-join cap
+	net48   string // IPv6 /48 of ip ("" for IPv4), for the aggregate pre-join cap
+	pre     bool   // in Hub.preq; guarded by Hub.mu
+	evicted bool   // chosen by the pre-join eviction; guarded by Hub.mu
 
 	// set once by attach, before the writer starts
 	id   slots.ID
@@ -102,16 +104,25 @@ func (c *conn) shutdown(code websocket.StatusCode, reason, errCode string) {
 	})
 }
 
-// shutdownWithin is shutdown for Drain's expired-ctx path: the close handshake gets at most d, then the
-// socket is dropped.
-func (c *conn) shutdownWithin(code websocket.StatusCode, reason string, d time.Duration) {
+// shutdownWithin is shutdown with every step bounded by d: the optional err frame gets d to be written, the
+// close handshake gets d, then the socket is dropped. CloseNow waits for a Close in flight (coder/websocket),
+// so the connection context is cancelled first, which aborts that Close. Safe from any goroutine; returns
+// with no goroutine left behind.
+func (c *conn) shutdownWithin(code websocket.StatusCode, reason, errCode string, d time.Duration) {
 	c.once.Do(func() {
+		if errCode != "" {
+			ctx, cancel := context.WithTimeout(c.ctx, d)
+			_ = c.ws.Write(ctx, websocket.MessageText, errFrame(errCode))
+			cancel()
+		}
 		done := make(chan struct{})
 		go func() { _ = c.ws.Close(code, reason); close(done) }()
 		select {
 		case <-done:
 		case <-time.After(d):
+			c.cancel()
 			_ = c.ws.CloseNow()
+			<-done
 		}
 		c.cancel()
 	})
@@ -159,6 +170,10 @@ func short(id slots.ID) string { return base64.RawURLEncoding.EncodeToString(id[
 func (h *Hub) reject(c *conn, code websocket.StatusCode, errCode string) {
 	h.metrics.Inc(metrics.WSRejected)
 	slog.Info("ws_reject", "event", "ws_reject", "reason", errCode)
+	if code == CloseRateLimit {
+		c.shutdownWithin(code, errCode, errCode, rejectGrace) // fd-exhaustion route: do not hold the fd for 5 s
+		return
+	}
 	c.shutdown(code, errCode, errCode)
 }
 
@@ -178,6 +193,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Every upgrade costs one limiter token, joined or not (server.md 6; security.md T16), so idle sockets
 	// cannot be opened for free.
 	c.ip = ratelimit.ClientIP(r)
+	c.net48 = net48(c.ip)
 	allowed := h.limiter.Allow(c.ip)
 	// Draining is checked and the socket registered under one lock: Drain can never wait on a socket that
 	// arrived after it started (security.md T18).
@@ -187,7 +203,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.mu.Unlock()
 		c.shutdown(CloseRestart, "restart", "")
 		return
-	case !allowed || h.preIP[c.ip] >= maxPreJoinPerIP:
+	case !allowed || h.preIP[c.ip] >= maxPreJoinPerIP || (c.net48 != "" && h.preNet[c.net48] >= maxPreJoinPerNet48):
 		h.mu.Unlock()
 		h.reject(c, CloseRateLimit, "rate_limited")
 		return
@@ -196,17 +212,21 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var victim *conn
 	if len(h.preq) >= maxPreJoin {
 		victim = h.preq[0]
+		victim.evicted = true
 		h.preDone(victim)
 	}
 	h.conns[c] = struct{}{}
 	c.pre = true
 	h.preq = append(h.preq, c)
 	h.preIP[c.ip]++
+	if c.net48 != "" {
+		h.preNet[c.net48]++
+	}
 	h.mu.Unlock()
 	if victim != nil {
 		h.async(func() {
 			h.metrics.Inc(metrics.WSRejected)
-			victim.shutdown(CloseRateLimit, "rate_limited", "rate_limited")
+			victim.shutdownWithin(CloseRateLimit, "rate_limited", "rate_limited", rejectGrace)
 		})
 	}
 	c.wg.Add(1)
@@ -222,11 +242,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.remove(c)
 	}()
 
-	ok := h.handshake(c)
-	h.mu.Lock()
-	h.preDone(c)
-	h.mu.Unlock()
-	if !ok {
+	if !h.handshake(c) {
 		return
 	}
 	c.wg.Add(1)
@@ -240,7 +256,13 @@ func (h *Hub) handshake(c *conn) bool {
 	rctx, rcancel := context.WithTimeout(c.ctx, h.writeTimeout)
 	typ, data, err := c.ws.Read(rctx)
 	rcancel()
-	if err != nil {
+	// Leaving the pre-join set and reading the eviction flag are one step: after it, the pre-join eviction can
+	// no longer pick c, and a c it already picked never attaches (it would lose its resume token and "joined").
+	h.mu.Lock()
+	evicted := c.evicted
+	h.preDone(c)
+	h.mu.Unlock()
+	if err != nil || evicted {
 		return false
 	}
 	e, perr := parseEnvelope(data)
@@ -321,6 +343,9 @@ func (h *Hub) attach(c *conn, id slots.ID, role slots.Role, resume string) attac
 	if h.draining.Load() {
 		return attachResult{errCode: "restart", code: CloseRestart}
 	}
+	if c.evicted {
+		return attachResult{errCode: "rate_limited", code: CloseRateLimit}
+	}
 	if resume != "" {
 		rf, ok := h.resumes[resume]
 		var sd *side
@@ -366,12 +391,17 @@ func (h *Hub) attach(c *conn, id slots.ID, role slots.Role, resume string) attac
 }
 
 // salvage moves frames old never wrote back to the side's pending queue (until it holds max), so a resume
-// still delivers them. Frames the writer already took are lost with the socket (resume covers that).
+// still delivers them. Whatever does not fit is discarded, not left in old.out: old's writer may then only
+// send frames that precede the salvaged ones, never one that follows them (that would show as a gap and
+// then a replay after resume). A frame the writer already took is lost with the socket (resume covers that).
+// Caller holds h.mu.
 func salvage(sd *side, old *conn, max int) {
-	for old != nil && len(sd.pending) < max {
+	for old != nil {
 		select {
 		case b := <-old.out:
-			sd.pending = append(sd.pending, b)
+			if len(sd.pending) < max {
+				sd.pending = append(sd.pending, b)
+			}
 		default:
 			return
 		}
