@@ -1,4 +1,4 @@
-// Extra SINK-SW hardening tests (security.md T-sw): hostile ids, names and fetch metadata.
+// Extra SINK-SW hardening tests (security.md T-sw): hostile ids, names and opener binding.
 import { describe, expect, it } from 'vitest';
 import { StreamRegistry, contentDisposition, handleStreamFetch } from './streams';
 
@@ -12,16 +12,19 @@ describe('SW hardening', () => {
     const out: unknown[] = [];
     reg.handleMessage({ t: 'open', id: '../x', filename: 'a' }, (m) => out.push(m));
     reg.handleMessage({ t: 'open', id: 'a b', filename: 'a' }, (m) => out.push(m));
-    expect(out).toEqual([]);
+    expect(out).toEqual([
+      { t: 'refused', id: '../x' },
+      { t: 'refused', id: 'a b' },
+    ]);
     expect(reg.busy).toBe(false);
   });
-  it('a cross-site fetch is refused and does not burn the id', () => {
+  it('a fetch from another client is refused (403) and does not burn the id; navigation and opener pass', () => {
     const reg = new StreamRegistry();
-    reg.handleMessage({ t: 'open', id: 'id1', filename: 'a' }, noop);
-    expect(handleStreamFetch(reg, req('/_stream/id1', { 'Sec-Fetch-Site': 'cross-site' }))?.status).toBe(403);
-    expect(handleStreamFetch(reg, req('/_stream/id1', { 'Sec-Fetch-Site': 'same-origin' }))?.status).toBe(
-      200,
-    );
+    reg.handleMessage({ t: 'open', id: 'id1', filename: 'a' }, noop, 'opener');
+    expect(handleStreamFetch(reg, req('/_stream/id1'), 'other')?.status).toBe(403);
+    expect(handleStreamFetch(reg, req('/_stream/id1'), 'opener')?.status).toBe(200);
+    reg.handleMessage({ t: 'open', id: 'id2', filename: 'a' }, noop, 'opener');
+    expect(handleStreamFetch(reg, req('/_stream/id2'), '')?.status).toBe(200); // navigation: empty clientId
   });
   it('a range request does not burn the id', () => {
     const reg = new StreamRegistry();

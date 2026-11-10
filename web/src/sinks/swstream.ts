@@ -16,7 +16,7 @@
 //   close, abort or cancel.
 //   newStreamId(): b64u of 16 random bytes.
 import type { Clock, FileSink } from '../engine/io';
-import { STREAM_PREFIX, type PageToWorker, type WorkerToPage } from '../sw/streams';
+import { STREAM_PREFIX, SW_OPEN_TIMEOUT_MS, type PageToWorker, type WorkerToPage } from '../sw/streams';
 import { b64uEncode, randomBytes } from '../engine/bytes';
 import { SinkError } from '../engine/errors';
 import { P } from '../engine/params';
@@ -47,6 +47,9 @@ export class SwStreamSink implements FileSink {
   private offset = 0;
   private state: State = 'open';
   private ping: unknown;
+  private gotCredit = false;
+  private creditTimer: unknown;
+  private sendPing: () => void;
   private waiters: Array<() => void> = [];
   private onClosed: { resolve: () => void; reject: (e: unknown) => void } | null = null;
 
@@ -54,7 +57,14 @@ export class SwStreamSink implements FileSink {
     private readonly port: PortLike,
     private readonly id: string,
     private readonly clock: Clock,
-  ) {}
+    sendPing?: () => void,
+  ) {
+    this.sendPing =
+      sendPing ??
+      (() => {
+        port.postMessage({ t: 'ping' } satisfies PageToWorker);
+      });
+  }
 
   static async open(o: {
     port: PortLike;
@@ -63,15 +73,19 @@ export class SwStreamSink implements FileSink {
     size?: number;
     sendOpen: (msg: Extract<PageToWorker, { t: 'open' }>) => void;
     startDownload: (url: string) => void;
+    sendPing?: () => void;
     clock?: Clock;
   }): Promise<SwStreamSink> {
-    const sink = new SwStreamSink(o.port, o.id, o.clock ?? realClock);
+    const sink = new SwStreamSink(o.port, o.id, o.clock ?? realClock, o.sendPing);
+    const clock = o.clock ?? realClock;
+    let timer: unknown;
     const ready = new Promise<void>((resolve, reject) => {
       o.port.onmessage = (ev) => {
         // The port is ours alone, but treat the payload as untrusted anyway.
         const m = ev.data as Partial<WorkerToPage> | null;
         if (typeof m !== 'object' || m === null || !('id' in m) || m.id !== o.id) return;
         if (m.t === 'ready') resolve();
+        else if (m.t === 'refused') reject(new SinkError('write_failed'));
         else sink.onWorker(m as WorkerToPage);
         if (m.t === 'cancelled') reject(new SinkError('cancelled'));
       };
@@ -82,10 +96,18 @@ export class SwStreamSink implements FileSink {
           ? { t: 'open', id: o.id, filename: o.filename }
           : { t: 'open', id: o.id, filename: o.filename, size: o.size },
       );
-      await ready;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = clock.setTimeout(() => {
+          reject(new SinkError('write_failed'));
+        }, SW_OPEN_TIMEOUT_MS);
+      });
+      await Promise.race([ready, timeout]);
     } catch (e) {
       o.port.onmessage = null;
+      o.port.postMessage({ t: 'error', id: o.id } satisfies PageToWorker); // free a half-open entry
       throw e;
+    } finally {
+      clock.clearTimeout(timer);
     }
     sink.schedulePing();
     o.startDownload(STREAM_PREFIX + o.id);
@@ -95,6 +117,8 @@ export class SwStreamSink implements FileSink {
   private onWorker(m: WorkerToPage): void {
     if (m.t === 'credit') {
       this.credit = m.bytes;
+      this.gotCredit = true;
+      this.clock.clearTimeout(this.creditTimer);
       this.wake();
     } else if (m.t === 'cancelled') {
       this.finish('cancelled');
@@ -107,13 +131,14 @@ export class SwStreamSink implements FileSink {
 
   private schedulePing(): void {
     this.ping = this.clock.setTimeout(() => {
-      this.port.postMessage({ t: 'ping' } satisfies PageToWorker);
+      this.sendPing();
       this.schedulePing();
     }, P.sink.swKeepAliveMs);
   }
 
   private stop(): void {
     this.clock.clearTimeout(this.ping);
+    this.clock.clearTimeout(this.creditTimer);
     this.port.onmessage = null;
   }
 
@@ -151,6 +176,14 @@ export class SwStreamSink implements FileSink {
       data.buffer instanceof ArrayBuffer;
     const buf = whole ? data.buffer : data.slice().buffer;
     while (this.credit <= 0) {
+      if (!this.gotCredit && this.creditTimer === undefined) {
+        // The browser never fetched the download (blocked), so credit never comes.
+        this.creditTimer = this.clock.setTimeout(() => {
+          if (this.gotCredit || this.state !== 'open') return;
+          this.port.postMessage({ t: 'error', id: this.id } satisfies PageToWorker);
+          this.finish('aborted');
+        }, SW_OPEN_TIMEOUT_MS);
+      }
       await new Promise<void>((r) => this.waiters.push(r));
       if (this.isDead()) throw this.fail();
     }

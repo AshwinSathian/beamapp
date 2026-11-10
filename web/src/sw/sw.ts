@@ -1,25 +1,25 @@
 /// <reference lib="webworker" />
 // Service worker shell (sinks.md 3). All logic lives in streams.ts; this file only wires events.
-//   install:  skipWaiting() only when no previous worker controls a client with a busy stream (first install).
-//   activate: clients.claim() on first install.
-//   message:  {t:'open'} arrives with ports[0]; that port carries every later message for the stream.
-//             {t:'busy'} and {t:'ping'} may arrive on the global message channel from a newer page.
-//   fetch:    handleStreamFetch(registry, request) ?? network.
+//   install:  skipWaiting() only when no previous worker is active (first install). A newer worker otherwise waits
+//             for its clients to go, so a stream is never cut mid-download.
+//   activate: clients.claim(). Always safe: a waiting worker activates only after the busy one has released its
+//             clients, and this survives a worker restart between install and activate.
+//   message:  {t:'open'} arrives with ports[0]; once accepted that port carries every later message for that one
+//             stream id. {t:'busy'} and {t:'ping'} may arrive on the global message channel; a global ping is what
+//             keeps the worker alive (only events on the global scope extend its lifetime).
+//   fetch:    handleStreamFetch(registry, request, clientId) ?? network.
 import { StreamRegistry, handleStreamFetch, type PageToWorker, type WorkerToPage } from './streams';
 
 declare const self: ServiceWorkerGlobalScope;
 
 const registry = new StreamRegistry();
-let firstInstall = false;
 
 self.addEventListener('install', (e) => {
-  // An existing active worker may be mid-stream: the new one waits for its clients to go (sinks.md 3).
-  firstInstall = !self.registration.active;
-  if (firstInstall) e.waitUntil(self.skipWaiting());
+  if (!self.registration.active) e.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', (e) => {
-  if (firstInstall) e.waitUntil(self.clients.claim());
+  e.waitUntil(self.clients.claim());
 });
 
 self.addEventListener('message', (e) => {
@@ -33,10 +33,14 @@ self.addEventListener('message', (e) => {
     const reply = (m: WorkerToPage): void => {
       port.postMessage(m);
     };
+    if (!registry.handleMessage(msg, reply, src.id)) return; // refused: no handler on the port
     port.onmessage = (pe) => {
-      registry.handleMessage(pe.data as PageToWorker, reply);
+      const m = pe.data as PageToWorker | null;
+      // One stream per port: ignore `open` and any other id.
+      if (typeof m !== 'object' || m === null || m.t === 'open') return;
+      if ('id' in m && m.id !== msg.id) return;
+      registry.handleMessage(m, reply);
     };
-    registry.handleMessage(msg, reply);
   } else if (msg?.t === 'busy' || msg?.t === 'ping') {
     registry.handleMessage(msg, (m) => {
       src.postMessage(m);
@@ -47,6 +51,6 @@ self.addEventListener('message', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
-  const res = handleStreamFetch(registry, e.request);
+  const res = handleStreamFetch(registry, e.request, e.clientId);
   if (res) e.respondWith(res);
 });

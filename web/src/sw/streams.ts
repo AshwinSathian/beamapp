@@ -5,22 +5,37 @@
 // page->worker message and a `reply` bound to that port.
 //
 // Registry rules:
-//   open {id, filename, size?}  register; reply ready. A second open for a known id is ignored.
-//   fetch GET /_stream/<id>     Range header -> 416; unknown id -> 404; id already fetched -> 410; else 200 with a
-//                               ReadableStream (ByteLengthQueuingStrategy, highWaterMark sink.swHighWaterBytes) and
-//                               streamHeaders(filename, size). Each pull replies {t:'credit', id, bytes: desiredSize}.
-//                               The browser cancelling the stream replies {t:'cancelled', id}.
-//   chunk {id, data}            enqueue new Uint8Array(data)
-//   end {id}                    close the stream, reply {t:'closed', id}
+//   open {id, filename, size?}  register; reply ready. A bad or duplicate id or non-string filename is refused with
+//                               {t:'refused', id} (handleMessage returns false). The opener (a Client id from sw.ts) is
+//                               recorded; an opened stream nobody fetches within SW_OPEN_TIMEOUT_MS is errored.
+//   fetch GET /_stream/<id>     Range header -> 416; unknown id -> 404; id already used -> 410; a fetch whose clientId
+//                               is neither the opener's nor empty (navigation) -> 403; else 200 with a ReadableStream
+//                               (ByteLengthQueuingStrategy, highWaterMark sink.swHighWaterBytes) and streamHeaders.
+//                               Each pull replies {t:'credit', id, bytes: desiredSize}. The browser cancelling the
+//                               stream replies {t:'cancelled', id}. 403, 416 do not burn the id.
+//   chunk {id, data}            enqueue new Uint8Array(data); a page that ignores credit by more than hwm plus one
+//                               chunk errors the stream.
+//   end {id}                    the stream is `ending`: it stays live (busy, cancellable) until the browser has read
+//                               every queued byte; then the controller closes and {t:'closed', id} is sent. If a size
+//                               was declared and the byte count differs, the stream errors and no `closed` is sent.
 //   error {id}                  controller.error(...) so the browser marks the download failed; no reply
 //   ping                        reply {t:'pong'}
 //   busy                        reply {t:'busy', busy}
-//   `busy` is true while any registered stream has not ended, errored or been cancelled. The worker never calls
+//   `busy` is true while any registered stream has not closed, errored or been cancelled. The worker never calls
 //   skipWaiting() while busy (sw.ts).
 // handleStreamFetch returns null for any URL whose path does not start with /_stream/ (let the network handle it)
 // and for non-GET methods it returns 405.
+//
+// Access control (security.md T-sw): the 128-bit single-use id is the main control. A service worker cannot read
+// Sec-Fetch-Site (fetch metadata is added after the SW step), so the opener binding is what we can check:
+// subresource fetches must come from the opener's client id; navigations (anchor or iframe download) carry an empty
+// clientId, so any navigation that knows the id is accepted. Not guaranteed: that a navigation came from the opener.
 import { P } from '../engine/params';
 import { sanitizeSegment } from '../engine/names';
+import type { Clock } from '../engine/io';
+
+/** Bounded waits on the stream handshake (page open, first credit, browser fetch). Frontend.md 8. */
+export const SW_OPEN_TIMEOUT_MS = 10_000;
 
 export type PageToWorker =
   | { t: 'open'; id: string; filename: string; size?: number }
@@ -32,6 +47,7 @@ export type PageToWorker =
 
 export type WorkerToPage =
   | { t: 'ready'; id: string }
+  | { t: 'refused'; id: string }
   | { t: 'credit'; id: string; bytes: number }
   | { t: 'closed'; id: string }
   | { t: 'cancelled'; id: string }
@@ -68,65 +84,106 @@ export function streamHeaders(filename: string, size?: number): Headers {
 }
 
 interface Entry {
-  filename: string;
-  size?: number;
+  size?: number | undefined;
   fetched: boolean;
-  finished: boolean; // ended, errored or cancelled
-  stream: ReadableStream<Uint8Array>;
-  controller: ReadableStreamDefaultController<Uint8Array>;
+  ending: boolean; // `end` received; closes once the queue has drained
+  finished: boolean; // closed, errored or cancelled; the heavy fields below are dropped
+  received: number;
+  openerId?: string | undefined;
+  timer?: unknown;
+  closeReply?: (() => void) | undefined;
+  filename?: string | undefined;
+  stream?: ReadableStream<Uint8Array> | undefined;
+  controller?: ReadableStreamDefaultController<Uint8Array> | undefined;
 }
 
+const realClock: Clock = {
+  now: () => Date.now(),
+  setTimeout: (cb, ms) => globalThis.setTimeout(cb, ms),
+  clearTimeout: (h) => {
+    globalThis.clearTimeout(h as ReturnType<typeof setTimeout>);
+  },
+};
+
 export class StreamRegistry {
-  // ponytail: entries stay as tombstones so a replayed id gets 410; the worker is short-lived, add pruning if not.
+  // Finished entries stay as small 'used' markers so a replayed id gets 410; the worker is short-lived.
   private readonly entries = new Map<string, Entry>();
   private readonly hwm: number;
+  private readonly clock: Clock;
 
   /** highWaterMark defaults to P.sink.swHighWaterBytes. */
-  constructor(o: { highWaterMark?: number } = {}) {
+  constructor(o: { highWaterMark?: number; clock?: Clock } = {}) {
     this.hwm = o.highWaterMark ?? P.sink.swHighWaterBytes;
+    this.clock = o.clock ?? realClock;
   }
 
-  handleMessage(raw: PageToWorker, reply: (m: WorkerToPage) => void): void {
+  /** Returns false only for a refused `open` (a refused reply was sent). openerId is the opening Client's id. */
+  handleMessage(raw: PageToWorker, reply: (m: WorkerToPage) => void, openerId?: string): boolean {
     // Untrusted input: validate shape before use. Never log anything from it.
     const msg = raw as PageToWorker | null;
-    if (typeof msg !== 'object' || msg === null) return;
+    if (typeof msg !== 'object' || msg === null) return true;
     switch (msg.t) {
       case 'ping':
         reply({ t: 'pong' });
-        return;
+        return true;
       case 'busy':
         reply({ t: 'busy', busy: this.busy });
-        return;
+        return true;
       case 'open': {
         const { id, filename, size } = msg;
-        if (typeof id !== 'string' || !ID_RE.test(id) || this.entries.has(id)) return;
-        if (typeof filename !== 'string') return;
-        this.entries.set(id, this.create(id, filename, size, reply));
+        if (
+          typeof id !== 'string' ||
+          !ID_RE.test(id) ||
+          this.entries.has(id) ||
+          typeof filename !== 'string'
+        ) {
+          reply({ t: 'refused', id: typeof id === 'string' ? id : '' });
+          return false;
+        }
+        const e = this.create(id, filename, size, reply);
+        e.openerId = openerId;
+        e.timer = this.clock.setTimeout(() => {
+          // Opened but never fetched (download blocked): fail it so busy clears.
+          if (!e.fetched) this.fail(e);
+        }, SW_OPEN_TIMEOUT_MS);
+        this.entries.set(id, e);
         reply({ t: 'ready', id });
-        return;
+        return true;
       }
       case 'chunk': {
         const e = this.live(msg.id);
-        if (!e || !(msg.data instanceof ArrayBuffer)) return;
+        if (!e?.controller || e.ending || !(msg.data instanceof ArrayBuffer) || msg.data.byteLength === 0)
+          return true;
+        const room = e.controller.desiredSize ?? 0;
+        if (room - msg.data.byteLength < -(this.hwm + P.frame.chunkPlaintext)) {
+          this.fail(e); // the page ignores credit
+          return true;
+        }
+        e.received += msg.data.byteLength;
         e.controller.enqueue(new Uint8Array(msg.data));
-        return;
+        return true;
       }
       case 'end': {
         const e = this.live(msg.id);
-        if (!e) return;
-        e.finished = true;
-        e.controller.close();
-        reply({ t: 'closed', id: msg.id });
-        return;
+        if (!e || e.ending) return true;
+        if (e.size !== undefined && e.received !== e.size) {
+          this.fail(e); // never report success for a short or long file
+          return true;
+        }
+        e.ending = true;
+        e.closeReply = () => {
+          reply({ t: 'closed', id: msg.id });
+        };
+        this.maybeClose(e);
+        return true;
       }
       case 'error': {
         const e = this.live(msg.id);
-        if (!e) return;
-        e.finished = true;
-        e.controller.error(new Error('aborted'));
-        return;
+        if (e) this.fail(e);
+        return true;
       }
     }
+    return true;
   }
 
   private live(id: unknown): Entry | undefined {
@@ -134,15 +191,40 @@ export class StreamRegistry {
     return e && !e.finished ? e : undefined;
   }
 
+  private settle(e: Entry): void {
+    e.finished = true;
+    this.clock.clearTimeout(e.timer);
+    e.stream = e.controller = e.filename = e.closeReply = undefined;
+  }
+
+  private fail(e: Entry): void {
+    const c = e.controller;
+    this.settle(e);
+    c?.error(new Error('aborted'));
+  }
+
+  /** Closes an ending stream once every queued byte has been read by the browser. */
+  private maybeClose(e: Entry): void {
+    const c = e.controller;
+    // Not before the browser fetched: a zero-byte file must still be served, not 410.
+    if (!e.ending || !e.fetched || e.finished || !c || c.desiredSize !== this.hwm) return;
+    const done = e.closeReply;
+    this.settle(e);
+    c.close();
+    done?.();
+  }
+
   private create(id: string, rawName: string, rawSize: unknown, reply: (m: WorkerToPage) => void): Entry {
     const size =
       typeof rawSize === 'number' && Number.isSafeInteger(rawSize) && rawSize >= 0 ? rawSize : undefined;
-    const e = {
+    const e: Entry = {
       filename: sanitizeSegment(rawName.replace(/[/\\]/g, '_')),
       size,
       fetched: false,
+      ending: false,
       finished: false,
-    } as Entry;
+      received: 0,
+    };
     e.stream = new ReadableStream<Uint8Array>(
       {
         start: (c) => {
@@ -150,11 +232,13 @@ export class StreamRegistry {
         },
         // Absolute credit: the page may send desiredSize more bytes (sinks.md 3).
         pull: (c) => {
-          if (!e.finished && c.desiredSize !== null) reply({ t: 'credit', id, bytes: c.desiredSize });
+          if (e.finished) return;
+          if (e.ending) this.maybeClose(e);
+          else if (c.desiredSize !== null) reply({ t: 'credit', id, bytes: c.desiredSize });
         },
         cancel: () => {
           if (e.finished) return;
-          e.finished = true;
+          this.settle(e);
           reply({ t: 'cancelled', id });
         },
       },
@@ -169,12 +253,14 @@ export class StreamRegistry {
   }
 
   /** Marks the id fetched and returns its entry, or the status to answer with. */
-  claim(request: Request, id: string): Entry | number {
+  claim(request: Request, id: string, clientId = ''): Entry | number {
     const e = this.entries.get(id);
     if (!e) return 404;
     if (request.headers.has('Range')) return 416;
-    if (e.fetched) return 410;
+    if (e.openerId !== undefined && clientId !== '' && clientId !== e.openerId) return 403;
+    if (e.fetched || e.finished) return 410;
     e.fetched = true;
+    this.clock.clearTimeout(e.timer);
     return e;
   }
 }
@@ -182,14 +268,12 @@ export class StreamRegistry {
 const status = (code: number): Response =>
   new Response(null, { status: code, headers: { 'Cache-Control': 'no-store' } });
 
-export function handleStreamFetch(reg: StreamRegistry, request: Request): Response | null {
+/** clientId is FetchEvent.clientId: empty for navigations (sw.ts passes it through). */
+export function handleStreamFetch(reg: StreamRegistry, request: Request, clientId = ''): Response | null {
   const url = new URL(request.url);
   if (!url.pathname.startsWith(STREAM_PREFIX)) return null;
   if (request.method !== 'GET') return status(405);
-  // A foreign site must not be able to pull a stream even if it learned an id (security.md T-sw).
-  const site = request.headers.get('Sec-Fetch-Site');
-  if (site !== null && site !== 'same-origin' && site !== 'none') return status(403);
-  const r = reg.claim(request, url.pathname.slice(STREAM_PREFIX.length));
+  const r = reg.claim(request, url.pathname.slice(STREAM_PREFIX.length), clientId);
   if (typeof r === 'number') return status(r);
-  return new Response(r.stream, { status: 200, headers: streamHeaders(r.filename, r.size) });
+  return new Response(r.stream, { status: 200, headers: streamHeaders(r.filename ?? '', r.size) });
 }
