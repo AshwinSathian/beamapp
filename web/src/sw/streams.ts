@@ -89,6 +89,8 @@ interface Entry {
   ending: boolean; // `end` received; closes once the queue has drained
   finished: boolean; // closed, errored or cancelled; the heavy fields below are dropped
   received: number;
+  granted: number; // bytes of credit sent so far (absolute credit is only re-sent once the page has spent it)
+  refuse?: (() => void) | undefined; // tells the page a worker-side failure happened
   openerId?: string | undefined;
   timer?: unknown;
   closeReply?: (() => void) | undefined;
@@ -154,8 +156,7 @@ export class StreamRegistry {
         const e = this.live(msg.id);
         if (!e?.controller || e.ending || !(msg.data instanceof ArrayBuffer) || msg.data.byteLength === 0)
           return true;
-        const room = e.controller.desiredSize ?? 0;
-        if (room - msg.data.byteLength < -(this.hwm + P.frame.chunkPlaintext)) {
+        if (e.received + msg.data.byteLength > e.granted + P.frame.chunkPlaintext) {
           this.fail(e); // the page ignores credit
           return true;
         }
@@ -179,7 +180,7 @@ export class StreamRegistry {
       }
       case 'error': {
         const e = this.live(msg.id);
-        if (e) this.fail(e);
+        if (e) this.fail(e, false);
         return true;
       }
     }
@@ -194,13 +195,16 @@ export class StreamRegistry {
   private settle(e: Entry): void {
     e.finished = true;
     this.clock.clearTimeout(e.timer);
-    e.stream = e.controller = e.filename = e.closeReply = undefined;
+    e.stream = e.controller = e.filename = e.closeReply = e.refuse = undefined;
   }
 
-  private fail(e: Entry): void {
+  /** notify: tell the page (worker-initiated failures); false for the page's own `error`. */
+  private fail(e: Entry, notify = true): void {
     const c = e.controller;
+    const refuse = e.refuse;
     this.settle(e);
     c?.error(new Error('aborted'));
+    if (notify) refuse?.();
   }
 
   /** Closes an ending stream once every queued byte has been read by the browser. */
@@ -224,6 +228,10 @@ export class StreamRegistry {
       ending: false,
       finished: false,
       received: 0,
+      granted: 0,
+      refuse: () => {
+        reply({ t: 'refused', id });
+      },
     };
     e.stream = new ReadableStream<Uint8Array>(
       {
@@ -234,7 +242,11 @@ export class StreamRegistry {
         pull: (c) => {
           if (e.finished) return;
           if (e.ending) this.maybeClose(e);
-          else if (c.desiredSize !== null) reply({ t: 'credit', id, bytes: c.desiredSize });
+          else if (c.desiredSize !== null && e.received >= e.granted) {
+            // The page overwrites its credit with each message, so grant again only once it has spent the last grant.
+            e.granted = e.received + c.desiredSize;
+            reply({ t: 'credit', id, bytes: c.desiredSize });
+          }
         },
         cancel: () => {
           if (e.finished) return;

@@ -2,8 +2,9 @@
 // Service worker shell (sinks.md 3). All logic lives in streams.ts; this file only wires events.
 //   install:  skipWaiting() only when no previous worker is active (first install). A newer worker otherwise waits
 //             for its clients to go, so a stream is never cut mid-download.
-//   activate: clients.claim(). Always safe: a waiting worker activates only after the busy one has released its
-//             clients, and this survives a worker restart between install and activate.
+//   activate: clients.claim() only on first install (sinks.md 3), so an update never takes over a page mid-session.
+//             The flag is read at script evaluation, when registration.active is still null on a first install, so it
+//             is also right if the worker restarts between install and activate.
 //   message:  {t:'open'} arrives with ports[0]; once accepted that port carries every later message for that one
 //             stream id. {t:'busy'} and {t:'ping'} may arrive on the global message channel; a global ping is what
 //             keeps the worker alive (only events on the global scope extend its lifetime).
@@ -13,13 +14,14 @@ import { StreamRegistry, handleStreamFetch, type PageToWorker, type WorkerToPage
 declare const self: ServiceWorkerGlobalScope;
 
 const registry = new StreamRegistry();
+const firstInstall = !self.registration.active;
 
 self.addEventListener('install', (e) => {
-  if (!self.registration.active) e.waitUntil(self.skipWaiting());
+  if (firstInstall) e.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(self.clients.claim());
+  if (firstInstall) e.waitUntil(self.clients.claim());
 });
 
 self.addEventListener('message', (e) => {

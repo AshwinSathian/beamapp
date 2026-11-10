@@ -79,13 +79,14 @@ export class SwStreamSink implements FileSink {
     const sink = new SwStreamSink(o.port, o.id, o.clock ?? realClock, o.sendPing);
     const clock = o.clock ?? realClock;
     let timer: unknown;
+    let opened = false;
     const ready = new Promise<void>((resolve, reject) => {
       o.port.onmessage = (ev) => {
         // The port is ours alone, but treat the payload as untrusted anyway.
         const m = ev.data as Partial<WorkerToPage> | null;
         if (typeof m !== 'object' || m === null || !('id' in m) || m.id !== o.id) return;
         if (m.t === 'ready') resolve();
-        else if (m.t === 'refused') reject(new SinkError('write_failed'));
+        else if (m.t === 'refused' && !opened) reject(new SinkError('write_failed'));
         else sink.onWorker(m as WorkerToPage);
         if (m.t === 'cancelled') reject(new SinkError('cancelled'));
       };
@@ -102,6 +103,7 @@ export class SwStreamSink implements FileSink {
         }, SW_OPEN_TIMEOUT_MS);
       });
       await Promise.race([ready, timeout]);
+      opened = true;
     } catch (e) {
       o.port.onmessage = null;
       o.port.postMessage({ t: 'error', id: o.id } satisfies PageToWorker); // free a half-open entry
@@ -110,7 +112,12 @@ export class SwStreamSink implements FileSink {
       clock.clearTimeout(timer);
     }
     sink.schedulePing();
-    o.startDownload(STREAM_PREFIX + o.id);
+    try {
+      o.startDownload(STREAM_PREFIX + o.id);
+    } catch (e) {
+      sink.stop(); // do not leak the ping timer
+      throw e;
+    }
     return sink;
   }
 
@@ -120,6 +127,8 @@ export class SwStreamSink implements FileSink {
       this.gotCredit = true;
       this.clock.clearTimeout(this.creditTimer);
       this.wake();
+    } else if (m.t === 'refused') {
+      this.finish('aborted'); // worker-side failure after ready
     } else if (m.t === 'cancelled') {
       this.finish('cancelled');
     } else if (m.t === 'closed' && this.state === 'closing') {
