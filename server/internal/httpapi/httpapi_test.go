@@ -1,10 +1,12 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -354,4 +356,63 @@ func TestWSOriginCheck(t *testing.T) {
 		t.Fatalf("same-origin /ws refused: %v", err)
 	}
 	_ = c.CloseNow()
+}
+
+func TestTurnDailyCapIs503(t *testing.T) {
+	defer testutil.Recover(t)
+	a := newApp(t)
+	for i := 0; i < spec.P.Turn.DailyMintCap; i++ {
+		if _, err := a.d.Turn.ForSlot(context.Background(), slots.ID{byte(i), byte(i >> 8), 0xdc}, slots.Sender); err != nil {
+			t.Fatalf("mint %d: %v", i, err)
+		}
+	}
+	cookie := a.login()
+	id, stok := a.newSlot(cookie)
+	expect(t, a.do("POST", "/api/slots/"+id+"/claim", "", nil), 200, "")
+	b, _ := json.Marshal(map[string]string{"slotId": id, "role": "s", "token": stok})
+	expect(t, a.do("POST", "/api/turn", string(b), nil), 503, "relay_disabled")
+}
+
+func TestCreateSlotWhileDraining(t *testing.T) {
+	defer testutil.Recover(t)
+	a := newApp(t)
+	cookie := a.login()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan struct{})
+	go func() { defer close(done); a.d.Hub.Drain(ctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+	testutil.Eventually(t, time.Second, "hub draining", a.d.Hub.Draining)
+	expect(t, a.do("POST", "/api/slots", "", map[string]string{"Cookie": cookie}), 503, "capacity")
+}
+
+func TestLogsCarryNoSecrets(t *testing.T) {
+	defer testutil.Recover(t)
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	a := newApp(t)
+	a.do("POST", "/api/login", `{"passphrase":"wrong passphrase here"}`, nil)
+	cookie := a.login()
+	inv := a.do("POST", "/api/invites", `{"label":"Priya"}`, map[string]string{"Cookie": cookie})
+	invTok := inv.body["token"].(string)
+	created := a.do("POST", "/api/slots", "", map[string]string{"Authorization": "Invite " + invTok})
+	id, stok := created.body["slotId"].(string), created.body["senderToken"].(string)
+	claim := a.do("POST", "/api/slots/"+id+"/claim", "", nil)
+	rtok := claim.body["receiverToken"].(string)
+	b, _ := json.Marshal(map[string]string{"slotId": id, "role": "r", "token": stok})
+	a.do("POST", "/api/turn", string(b), nil) // wrong token: logged as a failure
+
+	logs := buf.String()
+	for name, secret := range map[string]string{
+		"invite token": invTok, "sender token": stok, "receiver token": rtok, "full slot id": id,
+		"session cookie": strings.TrimPrefix(cookie, "__Host-s="), "passphrase": "wrong passphrase here",
+		"client ip": "203.0.113.10", "loopback ip": "127.0.0.1", "turn credential": `"credential"`,
+	} {
+		if strings.Contains(logs, secret) {
+			t.Errorf("logs contain the %s", name)
+		}
+	}
 }

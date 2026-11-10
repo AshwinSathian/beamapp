@@ -20,8 +20,13 @@
 //                cancel -> cancelled
 //   done: verified (read-back results may arrive after done)
 //
-// The initial state is `landing`, or `failed` with link_invalid when the URL fragment did not decode to 16 bytes
-// (router.ts), or `failed` with in_app_browser when the environment is an in-app browser.
+// The initial state is `landing`, or `failed` with (first match wins) link_invalid when the URL fragment did not
+// decode to 16 bytes (router.ts), in_app_browser when the environment is an in-app browser, webrtc_unavailable when
+// RTCPeerConnection is missing or cannot be constructed. No network call happens before these checks.
+// initialReceiverEffects(state): [restoreLink] when the initial state is failed(in_app_browser) or
+// failed(webrtc_unavailable) (the fragment was stripped on load; restoring it lets "Open in browser" and Copy link
+// carry the key, router.ts restoreLink); [] otherwise, including failed(link_invalid). The wrapper runs these once
+// at mount, before rendering.
 //
 // Effects when entering a terminal phase, in this order:
 //   1. cancelTransfer   when entering failed or cancelled from connecting, reviewing, choosingDestination or receiving
@@ -103,6 +108,7 @@ export type ReceiverEvent =
   | { type: 'cancel' };
 
 export type ReceiverEffect =
+  | { type: 'restoreLink' }
   | { type: 'claim' }
   | { type: 'connectSignalling' }
   | { type: 'pickDestination'; sink: SinkKind }
@@ -122,7 +128,13 @@ export function initialReceiverState(o: {
   slotId: string;
   linkValid: boolean;
   inAppBrowser: boolean;
+  /** Defaults to true. */
+  webrtcAvailable?: boolean;
 }): ReceiverState {
+  throw new Error('not implemented: FLOW-RECEIVER');
+}
+
+export function initialReceiverEffects(s: ReceiverState): ReceiverEffect[] {
   throw new Error('not implemented: FLOW-RECEIVER');
 }
 

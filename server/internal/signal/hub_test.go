@@ -1,9 +1,11 @@
 package signal
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
+	"log/slog"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -327,17 +329,125 @@ func TestRejoinExpires(t *testing.T) {
 	defer testutil.Recover(t)
 	e := newEnv(t)
 	sl, stok, _ := e.store.Create("203.0.113.3", false, "")
+	rtok, _ := e.store.Claim(sl.ID)
 	c := e.dial()
 	send(t, c, join(sl.ID, slots.Sender, stok))
 	resume := recv(t, c)["resume"].(string)
+	r := e.dial()
+	send(t, r, join(sl.ID, slots.Receiver, rtok))
+	recv(t, r)
+	recv(t, c) // peer present
 	_ = c.Close(websocket.StatusGoingAway, "")
-	time.Sleep(50 * time.Millisecond)
+	// The receiver's "gone" notice proves the hub saw the disconnect, so the TTL clock is running.
+	if m := recv(t, r); m["t"] != "peer" || m["state"] != "gone" {
+		t.Fatalf("receiver notice %v", m)
+	}
 	e.clock.Advance(time.Duration(spec.P.Signalling.ResumeTokenTtlMs)*time.Millisecond + time.Second)
 	c2 := e.dial()
 	send(t, c2, msg{"t": "rejoin", "resume": resume, "proto": spec.P.Protocol.Version, "build": "test"})
 	code, got := closeStatus(t, c2)
 	if code != ClosePolicy || len(got) != 1 || got[0]["code"] != "bad_token" {
 		t.Fatalf("expired rejoin: close %d msgs %v", code, got)
+	}
+}
+
+func TestRejoinReplacesStaleSocket(t *testing.T) {
+	defer testutil.Recover(t)
+	e := newEnv(t)
+	sl, stok, _ := e.store.Create("203.0.113.4", false, "")
+	rtok, _ := e.store.Claim(sl.ID)
+	old := e.dial()
+	send(t, old, join(sl.ID, slots.Sender, stok))
+	resume := recv(t, old)["resume"].(string)
+	r := e.dial()
+	send(t, r, join(sl.ID, slots.Receiver, rtok))
+	recv(t, r)
+	recv(t, old) // peer present
+	// The old socket is still attached (its network died silently); the client rejoins on a new one.
+	fresh := e.dial()
+	send(t, fresh, msg{"t": "rejoin", "resume": resume, "proto": spec.P.Protocol.Version, "build": "test"})
+	if m := recv(t, fresh); m["t"] != "joined" || m["peer"] != true {
+		t.Fatalf("rejoin over stale socket: %v", m)
+	}
+	if code, _ := closeStatus(t, old); code != websocket.StatusNormalClosure {
+		t.Fatalf("stale socket closed %d, want 1000", code)
+	}
+	send(t, fresh, msg{"t": "msg", "d": "via-fresh"})
+	if m := recv(t, r); m["t"] != "msg" || m["d"] != "via-fresh" {
+		t.Fatalf("receiver must get the forwarded message with no peer notice first, got %v", m)
+	}
+}
+
+func TestDPayloadLimit(t *testing.T) {
+	defer testutil.Recover(t)
+	e := newEnv(t)
+	s, r, _ := e.pair()
+	send(t, s, msg{"t": "msg", "d": strings.Repeat("A", 12*1024)})
+	if m := recv(t, r); m["t"] != "msg" {
+		t.Fatalf("12 KiB d must be forwarded, got %v", m)
+	}
+	send(t, s, msg{"t": "msg", "d": strings.Repeat("A", 13*1024)})
+	code, got := closeStatus(t, s)
+	if code != ClosePolicy || len(got) == 0 || got[len(got)-1]["code"] != "too_large" {
+		t.Fatalf("13 KiB d: close %d msgs %v, want err too_large and 1008", code, got)
+	}
+}
+
+func TestJoinRateLimit(t *testing.T) {
+	defer testutil.Recover(t)
+	e := newEnv(t)
+	sl, stok, _ := e.store.Create("203.0.113.5", false, "")
+	bad := stok
+	bad[0] ^= 0xff
+	for i := 0; i < spec.P.Rate.ClaimJoinPerMinPerIP; i++ {
+		c := e.dial()
+		send(t, c, join(sl.ID, slots.Sender, bad))
+		if code, _ := closeStatus(t, c); code != ClosePolicy {
+			t.Fatalf("attempt %d: close %d, want 1008 bad_token", i, code)
+		}
+	}
+	c := e.dial()
+	send(t, c, join(sl.ID, slots.Sender, stok))
+	code, got := closeStatus(t, c)
+	if code != CloseRateLimit || len(got) != 1 || got[0]["code"] != "rate_limited" {
+		t.Fatalf("over the limit: close %d msgs %v, want err rate_limited and 4008", code, got)
+	}
+}
+
+func TestLogsCarryNoSecrets(t *testing.T) {
+	defer testutil.Recover(t)
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+
+	e := newEnv(t)
+	sl, stok, _ := e.store.Create("203.0.113.6", false, "")
+	rtok, _ := e.store.Claim(sl.ID)
+	s := e.dial()
+	send(t, s, join(sl.ID, slots.Sender, stok))
+	resume := recv(t, s)["resume"].(string)
+	r := e.dial()
+	send(t, r, join(sl.ID, slots.Receiver, rtok))
+	recv(t, r)
+	recv(t, s)
+	const payload = "SECRETPAYLOADxyz"
+	send(t, s, msg{"t": "msg", "d": payload})
+	recv(t, r)
+	bad := e.dial()
+	send(t, bad, join(sl.ID, slots.Receiver, stok)) // wrong token for the role: logged as a failure
+	closeStatus(t, bad)
+	_ = s.Close(websocket.StatusGoingAway, "")
+	recv(t, r)
+
+	logs := buf.String()
+	for name, secret := range map[string]string{
+		"sender token": b64(stok[:]), "receiver token": b64(rtok[:]), "resume token": resume,
+		"payload": payload, "full slot id": b64(sl.ID[:]), "loopback ip": "127.0.0.1", "test ip": "203.0.113.6",
+	} {
+		if strings.Contains(logs, secret) {
+			t.Errorf("logs contain the %s", name)
+		}
 	}
 }
 
@@ -387,24 +497,35 @@ func TestByeFromBothClosesSlot(t *testing.T) {
 	s, r, id := e.pair()
 	send(t, s, msg{"t": "bye", "reason": "done"})
 	send(t, r, msg{"t": "bye", "reason": "done"})
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		if _, err := e.store.Get(id); errors.Is(err, slots.ErrExpired) {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatal("slot not closed after both bye")
+	testutil.Eventually(t, 2*time.Second, "slot closed after both bye", func() bool {
+		_, err := e.store.Get(id)
+		return errors.Is(err, slots.ErrExpired)
+	})
 }
 
-func TestDrain(t *testing.T) {
+// drain runs Drain in the background and returns a channel closed when it returns, so no test leaks it.
+func drain(t *testing.T, h *Hub, ctx context.Context) <-chan struct{} {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { defer close(done); h.Drain(ctx) }()
+	t.Cleanup(func() {
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Error("Drain did not return")
+		}
+	})
+	testutil.Eventually(t, time.Second, "draining flag", h.draining.Load)
+	return done
+}
+
+func TestDrainClosesRemainingAtDeadline(t *testing.T) {
 	defer testutil.Recover(t)
 	e := newEnv(t)
 	s, r, _ := e.pair()
-	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
-	go e.hub.Drain(ctx)
-	time.Sleep(20 * time.Millisecond)
+	done := drain(t, e.hub, ctx)
 	sl, stok, _ := e.store.Create("203.0.113.9", false, "")
 	late := e.dial()
 	send(t, late, join(sl.ID, slots.Sender, stok))
@@ -415,5 +536,25 @@ func TestDrain(t *testing.T) {
 		if code, _ := closeStatus(t, c); code != CloseRestart {
 			t.Fatalf("existing conn: close %d, want 1012", code)
 		}
+	}
+	<-done
+}
+
+func TestDrainReturnsEarlyWhenIdle(t *testing.T) {
+	defer testutil.Recover(t)
+	e := newEnv(t)
+	s, r, _ := e.pair()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	done := drain(t, e.hub, ctx)
+	_ = s.Close(websocket.StatusNormalClosure, "")
+	_ = r.Close(websocket.StatusNormalClosure, "")
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Drain kept waiting with no connections left")
+	}
+	if ctx.Err() != nil {
+		t.Fatal("Drain returned only because the context ended")
 	}
 }

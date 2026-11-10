@@ -14,14 +14,17 @@
   }
 }
 
-/* ---------- The beam draws across from the sender side when a screen arrives. ---------- */
+/* The object column (panel, drop zone, error panel) lands with the spring, like ChatterMeter's rising objects. */
+[data-reveal='object'] {
+  animation-timing-function: var(--b-ease-spring);
+}
+
+/* ---------- The beam draws across from the sender side. Only when a BeamLine MOUNTS straight into rest (with
+   a stored fill), done or error. Never on fill -> done: the fill is already full (components.md BeamLine). RTL is
+   handled by mirroring the whole track (proto.css .c-track). ---------- */
 .b-beam-draw {
   transform-origin: left center;
   animation: b-beam-draw var(--b-dur-beam) var(--b-ease-out) both;
-}
-
-[dir='rtl'] .b-beam-draw {
-  transform-origin: right center;
 }
 
 @keyframes b-beam-draw {
@@ -32,7 +35,7 @@
 
 /* ---------- Waiting: a short glint travels along the empty track (the spinner-free loading pattern). ---------- */
 .b-glint {
-  animation: b-glint 1600ms var(--b-ease-out) infinite;
+  animation: b-glint var(--b-dur-loop) var(--b-ease-out) infinite;
 }
 
 @keyframes b-glint {
@@ -66,6 +69,17 @@
   }
   100% {
     transform: scale(1);
+  }
+}
+
+/* ---------- Reduced-motion waiting cue: the far node breathes (opacity only, not vestibular motion). ---------- */
+@keyframes b-wait-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
   }
 }
 
@@ -116,10 +130,13 @@
     animation: none;
   }
 
+  /* No glint under reduced motion: a still segment would read as partial progress. The far node pulses instead. */
   .b-glint {
-    animation: none;
-    opacity: 1;
-    transform: none;
+    display: none;
+  }
+
+  .b-wait-pulse {
+    animation: b-wait-pulse var(--b-dur-loop) ease-in-out infinite;
   }
 
   .b-press,

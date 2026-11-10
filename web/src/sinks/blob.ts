@@ -7,8 +7,11 @@
 //     (SinkError('size_mismatch')), calls download(blob, filename) once, drops the parts.
 //   abort(): drops the parts; never downloads.
 //   triggerDownload(blob, filename): default `download`: object URL + <a download> click; revokes the URL after
-//     60 s via the injected clock.
+//     OBJECT_URL_REVOKE_MS via the injected clock.
 import type { Clock, FileSink } from '../engine/io';
+
+/** Object URLs are revoked this long after the download click (frontend.md 8). */
+export const OBJECT_URL_REVOKE_MS = 60_000;
 
 export class BlobSink implements FileSink {
   constructor(o: {

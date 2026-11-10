@@ -129,10 +129,10 @@ fields in the order of the table below (the test vectors depend on it); receiver
 | `manifest` | `page` (int ≥ 0), `pages` (int ≥ 1), `entries` (array, see 5.1) | sender | pages in order, each ≤ `pageMaxBytes` |
 | `accept` | `window` (int 1..`transfer.windowChunks`; receivers send exactly `windowChunks`), `verify` (bool) | receiver | after the user pressed Save and the sink is ready; `verify` asks the sender for BLAKE3 digests in `done` (sinks.md 6) |
 | `decline` | none | receiver | user dismissed the offer |
-| `ack` | `fileIdx` (int), `next` (int, next chunk index expected) | receiver | engine.md 5 |
+| `ack` | `fileIdx` (int), `next` (int, next chunk index expected) | receiver | engine.md 4; the final ack is `{fileIdx: fileCount, next: 0}` |
 | `resume` | `epoch` (int) | sender | first frame after `open` on a reconnected channel |
 | `position` | `fileIdx`, `next` | receiver | reply to `resume` |
-| `fileFailed` | `fileIdx`, `reason` (`changed`, `unreadable`, `too_large_for_sink`, `write_failed`) | either | the file is skipped; the transfer continues |
+| `fileFailed` | `fileIdx`, `reason` (`changed`, `unreadable`, `too_large_for_sink`, `write_failed`) | either | the file is skipped and the transfer continues, except `write_failed`, which the receiver follows with `cancel{error}` (engine.md 4) |
 | `text` | `body` (string, ≤ `transfer.textMaxBytes` UTF-8) | sender | text or clipboard send |
 | `cancel` | `reason` (`user`, `error`) | either | ends the transfer |
 | `done` | `digests` (optional array of `{fileIdx, blake3}` with b64u 32 B) | sender | after the final `ack` |

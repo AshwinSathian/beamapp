@@ -1,5 +1,5 @@
 {
-  "$comment": "Task ids, dependencies and the contract tests each task owns. Must match docs/plan/implementation-plan.md (scripts/check-plan.py). New test files a task creates are added here by that task.",
+  "$comment": "Task ids, dependencies and the contract tests each task owns. Must match docs/plan/implementation-plan.md (scripts/check-plan.py). A task that creates a new test file adds it to its own tests here in the same commit. Pairs recorded in tasks-baseline.json may never be removed or moved (scripts/gate.py). manual: verified by e2e, review or measurement rather than unit tests. owner: needs the owner (devices, accounts, sudo); /next-task skips it.",
   "tasks": [
     {
       "id": "M0-SPIKE",
@@ -9,7 +9,9 @@
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true,
+      "owner": true
     },
     {
       "id": "SETUP-PARAMS",
@@ -418,7 +420,8 @@
       "tests": {
         "go": [],
         "web": [
-          "src/net/signalling.test.ts"
+          "src/net/signalling.test.ts",
+          "src/net/signalling.restart.test.ts"
         ]
       }
     },
@@ -527,12 +530,15 @@
       "title": "Foundation components",
       "milestone": "M1",
       "deps": [
-        "APP-ROUTER"
+        "APP-ROUTER",
+        "SRV-MAIN",
+        "SRV-WEB"
       ],
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true
     },
     {
       "id": "UI-BEAM",
@@ -544,7 +550,8 @@
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true
     },
     {
       "id": "UI-FILES",
@@ -556,7 +563,8 @@
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true
     },
     {
       "id": "UI-SHARE",
@@ -568,7 +576,8 @@
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true
     },
     {
       "id": "UI-MISC",
@@ -580,7 +589,8 @@
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true
     },
     {
       "id": "SCR-SENDER",
@@ -598,7 +608,8 @@
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true
     },
     {
       "id": "SCR-RECEIVER",
@@ -616,7 +627,8 @@
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true
     },
     {
       "id": "SCR-OWNER",
@@ -630,7 +642,8 @@
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true
     },
     {
       "id": "E2E-CORE",
@@ -645,7 +658,8 @@
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true
     },
     {
       "id": "SEC-TT",
@@ -658,7 +672,8 @@
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true
     },
     {
       "id": "PERF-M1",
@@ -670,7 +685,8 @@
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true
     },
     {
       "id": "OPS-DEPLOY",
@@ -683,7 +699,9 @@
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true,
+      "owner": true
     },
     {
       "id": "M1-EXIT",
@@ -698,7 +716,8 @@
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true
     },
     {
       "id": "M2-SPEC",
@@ -710,7 +729,9 @@
       "tests": {
         "go": [],
         "web": []
-      }
+      },
+      "manual": true,
+      "owner": true
     }
   ]
 }

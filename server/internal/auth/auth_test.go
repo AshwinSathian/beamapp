@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -108,9 +109,11 @@ func TestInvites(t *testing.T) {
 	if want := testutil.T0.Add(time.Duration(spec.P.Auth.InviteTTLMs) * time.Millisecond); !a.ExpiresAt.Equal(want) {
 		t.Fatalf("expiry %v", a.ExpiresAt)
 	}
-	// Tokens are stored hashed: they must not appear anywhere in the store or the listing.
-	if dump := fmt.Sprintf("%+v %+v", *inv, inv.List()); strings.Contains(dump, tokA) {
-		t.Fatal("raw token stored")
+	// Tokens are stored hashed: they must not appear in the store (printed through the pointer, so no
+	// lock is copied), the listing, or its JSON.
+	listJSON, _ := json.Marshal(inv.List())
+	if dump := fmt.Sprintf("%+v %+v %s", inv, inv.List(), listJSON); strings.Contains(dump, tokA) || strings.Contains(dump, tokB) {
+		t.Fatal("raw token stored or listed")
 	}
 	got, err := inv.Redeem(tokA)
 	if err != nil || got.ID != a.ID {
@@ -180,6 +183,25 @@ func TestSameOriginGuard(t *testing.T) {
 				t.Fatalf("body %q", rec.Body.String())
 			}
 		})
+	}
+}
+
+// Dev passes the Vite origins too (server.md 6); every listed origin is accepted, nothing else is.
+func TestSameOriginGuardDevSet(t *testing.T) {
+	defer testutil.Recover(t)
+	h := SameOriginGuard("http://127.0.0.1:8792", "http://127.0.0.1:5173", "http://localhost:5173")(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) }))
+	for o, want := range map[string]int{
+		"http://127.0.0.1:8792": 204, "http://127.0.0.1:5173": 204, "http://localhost:5173": 204,
+		"http://localhost:8792": 403, "http://127.0.0.1:5174": 403,
+	} {
+		r := httptest.NewRequest("POST", "/api/x", nil)
+		r.Header.Set("Origin", o)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, r)
+		if rec.Code != want {
+			t.Errorf("origin %s: status %d, want %d", o, rec.Code, want)
+		}
 	}
 }
 

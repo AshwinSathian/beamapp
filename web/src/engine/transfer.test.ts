@@ -2,10 +2,12 @@
 // Uses testing/transfer.ts. Files are written to MemoryFileSink; sources are MemorySourceFile.
 import { blake3 } from 'hash-wasm';
 import { describe, expect, it } from 'vitest';
-import { ProtocolError } from './errors';
+import { openCtrl } from './aead';
+import { ProtocolError, SinkError } from './errors';
 import { P } from './params';
 import { patternBytes } from './testing/loopback';
 import { runTransfer, type TransferResult } from './testing/transfer';
+import { vectorKeySchedule } from './testing/vectors';
 
 const C = P.frame.chunkPlaintext;
 
@@ -186,7 +188,7 @@ describe('file failures', () => {
     expect(r.receiverDone).toBe(false);
   });
 
-  // Requires the proposed engine.md rule "also stat() before sealing the final chunk of each file" (see report).
+  // engine.md 3 rule 2: stat() also runs before sealing the final chunk of each file.
   it('a change between periodic rechecks is caught before the final chunk', async () => {
     const r = await runTransfer({ files: [patternBytes(4 * C, 1)], sourceOpts: [{ mutateAfterReads: 1 }] });
     expect(r.fileFailedSender.get(0)).toBe('changed');
@@ -205,6 +207,76 @@ describe('file failures', () => {
   });
 });
 
+describe('session end and per-file failures (engine.md 3 rules 4-5, 4 rules 3 and 6)', () => {
+  it("the receiver's final ack is ack{fileIdx: fileCount, next: 0}", async () => {
+    const r = await runTransfer({ files: [patternBytes(C + 1, 1), patternBytes(5, 2)] });
+    expect(r.senderDone && r.receiverDone).toBe(true);
+    const key = vectorKeySchedule().keys['ctrl/r2s'];
+    const fromReceiver = r.pairs.flatMap((p) => p.sentLog.filter((x) => x.from === 'b').map((x) => x.frame));
+    const msgs = [];
+    for (const fr of fromReceiver) msgs.push((await openCtrl(key, 2, fr, 0n)).msg as any);
+    const acks = msgs.filter((m) => m.type === 'ack');
+    expect(acks.at(-1)).toEqual({ type: 'ack', fileIdx: 2, next: 0 });
+  });
+
+  it('a file the receiver cannot take (too_large_for_sink) is skipped; the rest completes', async () => {
+    const r = await runTransfer({
+      files: [patternBytes(3 * C, 1), patternBytes(10, 2)],
+      refuseSinks: [0],
+    });
+    expect(r.fileFailedReceiver.get(0)).toBe('too_large_for_sink');
+    expect(r.fileFailedSender.get(0)).toBe('too_large_for_sink');
+    expect(r.fileDone).toEqual([1]);
+    expectDelivered(r, [1]);
+    expect(r.senderDone && r.receiverDone).toBe(true);
+    expect(r.receiverErrors).toEqual([]);
+  });
+
+  it('a failed file whose sink cannot drop written bytes (zip) ends the session with write_failed', async () => {
+    const r = await runTransfer({
+      files: [patternBytes(4 * C, 1), patternBytes(10, 2)],
+      sourceOpts: [{ mutateAfterReads: 1 }],
+      sinkOpts: { abortFailsAfterWrite: true },
+      maxReconnects: 0,
+    });
+    expect(r.receiverErrors.some((e) => e instanceof SinkError && e.code === 'write_failed')).toBe(true);
+    expect(r.fileDone).not.toContain(1);
+    expect(r.receiverDone).toBe(false);
+    expect(r.sender.state).toBe('cancelled');
+  });
+});
+
+describe('reconnects before accept and re-handshake (engine.md 6)', () => {
+  it.each([1, 2, 3])(
+    'drop after %i frames (offer not yet accepted): offer repeats, text arrives once',
+    async (n) => {
+      const r = await runTransfer({
+        files: [patternBytes(2 * C, 1)],
+        text: 'note',
+        plans: [{ dropAfterFrames: n }],
+      });
+      expect(r.senderErrors).toEqual([]);
+      expect(r.receiverErrors).toEqual([]);
+      expect(r.texts).toEqual(['note']);
+      expectDelivered(r, [0]);
+      expect(r.senderDone && r.receiverDone).toBe(true);
+    },
+  );
+
+  it('a re-run handshake (new key schedule) continues from the receiver position without nonce reuse', async () => {
+    const r = await runTransfer({
+      files: [patternBytes(8 * C, 1)],
+      plans: [{ dropAfterFrames: 6 }],
+      newKeysOnAttempt: [1],
+    });
+    expect(r.senderErrors).toEqual([]);
+    expect(r.receiverErrors).toEqual([]);
+    expectDelivered(r, [0]);
+    expect(r.nonceReuse).toEqual([]);
+    expect(r.deliveredEpochs.at(-1)).toBe(0); // epoch restarts under new keys
+  });
+});
+
 describe('cancel', () => {
   it('sender cancel stops the transfer; receiver aborts and never reports done', async () => {
     const r = await runTransfer({
@@ -218,6 +290,7 @@ describe('cancel', () => {
     expect(r.sinks[0]?.aborted).toBe(true);
   });
 
+  // engine.md 4: the receiver aborts its open sink on its own cancel too.
   it('receiver cancel reaches the sender', async () => {
     const r = await runTransfer({
       files: [patternBytes(40 * C, 1)],

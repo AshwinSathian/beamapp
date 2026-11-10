@@ -32,8 +32,11 @@ export class SenderEngine {
   constructor(o: SenderOptions) {
     ni();
   }
-  /** First channel or a reconnect: sends open, then the manifest (first time) or resume (later). */
-  attach(channel: Channel): Promise<void> {
+  /**
+   * First channel or a reconnect (engine.md 6): sends open, then the offer (text, manifest) until accepted, then
+   * resume. ks: the key schedule of a re-run handshake (epoch and seq counters restart at 0 under it).
+   */
+  attach(channel: Channel, ks?: KeySchedule): Promise<void> {
     return ni();
   }
   cancel(): void {

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""PreToolUse hook: blocks edits to the specification and to existing contract tests.
+"""PreToolUse hook: blocks Edit/Write on the specification, the harness and existing contract tests.
 
-Implementers may ADD new test files and new code. They may not modify what defines correctness:
-specs, ADRs, params, test vectors, the vector generator, or any test file listed in .claude/contract-tests.txt.
-A blocked edit exits 2; Claude Code shows stderr to the agent, which must stop and raise the issue.
+Implementers may ADD new test files and new code. They may not modify what defines correctness. The list lives
+in .claude/protected.json plus .claude/contract-tests.txt. A blocked edit exits 2; Claude Code shows stderr to the
+agent, which must stop and raise the issue. This hook is the first line; scripts/gate.py catches edits made any
+other way (shell redirection, sed) by diffing against the contract-baseline git tag.
 
-The owner (or the planning model) unlocks a path by setting BEAMAPP_ALLOW_SPEC_EDIT=1 for that session.
+Fails closed: unreadable input or config blocks the edit. The owner unlocks a session with
+BEAMAPP_ALLOW_SPEC_EDIT=1.
 """
 import fnmatch
 import json
@@ -14,30 +16,27 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-PROTECTED_GLOBS = [
-    "docs/spec/*",
-    "docs/adr/*",
-    "docs/design/*",
-    "design/tokens/*",
-    "spec/params.json",
-    "spec/emoji.json",
-    "spec/emoji-names.json",
-    "testdata/vectors/*",
-    "tools/vectors/*",
-    "CLAUDE.md",
-    ".claude/settings.json",
-    ".claude/contract-tests.txt",
-    "scripts/guard-protected.py",
-]
+
+def block(msg):
+    sys.stderr.write(msg + "\n")
+    return 2
 
 
-def contract_tests():
-    path = os.path.join(ROOT, ".claude", "contract-tests.txt")
-    try:
+def load_protection():
+    with open(os.path.join(ROOT, ".claude", "protected.json"), encoding="utf-8") as f:
+        cfg = json.load(f)
+    globs = [g.lower() for g in cfg["globs"]]
+    tests = set()
+    path = os.path.join(ROOT, cfg["contractTestsFile"])
+    if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
-            return {l.strip() for l in f if l.strip() and not l.startswith("#")}
-    except FileNotFoundError:
-        return set()
+            tests = {l.strip().lower() for l in f if l.strip() and not l.startswith("#")}
+    return globs, tests
+
+
+def is_protected(rel, globs, tests):
+    r = rel.lower()  # APFS and NTFS are case-insensitive
+    return r in tests or any(fnmatch.fnmatch(r, g) for g in globs)
 
 
 def main():
@@ -45,23 +44,23 @@ def main():
         return 0
     try:
         data = json.load(sys.stdin)
-    except json.JSONDecodeError:
-        return 0
+        globs, tests = load_protection()
+    except Exception as e:  # fail closed
+        return block(f"BLOCKED: guard could not read its input or config ({e}).")
     tool_input = data.get("tool_input") or {}
     target = tool_input.get("file_path") or tool_input.get("notebook_path")
     if not target:
         return 0
-    rel = os.path.relpath(os.path.abspath(target), ROOT)
+    rel = os.path.relpath(os.path.realpath(os.path.abspath(target)), os.path.realpath(ROOT))
     if rel.startswith(".."):
         return 0
-    blocked = any(fnmatch.fnmatch(rel, g) for g in PROTECTED_GLOBS) or rel in contract_tests()
-    if blocked:
-        sys.stderr.write(
-            f"BLOCKED: {rel} is part of the specification or an existing contract test.\n"
-            "Do not change it to make code pass. If you believe it is wrong, stop and report the exact problem\n"
-            "and your proposed change to the owner. New test files are allowed; existing ones are not editable.\n"
+    if is_protected(rel, globs, tests):
+        return block(
+            f"BLOCKED: {rel} is part of the specification, the harness, or an existing contract test.\n"
+            "Do not change it to make code pass. If you believe it is wrong, stop and report the file, the line,\n"
+            "what is wrong and your proposed change to the owner. New test files are allowed; add them to your\n"
+            "task's tests in docs/plan/tasks.json."
         )
-        return 2
     return 0
 
 

@@ -18,6 +18,7 @@
 | Accessibility | axe-core in Playwright | `web/e2e/a11y.spec.ts` | yes | `make e2e` |
 | CSP | Playwright listens for `securitypolicyviolation` | every e2e test via fixture | yes | `make e2e` |
 | Bundle size | size-limit | `web/.size-limit.json` | yes | `make size` |
+| Progress gate | `scripts/gate.py` over all Go and Vitest suites | — | yes | `make gate` |
 | Performance | bench pages + scripts | `bench/` | manual, recorded per release | `make bench` |
 | Real devices | checklist | `docs/release-checklist.md` | manual per release | |
 
@@ -28,7 +29,11 @@
 - Contract tests (vector tests and the tests written before implementation) are the specification. An
   implementer may add tests but must not weaken, skip or delete an existing assertion. If a test looks wrong,
   stop and raise it.
-- No test sleeps on wall time. Use `FakeClock` (TS) or `clock.Fake` (Go).
+- No test sleeps on wall time. Use `FakeClock` (TS) or `clock.Fake` (Go). Where real socket IO forces a
+  real-time wait (Go WebSocket tests), poll an observable condition with a deadline helper; never a bare sleep.
+- `make gate` is the pass/fail signal while the plan is in progress: contract tests of unfinished tasks are
+  expected to fail with "not implemented"; a done task must have all its owned tests passing, none skipped, and
+  at least one pass. Protected files are compared with the `contract-baseline` git tag.
 - Every bug fix lands with a test that failed before the fix.
 - Property tests run 200 cases per property in CI (`FC_RUNS=200`) and 5,000 locally before a release
   (`make test-property FC_RUNS=5000`).
@@ -37,8 +42,13 @@
 
 `web/e2e/fixtures.ts` provides:
 
-- `server`: starts `beamapp serve` with `testdata/e2e/config.json` (dev mode, loopback, known passphrase
-  `correct horse battery staple`, TURN disabled) and the built `dist`.
+- The server itself is started by Playwright's `webServer` (playwright.config.ts): `npm run build:test`, then
+  `beamapp serve` with `testdata/e2e/config.json` (dev mode, 127.0.0.1:8792, passphrase
+  `correct horse battery staple`, TURN disabled). `make e2e` skips the suite until SRV-MAIN is done.
+- `build:test` sets `VITE_BEAM_TEST=1`: the component gallery mounts at `/?gallery` and dev hooks are exposed as
+  `window.__beamTest`. Production builds (`npm run build`) contain neither (checked: no gallery chunk in `dist`).
+- `startServer(port)`: a second, independently controlled server (build, start, `restart()`, `stop()`) for the
+  server-restart scenario.
 - `sender` and `receiver`: two isolated browser contexts (separate storage), sender logged in as owner.
 - `cspViolations`: collected per page; every test fails if any enforced CSP violation occurred.
 - `makeFile(sizeBytes, seed)`: deterministic pseudo-random file on disk, plus its SHA-256.
@@ -73,7 +83,8 @@ a wide margin, the budget or the design changes before M1 starts.
 1. Chrome to Chrome on one LAN, 1 GiB: ≥ 300 Mbps on one data channel. Also measure two separate peer
    connections; striping returns only at ≥ 1.5x **and** if one connection is below 70% of the link.
 2. Safari to Chrome and Firefox to Chrome: ≥ 150 Mbps, no channel close over 10 GiB.
-3. Receiver heap ≤ 64 MiB with the sink throttled to 5 MB/s.
+3. Receiver heap ≤ 64 MiB with the sink throttled to 5 MB/s (the engine's window in isolation; the product
+   budget of 150 MB covers the whole app including UI and sink buffers).
 4. TURN fallback: block UDP on one side (pfctl or a guest network) and confirm the 2.5 s fallback connects via
    `turns:` on 443; measure time to first byte.
 5. Chaos: drop the connection at 30%, 50%, 90%; resume; SHA-256 of a 5 GiB random file matches 20 of 20 on FSA

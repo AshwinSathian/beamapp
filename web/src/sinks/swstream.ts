@@ -4,6 +4,9 @@
 //           {t:'ready', id}, then startDownload('/_stream/' + id). Resolves once ready.
 //   write(offset, data): offsets must be contiguous from 0 (else SinkError('bad_offset')). Waits until credit > 0,
 //           posts {t:'chunk', id, data: <ArrayBuffer>} transferring the buffer, credit -= data.byteLength.
+//           Zero copy only when `data` spans its whole buffer (byteOffset 0 and byteLength == buffer.byteLength):
+//           that buffer is transferred and the caller must not touch `data` again. A view into a larger buffer is
+//           copied first (data.slice()) and the copy is transferred, so the caller's buffer is never detached.
 //           Credit comes only from {t:'credit', id, bytes} (absolute desiredSize: credit = bytes).
 //   close(): posts {t:'end', id}; resolves on {t:'closed', id}.
 //   abort(): posts {t:'error', id}; resolves at once.

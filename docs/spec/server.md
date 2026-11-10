@@ -45,7 +45,7 @@ type Slot struct {             // snapshot; the store owns the real one
     InviteID  string
 }
 
-var (ErrNotFound, ErrExpired, ErrAlreadyClaimed, ErrBadToken, ErrLimit, ErrIPLimit error) // sentinel errors
+var (ErrNotFound, ErrExpired, ErrAlreadyClaimed, ErrBadToken, ErrBadState, ErrLimit, ErrIPLimit error) // sentinel errors
 
 type Store struct{ /* mutex per slot + map */ }
 func New(c clock.Clock, rnd io.Reader) *Store
@@ -101,8 +101,9 @@ func (i *Invites) Create(label string) (inv Invite, token string)
 func (i *Invites) Redeem(token string) (Invite, error) // single use; ErrInviteUsed, ErrInviteExpired, ErrInviteUnknown
 func (i *Invites) Revoke(id string) error
 func (i *Invites) List() []Invite
-func SameOriginGuard(origin string) func(http.Handler) http.Handler
-    // For non-GET/HEAD: require Origin == origin AND Sec-Fetch-Site == "same-origin" (if present). Else 403.
+func SameOriginGuard(allowed ...string) func(http.Handler) http.Handler
+    // For non-GET/HEAD/OPTIONS: require Origin to equal one of allowed AND Sec-Fetch-Site == "same-origin"
+    // (when present). Else 403 {"error":"bad_origin"}. Production passes exactly config.origin (section 6).
 type LoginThrottle struct{}                             // rate.loginFailuresPer15MinPerIp per IP, then 429;
                                                         // above rate.loginGlobalPerHourBeforeDelay globally, delay each attempt by loginGlobalDelayMs (never refuse)
 ```
@@ -135,7 +136,8 @@ func (s *Service) SetKillSwitch(on bool)
 type Hub struct{}
 func NewHub(store *slots.Store, c clock.Clock, m *metrics.M) *Hub
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request)   // mounted at /ws after the origin check
-func (h *Hub) Drain(ctx context.Context)                            // stop new joins, close all with 1012 when ctx ends
+func (h *Hub) Drain(ctx context.Context)                            // see below
+func (h *Hub) Draining() bool                                       // true once Drain was called; stays true
 ```
 
 Per connection: `c.SetReadLimit(signalling.maxMessageBytes)`; protocol ping every `pingMs`, close if no pong
@@ -143,19 +145,43 @@ within `pongTimeoutMs`; every write has a `writeTimeoutMs` context; one reader g
 goroutine fed by a buffered channel of capacity `queuePerSlot`. A full channel closes with `1008 queue_full`.
 Resume tokens are 8 random bytes, valid `resumeTokenTtlMs` after a disconnect, bound to (slot, role).
 
+Further hub rules (tests in `signal/hub_test.go` pin each one):
+
+- `join` and `rejoin` attempts are rate limited per `ClientIP` at `rate.claimJoinPerMinPerIp` (the hub's own
+  limiter). Over the limit: `{"t":"err","code":"rate_limited"}`, close `4008`.
+- A `msg` whose `d` is longer than 12,288 bytes gets `{"t":"err","code":"too_large"}`, close `1008`. A whole
+  frame over `signalling.maxMessageBytes` is closed `1009` by the WebSocket library.
+- A `rejoin` with a valid, unused resume token is accepted even while the old socket of that role is still
+  attached (its network died without a close). The old socket is closed `1000` with reason `replaced`, the new
+  one takes over, and the other peer receives no `peer` notice.
+- `Drain` sets `Draining`, refuses every later `join`/`rejoin` with close `1012`, and waits. It returns as soon
+  as no connections remain, or when its context ends, in which case it first closes every remaining connection
+  with `1012`. It leaves no goroutines behind.
+
 ## 2. HTTP API
 
 All JSON. Errors are `{"error":"<code>"}` with the status shown. Every state-changing route goes through
-`SameOriginGuard`. Every route is rate limited by `ClientIP`.
+`SameOriginGuard`.
+
+Rate limits, all keyed by `ClientIP`, each route with its own limiter; over the limit is 429 `rate_limited`:
+
+| Route | Limit |
+|---|---|
+| `POST /api/login` | `LoginThrottle`: `rate.loginFailuresPer15MinPerIp` failures per IP, then 429; above `rate.loginGlobalPerHourBeforeDelay` attempts per hour globally, each attempt is delayed `rate.loginGlobalDelayMs` (never refused) |
+| `POST /api/slots` | `rate.createPerMinPerIp`; with an invite also `rate.inviteRedeemPerHourPerIp` |
+| `POST /api/slots/{slotId}/claim` | `rate.claimJoinPerMinPerIp` |
+| `POST /api/turn` | `rate.turnPerMinPerIp` |
+| `GET /ws` (`join`, `rejoin`) | `rate.claimJoinPerMinPerIp`, enforced by the hub (section 1 `signal`) |
+| everything else | not rate limited (`/healthz`, static files, `/api/session`, `/api/logout`, owner-only `/api/invites*`) |
 
 | Method and path | Auth | Request | Success | Errors |
 |---|---|---|---|---|
 | `POST /api/login` | none | `{"passphrase":string}` | 204, sets cookie | 401 `bad_credentials`, 429 `rate_limited` |
 | `POST /api/logout` | owner | none | 204, clears cookie | |
 | `GET /api/session` | none | | 200 `{"owner":true}` | 401 `no_session` |
-| `POST /api/slots` | owner cookie **or** `Authorization: Invite <token>` | none | 201 `{"slotId","senderToken","expiresAt"}` | 401, 403 `invite_used`, 429, 503 `capacity` |
+| `POST /api/slots` | owner cookie **or** `Authorization: Invite <token>` | none | 201 `{"slotId","senderToken","expiresAt"}` | 401, 403 `invite_used`, 429, 503 `capacity` (global slot cap, or the server is draining) |
 | `POST /api/slots/{slotId}/claim` | none | none | 200 `{"receiverToken"}` | 404 `slot_not_found`, 409 `already_claimed`, 410 `slot_expired`, 429 |
-| `POST /api/turn` | slot token | `{"slotId","role","token"}` | 200 `{"iceServers":[...],"ttl":21600}` | 403 `bad_token`, 409 `not_paired`, 429 `slot_cap`, 503 `relay_disabled` |
+| `POST /api/turn` | slot token | `{"slotId","role","token"}` | 200 `{"iceServers":[...],"ttl":21600}` | 403 `bad_token`, 409 `not_paired`, 429 `slot_cap`, 503 `relay_disabled` (kill switch, no key, or the daily mint cap: `ErrDisabled` and `ErrDailyCap` both map here) |
 | `POST /api/invites` | owner | `{"label"?:string ≤ 60}` | 201 `{"inviteId","token","expiresAt"}` | 401 |
 | `GET /api/invites` | owner | | 200 `[{"inviteId","label","expiresAt","used"}]` | 401 |
 | `DELETE /api/invites/{id}` | owner | | 204 | 401, 404 |
@@ -183,7 +209,10 @@ Ids and tokens travel as base64url of 16 bytes (22 characters). The invite URL i
 - Metrics listener `127.0.0.1:9091` (`/debug/vars`). Never routed through the tunnel.
 - `beamapp passwd -config ...` prompts twice (no echo), writes the PHC hash into the config file atomically
   (write temp, fsync, rename), mode 0600.
-- SIGTERM: stop accepting slots and joins, `Hub.Drain` for `server.drainMs`, then exit 0.
+- SIGTERM: `Hub.Drain` with a context of `config.DrainTimeout()` (`server.drainMs`; in dev, `drainMs` from the
+  config file when set, so the smoke test is fast). While draining, `POST /api/slots` answers 503 `capacity` and
+  the hub refuses joins. After `Drain` returns, the metrics listener closes and `http.Server.Shutdown` runs with
+  a fresh 5 s context. Exit 0.
 - Logs: `log/slog` JSON to stderr. Allowed fields: `event`, `slot` (first 4 characters of the id), `reason`,
   `status`, `dur_ms`, `version`. Never IPs, tokens, invite tokens, passphrases, `d` payloads.
 
@@ -212,7 +241,7 @@ moving to another domain later is a config change.
 These were found while writing the Go contract tests and are now part of the contract. The skeletons and tests
 in `server/internal/` already use them.
 
-**slots.** Add `ErrBadState` ("transition not allowed from the current state; nothing changes").
+**slots.** `ErrBadState` ("transition not allowed from the current state; nothing changes").
 `SenderJoined` on a slot that is already `paired` or `active` is a no-op returning nil (the receiver claimed
 first).
 
@@ -248,7 +277,12 @@ a dev session never collide.
 
 **Dev origins.** When `dev` is true the allowed origin set is `config.origin` plus `http://127.0.0.1:5173` and
 `http://localhost:5173` (the Vite dev server, which proxies `/api` and `/ws`). The dev CSP `connect-src` is
-`'self' ws://127.0.0.1:5173 <origin-ws>`. In production the set is exactly `{config.origin}`.
+`'self' ws://127.0.0.1:5173 ws://localhost:5173 <origin-ws>` (for the e2e origin `http://127.0.0.1:8792`:
+`'self' ws://127.0.0.1:5173 ws://localhost:5173 ws://127.0.0.1:8792`). In production the set is exactly
+`{config.origin}` and the CSP never mentions 5173.
+
+**Dev drain.** `config.drainMs` (milliseconds) overrides `server.drainMs` only when `dev` is true;
+`Config.DrainTimeout()` returns the effective value.
 
 **passwd.** Run as `sudo beamapp passwd -config ...` (root can read the owner's terminal; `_beamapp` cannot).
 `SetOwnerHash` keeps the file owned by `_beamapp`.

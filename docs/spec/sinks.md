@@ -21,11 +21,12 @@ Rules, first match wins:
 2. `fsa` and one file and no dirs → `fsa-file` (`showSaveFilePicker`).
 3. `fsa` → `fsa-dir` (`showDirectoryPicker`). The receiver also sees a secondary "Download as .zip" button,
    which switches to `sw-zip` when `swStream`.
-4. `swStream` and one file → `sw-stream`.
+4. `swStream` and one file and no dirs → `sw-stream`.
 5. `swStream` → `sw-zip`.
-6. `maxFileBytes <= blob cap` (`sink.blobMaxBytesIOS` on iOS, `sink.blobMaxBytesDesktop` elsewhere) → `blob`,
-   one file at a time.
-7. Otherwise `refuse` with "Too large for this browser. Open the link on a computer."
+6. One file, no dirs, and `maxFileBytes <= blob cap` (`sink.blobMaxBytesIOS` on iOS, `sink.blobMaxBytesDesktop`
+   elsewhere) → `blob`.
+7. Otherwise `refuse` with reason `too_large_for_browser` ("Too large for this browser. Open the link on a
+   computer.")
 
 The sender is told the receiver's sink kind and any cap before data flows (it is implicit in `accept` vs
 `decline`; the receiver UI explains). `detectCapabilities`:
@@ -49,7 +50,14 @@ The sender is told the receiver's sink kind and any cap before data flows (it is
 - One `FileSystemWritableFileStream` per file, opened with `createWritable()` (never `keepExistingData: true`,
   which copies the whole file into a `.crswap` first). Writes use `{ type: 'write', position, data }`.
 - `close()` can take seconds on large files while Chrome scans them. The UI shows "Finalising…" for that file.
-- `abort()` calls `writable.abort()` and then `removeEntry` for the partial file.
+- **Never touch a file that already exists.** The chosen folder may already hold files with the same names.
+  `FsaDirTarget.openFile` probes `getFileHandle(name)` without `create`; if the name exists it tries
+  `<stem> (n)<.ext>` for n = 1, 2, … (extension = text from the last `.`, none when that `.` is the first
+  character), probing each, and creates the first free name; more than 999 attempts → `SinkError('bad_path')`.
+  Existing files are never opened for writing, truncated or removed, on success or on abort.
+- `abort()` calls `writable.abort()` and then `removeEntry` only for an entry this sink created (directory
+  target). A handle from `showSaveFilePicker` is only aborted: the writable writes into a swap file until
+  `close()`, so the file the user chose keeps its previous content.
 - Folders: create directories from the manifest (including empty ones) with `getDirectoryHandle(name, {create:true})`.
 - Errors: `QuotaExceededError` → `SinkError('disk_full')`; `NotAllowedError` → `SinkError('permission')`;
   a `TypeError` on a name Chrome refuses (`.lnk`, `desktop.ini` and similar) → rename with a `_` prefix and
@@ -119,7 +127,9 @@ Applied to every path from the manifest before any sink sees it.
 4. Parent directory segments are shared case-insensitively: the first spelling seen wins and later paths reuse
    it. Only the last segment is deduped. `PathAllocator` dedupes per directory by the NFC + `toLocaleLowerCase('und')` form: the second `Report.pdf`
    becomes `Report (1).pdf`, the third `Report (2).pdf`. A file and a directory with the same folded name also
-   collide.
+   collide. A suffixed candidate must itself be free: it is skipped when that folded name was already allocated
+   in this transfer (for example a real `Report (1).pdf` in the manifest), and the next n is tried. The FSA
+   directory sink additionally skips names that already exist on disk (section 2).
 5. Full path (segments joined with `/`, measured in UTF-16 code units) longer than 260: truncate the deepest segment's base name further; if impossible,
    `SinkError('path_too_long')` and the file fails with a clear message.
 

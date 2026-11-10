@@ -154,7 +154,7 @@ a {
 
 .t-figure-xl {
   font-family: var(--b-font-figure);
-  font-weight: 600;
+  font-weight: var(--b-weight-figure-xl);
   font-size: var(--b-fs-figure-xl);
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -178,7 +178,6 @@ a {
 :focus-visible {
   outline: 2px solid var(--b-focus);
   outline-offset: 3px;
-  border-radius: inherit;
 }
 
 :focus-visible {
@@ -188,6 +187,11 @@ a {
 /* Headings and dialog titles receive focus programmatically on stage changes (frontend.md 5); no ring there. */
 [tabindex='-1']:focus-visible {
   outline: none;
+}
+
+/* Modal dialogs lock page scroll (components.md AllowPrompt). */
+html:has(dialog[open]) {
+  overflow: hidden;
 }
 
 /* ---------- Utilities ---------- */

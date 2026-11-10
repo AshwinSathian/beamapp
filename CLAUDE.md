@@ -36,8 +36,10 @@ it links. If a spec, a test and your judgement disagree, **stop and ask**. Never
 ## Non-negotiable rules
 
 1. **Contract tests are the specification.** Never edit, weaken, skip or delete an existing test, test vector,
-   spec, ADR or `spec/params.json`. A hook blocks it; do not try to get around the hook. Add new tests in new
-   files if you need them. If a contract test looks wrong, stop and report the exact line and why.
+   spec, ADR, `spec/*.json`, harness script or config listed in `.claude/protected.json`. A hook blocks edits,
+   and `make gate` detects any change against the `contract-baseline` git tag however it was made. Do not try to
+   get around either. Add new tests in new files and list them under your task in `docs/plan/tasks.json`. If a
+   contract test looks wrong, stop and report the exact line and why.
 2. **Lossless first.** Never trade correctness for speed. Bytes written must equal bytes read. Any doubt about
    ordering, offsets or completion: stop and ask.
 3. **Crypto is exactly `docs/spec/crypto.md`.** No new primitives, no libraries, no "equivalent" constructions.
@@ -45,7 +47,8 @@ it links. If a spec, a test and your judgement disagree, **stop and ask**. Never
    nonces, plaintext, file names, paths, tokens or `d` payloads.
 4. **The engine is pure.** Nothing in `web/src/engine/` touches DOM, WebRTC, `window` or `navigator`. ESLint
    enforces it.
-5. **Numbers come from `spec/params.json`** via `P` (TS) or `spec.P` (Go).
+5. **Numbers come from `spec/params.json`** via `P` (TS) or `spec.P` (Go). The only other constants are the
+   named ones listed in `docs/spec/frontend.md` (explicit constants) and server.md, each defined once.
 6. **CSP holds.** No inline scripts, no `style` attributes (use classes or `style:` directives), no `{@html}`,
    no `eval`. The e2e suite fails on any CSP violation.
 7. **Design is binding.** Colours, type, spacing, radii and motion only through `var(--b-*)` tokens. Match the
@@ -69,7 +72,8 @@ it links. If a spec, a test and your judgement disagree, **stop and ask**. Never
 6. Tick the task's checkbox in the plan and commit:
    `<area>: <what> (<TASK-ID>)`, e.g. `engine: seal and open data frames (ENG-AEAD)`.
 
-A task is done only when its named tests pass, `make verify` passes, and nothing protected changed.
+A task is done only when its named tests pass, `make verify` passes (the gate then holds it to that forever),
+and nothing protected changed. Tasks marked `"owner": true` in tasks.json need the owner; do not start them.
 
 ## Commands
 

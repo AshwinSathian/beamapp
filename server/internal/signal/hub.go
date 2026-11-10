@@ -4,6 +4,7 @@ package signal
 import (
 	"context"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"beamapp/server/internal/clock"
@@ -27,7 +28,17 @@ const (
 //
 // Contract for tests in this package: the unexported durations pingEvery, pongTimeout and writeTimeout are
 // initialised by NewHub from spec.P.Signalling and may be shortened by tests before the first connection.
-// Resume-token expiry uses the injected clock.
+// draining is set by Drain before it starts waiting. Resume-token expiry uses the injected clock.
+//
+// Rules beyond protocol.md 2 (server.md 6):
+//   - join and rejoin attempts are rate limited per ClientIP at rate.claimJoinPerMinPerIp (own limiter);
+//     over the limit: {"t":"err","code":"rate_limited"} and close 4008.
+//   - a msg whose d is longer than 12 KiB (12,288 bytes) gets {"t":"err","code":"too_large"} and close 1008;
+//     a whole frame over signalling.maxMessageBytes is closed 1009 by the WebSocket library.
+//   - a rejoin with a valid, unused resume token is accepted even while the old socket of that role is still
+//     attached: the old socket is closed 1000 "replaced", the new one takes over, and the other peer gets no
+//     peer notice.
+//   - logs never contain tokens, resume tokens, IP addresses or d payloads.
 type Hub struct {
 	store        *slots.Store
 	clock        clock.Clock
@@ -35,6 +46,7 @@ type Hub struct {
 	pingEvery    time.Duration
 	pongTimeout  time.Duration
 	writeTimeout time.Duration
+	draining     atomic.Bool
 }
 
 func NewHub(store *slots.Store, c clock.Clock, m *metrics.M) *Hub {
@@ -47,5 +59,10 @@ func NewHub(store *slots.Store, c clock.Clock, m *metrics.M) *Hub {
 // this connection ends.
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) { panic("not implemented: SRV-SIGNAL") }
 
-// Drain refuses new joins (close 1012) and closes every connection with 1012 when ctx is done.
+// Draining reports whether Drain has been called. It stays true afterwards (the process is shutting down);
+// httpapi uses it to refuse new slots with 503 "capacity".
+func (h *Hub) Draining() bool { return h.draining.Load() }
+
+// Drain sets draining, from then on refuses new joins and rejoins with close 1012, and waits. It returns as soon as no connections remain, or when ctx is done, in which case it first
+// closes every remaining connection with 1012. It never leaves goroutines behind.
 func (h *Hub) Drain(ctx context.Context) { panic("not implemented: SRV-SIGNAL") }

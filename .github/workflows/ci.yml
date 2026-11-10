@@ -22,36 +22,38 @@ jobs:
         with: { go-version-file: go.mod }
       - run: go vet ./...
       - run: test -z "$(gofmt -l server spec tools)"
-      - run: go test -race -count=1 ./...
-      - run: go test ./server/internal/signal -run='^$' -fuzz=Fuzz -fuzztime=30s
 
+  # Contract tests fail by design until their task is done, so CI runs the progress-aware gate
+  # (scripts/gate.py) instead of the raw suites. It fails on regressions in done tasks, protected-file edits
+  # and unowned tests.
   web:
     runs-on: ubuntu-latest
-    defaults: { run: { working-directory: web } }
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 } # the gate diffs against the contract-baseline tag
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
-      - run: npm ci
-      - run: npx eslint . --max-warnings 0
-      - run: npx prettier --check .
-      - run: npm run typecheck
-      - run: npx vitest run --project unit
-      - run: npx vitest run --project property
+      - run: cd web && npm ci
+      - run: cd web && npx eslint . --max-warnings 0 && npx prettier --check . && npm run typecheck
+      - run: python3 scripts/check-plan.py
+      - run: python3 scripts/gate.py
         env: { FC_RUNS: '200' }
-      - run: npm run build && npx size-limit
+      - run: cd web && npm run build && npx size-limit
 
   e2e:
     needs: [go, web]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: actions/setup-go@v5
         with: { go-version-file: go.mod }
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
       - run: cd web && npm ci && npx playwright install --with-deps chromium firefox
-      - run: cd web && npx playwright test --project=chromium --project=firefox
+      - run: make e2e
         env: { CI: '1' }
       - if: failure()
         uses: actions/upload-artifact@v4

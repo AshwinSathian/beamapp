@@ -11,12 +11,25 @@
 //     token, resets the attempt count, calls onPeer(joined.peer) and flushes the queue.
 //   Fatal closes (no retry): 4001, 4004, 4009 -> onClosed(code, reason) at once. Attempts exhausted ->
 //     onClosed(last code, last reason).
+//   Lost session: if the client had been joined before and a later full `join` (after bad_token) is refused with
+//     4004 or err slot_not_found, the server lost the slot (it restarted; slots and resume tokens are memory-only,
+//     ADR-0006): onClosed(4004, 'session_lost') at once. closeToErrorCode(4004, 'session_lost') -> host_offline,
+//     whose copy ("It may be restarting… Try again") is right for both sides. A 4004 on the FIRST join stays
+//     slot_not_found.
+//   Stale sockets: the server replaces an existing socket of the same (slot, role) when a valid rejoin arrives
+//     (server.md 6), so the client never gets 4009 for its own rejoin; 4009 on a join stays fatal.
 //   send(d) and markActive() while not joined are queued in call order and flushed in that order on joined.
 //   bye(reason) sends {t:'bye',reason}, closes with 1000, and never rejoins or calls onClosed.
 //
 // SeqGuard enforces protocol.md 3.2 / engine.md: sealed signalling seq must be strictly greater than the last
-// accepted seq for that direction, checked BEFORE openSig. One guard per incoming direction.
+// accepted seq for that direction. check(seq) runs BEFORE openSig (throws replay); commit(seq) runs only AFTER
+// openSig succeeded, so a forged frame with a huge seq cannot advance the guard and lock the session out.
+// One guard per incoming direction. A re-handshake (new keys, seq from 0 again) uses NEW guards.
+// openSealedSig(o, d) is the only way the app opens sealed signalling: decodeSig -> kind must be 1
+// (ProtocolError('bad_kind') otherwise) -> guard.check -> openSig -> guard.commit -> message.
 import type { Clock } from '../engine/io';
+import type { DirTag } from '../engine/aead';
+import type { SealedSigMessage } from '../engine/messages';
 import type { ErrorCode } from '../flows/errors';
 
 export const REJOIN_BACKOFF_MS = [250, 500, 1000, 2000, 4000] as const;
@@ -49,6 +62,7 @@ export interface SignallingOptions {
  * Close code first, then the last {t:'err'} code seen on that socket:
  *   4001 or proto_unsupported -> proto_mismatch; 4004 or slot_not_found -> slot_not_found; slot_expired -> slot_expired;
  *   4009 or role_taken -> already_claimed; 4008 or rate_limited -> rate_limited; bad_token -> unexpected;
+ *   4004 with errCode 'session_lost' -> host_offline (checked before the plain 4004 rule);
  *   anything else (1006, 1011, 1012, network) -> host_offline.
  */
 export function closeToErrorCode(code: number, errCode?: string): ErrorCode {
@@ -89,8 +103,19 @@ export class SignallingClient {
 }
 
 export class SeqGuard {
-  /** Throws ProtocolError('replay') unless seq is strictly greater than every previously accepted seq. */
-  accept(seq: bigint): void {
+  /** Throws ProtocolError('replay') unless seq is strictly greater than every committed seq. Does not record. */
+  check(seq: bigint): void {
     throw new Error('not implemented: NET-SIGNAL');
   }
+  /** Records seq as accepted. Call only after openSig succeeded for it. */
+  commit(seq: bigint): void {
+    throw new Error('not implemented: NET-SIGNAL');
+  }
+}
+
+export function openSealedSig(
+  o: { key: Uint8Array; slotId: Uint8Array; dirTag: DirTag; guard: SeqGuard },
+  d: string,
+): Promise<SealedSigMessage> {
+  throw new Error('not implemented: NET-SIGNAL');
 }

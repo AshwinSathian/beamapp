@@ -23,7 +23,7 @@
           <button class="c-btn c-btn--ghost"><i data-i="text"></i>Send text</button>
         </div>
       </section>
-      <div class="c-drop" data-reveal>
+      <div class="c-drop" data-reveal="object">
         <span class="c-drop__icon"><i data-i="file"></i></span>
         <p class="c-drop__title">Drop files or a folder</p>
         <p class="t-small">Any size. Folders keep their structure.</p>
@@ -56,14 +56,14 @@
           <button class="c-btn c-btn--ghost">Send files instead</button>
         </div>
       </section>
-      <div class="c-panel" data-reveal>
+      <div class="c-panel" data-reveal="object">
         <div class="c-field">
           <label for="msg">Text to send</label>
           <textarea id="msg" class="c-textarea" aria-describedby="msg-hint">Wi-Fi: Casa Alfama
 Password: verde-sardinha-42
 
 Door code is 1708, buzzer on the left.</textarea>
-          <p id="msg-hint" class="c-field__hint"><span class="num">96</span> of 32,768 bytes</p>
+          <p id="msg-hint" class="c-field__hint"><span class="num">0.1</span>&nbsp;KB of 32&nbsp;KB</p>
         </div>
       </div>
     </template>
@@ -78,8 +78,8 @@ Door code is 1708, buzzer on the left.</textarea>
           <button class="c-btn c-btn--ghost">Clear</button>
         </div>
       </section>
-      <div class="c-panel" data-reveal>
-        <div class="c-panel__head"><h2 class="c-panel__title">Files</h2><span class="t-meta num">1.72&nbsp;GB</span></div>
+      <div class="c-panel" data-reveal="object">
+        <div class="c-panel__head"><h2 class="c-panel__title">Files</h2><span class="c-panel__size">1.72&nbsp;GB</span></div>
         <ul class="c-filelist" role="list">
           <li class="c-filerow"><i data-i="file" class="c-filerow__icon"></i><span class="c-filerow__text"><span class="c-filerow__name"><bdi translate="no">Lisbon 2026 edit 4.mov</bdi></span></span><span class="c-filerow__size">1.71&nbsp;GB</span></li>
           <li class="c-filerow"><i data-i="file" class="c-filerow__icon"></i><span class="c-filerow__text"><span class="c-filerow__name"><bdi translate="no">Apartment contract signed.pdf</bdi></span></span><span class="c-filerow__size">2.4&nbsp;MB</span></li>
@@ -91,15 +91,15 @@ Door code is 1708, buzzer on the left.</textarea>
     <template id="send-sharing" data-title="Sender: link ready, waiting" data-from="This device" data-from-state="3 files ready" data-to="Waiting for them" data-to-state="Link not opened yet" data-track="glint" data-stage="Waiting" data-stage-kind="quiet">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>Send this link to the other device</h1>
-        <p class="t-lead" data-reveal>It works once, for the first device that opens it. Keep this page open until they have everything.</p>
+        <p class="t-lead" data-reveal>It works once. Send it, then come back here: you’ll need to allow them.</p>
         <div class="c-actions" data-reveal>
-          <button class="c-btn c-btn--primary"><i data-i="copy"></i>Copy link</button>
-          <button class="c-btn c-btn--secondary"><i data-i="share"></i>Share</button>
+          <button class="c-btn c-btn--primary" data-touch="secondary"><i data-i="copy"></i>Copy link</button>
+          <button class="c-btn c-btn--secondary" data-touch="primary"><i data-i="share"></i>Share</button>
           <button class="c-btn c-btn--ghost">Cancel</button>
         </div>
         <p class="c-expiry" data-reveal>Stops working in <b>14:52</b> if no one opens it.</p>
       </section>
-      <div class="c-panel c-share" data-reveal>
+      <div class="c-panel c-share" data-reveal="object">
         <div class="c-qr" role="img" aria-label="QR code for the link below">
           <svg viewBox="0 0 29 29" shape-rendering="crispEdges"><path fill="currentColor" d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM22 0h7v7h-7zm1 1v5h5V1zm1 1h3v3h-3zM0 22h7v7H0zm1 1v5h5v-5zm1 1h3v3H2zM9 0h1v1H9zm2 0h2v1h-2zm3 0h1v2h-1zm2 0h1v1h-1zm2 0h3v1h-3zM8 2h2v1H8zm4 0h1v2h-1zm4 0h3v1h-3zM9 4h2v1H9zm5 0h3v1h-3zm4 0h2v2h-2zM8 6h1v1H8zm2 0h1v1h-1zm2 0h1v1h-1zm2 0h1v1h-1zm2 0h1v1h-1zm2 0h1v1h-1zM0 8h1v2H0zm2 0h3v1H2zm6 0h2v1H8zm4 0h1v3h-1zm3 0h2v1h-2zm4 0h1v1h-1zm3 0h1v2h-1zm2 0h3v1h-3zM1 10h2v1H1zm4 0h3v1H5zm5 0h1v2h-1zm4 0h3v1h-3zm5 0h2v1h-2zm4 0h2v2h-2zm3 0h1v3h-1zM0 12h1v1H0zm3 0h1v2H3zm3 0h2v1H6zm6 0h1v1h-1zm3 0h1v3h-1zm3 0h3v1h-3zM1 14h1v1H1zm4 0h3v1H5zm4 0h2v1H9zm4 0h1v1h-1zm4 0h1v1h-1zm2 0h2v2h-2zm4 0h1v1h-1zM0 16h3v1H0zm6 0h1v2H6zm2 0h1v1H8zm3 0h3v1h-3zm6 0h1v1h-1zm6 0h3v1h-3zM2 18h3v1H2zm6 0h2v1H8zm5 0h1v2h-1zm3 0h3v1h-3zm4 0h2v1h-2zm4 0h2v2h-2zM0 20h1v1H0zm8 0h1v2H8zm3 0h1v1h-1zm4 0h2v1h-2zm5 0h1v3h-1zm2 0h1v1h-1zM10 22h3v1h-3zm5 0h1v2h-1zm3 0h1v1h-1zm4 0h3v1h-3zm4 0h3v1h-3zM8 24h2v1H8zm4 0h2v2h-2zm5 0h3v1h-3zm5 0h1v2h-1zm3 0h3v1h-3zM9 26h1v1H9zm7 0h1v3h-1zm2 0h3v1h-3zm6 0h2v1h-2zm3 0h2v1h-2zM8 28h3v1H8zm4 0h3v1h-3zm6 0h1v1h-1zm2 0h4v1h-4zm6 0h3v1h-3z"/></svg>
         </div>
@@ -111,28 +111,31 @@ Door code is 1708, buzzer on the left.</textarea>
     <template id="send-allow" data-title="Sender: allow prompt" data-from="This device" data-from-state="3 files ready" data-to="Chrome on Android" data-to-state="Opened your link" data-to-node="present" data-track="glint" data-stage="Waiting" data-stage-kind="quiet" data-overlay="o-allow">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage">Send this link to the other device</h1>
-        <p class="t-lead">It works once, for the first device that opens it. Keep this page open until they have everything.</p>
+        <p class="t-lead">It works once. Send it, then come back here: you’ll need to allow them.</p>
       </section>
-      <div class="c-panel c-share"><p class="t-meta">Link opened</p></div>
+      <div class="c-panel c-share"><p class="t-meta">Link opened. Check the five symbols before you allow.</p></div>
     </template>
     <template id="o-allow">
-      <div class="c-scrim">
-        <div class="c-dialog" role="alertdialog" aria-modal="true" aria-labelledby="allow-t" aria-describedby="allow-d">
-          <h2 id="allow-t" class="c-dialog__title" tabindex="-1">Allow Chrome on Android?</h2>
-          <p id="allow-d" class="t-body">Someone opened your link. If it’s the person you sent it to, allow them to receive 3 files.</p>
-          <div class="c-field">
-            <p class="t-label">Their screen should show</p>
-            <ul class="c-sas" role="list" aria-label="Fox, cactus, bicycle, lemon, kite">
-              <li>🦊</li><li>🌵</li><li>🚲</li><li>🍋</li><li>🪁</li>
+      <dialog class="c-dialog" role="alertdialog" aria-labelledby="allow-t" aria-describedby="allow-d">
+        <h2 id="allow-t" class="c-dialog__title" tabindex="-1">Someone opened your link</h2>
+        <p class="t-meta">It says it’s <bdi translate="no">Chrome on Android</bdi></p>
+        <p id="allow-d" class="t-body">If they read out the same five symbols, allow them to receive 3 files.</p>
+        <div class="c-field">
+          <p class="t-label">Ask them which five symbols they see</p>
+          <ul class="c-sas" role="list">
+              <li><span class="c-sas__glyph" aria-hidden="true">🦊</span><span class="c-sas__name">fox</span></li>
+              <li><span class="c-sas__glyph" aria-hidden="true">🌵</span><span class="c-sas__name">cactus</span></li>
+              <li><span class="c-sas__glyph" aria-hidden="true">🚲</span><span class="c-sas__name">bicycle</span></li>
+              <li><span class="c-sas__glyph" aria-hidden="true">🍋</span><span class="c-sas__name">lemon</span></li>
+              <li><span class="c-sas__glyph" aria-hidden="true">🪁</span><span class="c-sas__name">kite</span></li>
             </ul>
-            <p class="c-field__hint">If you don’t know who this is, deny. The link can’t be used again.</p>
-          </div>
-          <div class="c-actions">
-            <button class="c-btn c-btn--secondary">Deny</button>
-            <button class="c-btn c-btn--primary">Allow</button>
-          </div>
+          <p class="c-field__hint">Allow only if all five match. If you can’t check, deny and send a new link.</p>
         </div>
-      </div>
+        <div class="c-actions">
+          <button class="c-btn c-btn--secondary">Deny</button>
+          <button class="c-btn c-btn--primary">Allow</button>
+        </div>
+      </dialog>
     </template>
 
     <template id="send-connecting" data-title="Sender: connecting" data-from="This device" data-from-state="3 files ready" data-to="Chrome on Android" data-to-state="Allowed" data-to-node="present" data-track="glint" data-stage="Connecting…" data-stage-kind="quiet">
@@ -141,8 +144,8 @@ Door code is 1708, buzzer on the left.</textarea>
         <p class="t-lead" data-reveal>Finding the fastest path between your devices. This usually takes a second or two.</p>
         <div class="c-actions" data-reveal><button class="c-btn c-btn--ghost">Cancel</button></div>
       </section>
-      <div class="c-panel" data-reveal>
-        <div class="c-panel__head"><h2 class="c-panel__title">Files</h2><span class="t-meta num">1.72&nbsp;GB</span></div>
+      <div class="c-panel" data-reveal="object">
+        <div class="c-panel__head"><h2 class="c-panel__title">Files</h2><span class="c-panel__size">1.72&nbsp;GB</span></div>
         <ul class="c-filelist" role="list">
           <li class="c-filerow c-filerow--queued"><i data-i="file" class="c-filerow__icon"></i><span class="c-filerow__name"><bdi translate="no">Lisbon 2026 edit 4.mov</bdi></span><span class="c-filerow__size">1.71&nbsp;GB</span></li>
           <li class="c-filerow c-filerow--queued"><i data-i="file" class="c-filerow__icon"></i><span class="c-filerow__name"><bdi translate="no">Apartment contract signed.pdf</bdi></span><span class="c-filerow__size">2.4&nbsp;MB</span></li>
@@ -151,14 +154,35 @@ Door code is 1708, buzzer on the left.</textarea>
       </div>
     </template>
 
-    <template id="send-sending" data-title="Sender: sending" data-from="This device" data-from-state="Sending" data-to="Chrome on Android" data-to-state="Receiving" data-to-node="present" data-track="fill" data-p="0.64" data-stage="Sending" data-path="Direct" data-banner="Keep this screen open until it’s done.">
+    <template id="send-sending" data-title="Sender: sending" data-from="This device" data-from-state="1.10&nbsp;GB sent" data-to="Chrome on Android" data-to-state="Receiving" data-to-node="present" data-track="fill" data-p="0.64" data-valuetext="64%, 1.10 of 1.72 GB" data-stage="Sending" data-path="Direct" data-banner="Keep this screen open until it’s done.">
       <section class="c-stage" aria-labelledby="h">
-        <h1 id="h" class="t-stage">Sending to Chrome on Android</h1>
+        <h1 id="h" class="t-title">Sending to Chrome on Android</h1>
         <p class="c-percent" aria-hidden="true">64<small>%</small></p>
         <dl class="c-stats">
           <div><dt>Sent</dt><dd>1.10 / 1.72&nbsp;GB</dd></div>
           <div><dt>Speed</dt><dd>48.2&nbsp;MB/s</dd></div>
           <div><dt>Time left</dt><dd>0:13</dd></div>
+        </dl>
+        <div class="c-actions"><button class="c-btn c-btn--ghost">Cancel</button></div>
+      </section>
+      <div class="c-panel">
+        <div class="c-panel__head"><h2 class="c-panel__title">Files</h2><span class="t-meta num">1 of 3 done</span></div>
+        <ul class="c-filelist" role="list">
+          <li class="c-filerow c-filerow--done"><i data-i="check" class="c-filerow__icon"></i><span class="c-filerow__name"><bdi translate="no">Apartment contract signed.pdf</bdi></span><span class="c-filerow__size">2.4&nbsp;MB</span></li>
+          <li class="c-filerow"><i data-i="file" class="c-filerow__icon"></i><span class="c-filerow__name"><bdi translate="no">Lisbon 2026 edit 4.mov</bdi></span><span class="c-filerow__size">1.71&nbsp;GB</span><span class="c-filerow__bar"><i style="--p:0.64"></i></span></li>
+          <li class="c-filerow c-filerow--queued"><i data-i="file" class="c-filerow__icon"></i><span class="c-filerow__name"><bdi translate="no">IMG_2041.HEIC</bdi></span><span class="c-filerow__size">4.1&nbsp;MB</span></li>
+        </ul>
+      </div>
+    </template>
+
+        <template id="send-reconnecting" data-title="Sender: connection dropped, reconnecting" data-from="This device" data-from-state="1.10&nbsp;GB sent" data-to="Chrome on Android" data-to-state="Reconnecting" data-to-node="present" data-track="fill" data-p="0.64" data-valuetext="64%, paused, reconnecting" data-stage="Reconnecting…" data-stage-kind="quiet" data-banner="Connection dropped. Keep both pages open." data-banner-icon="alert" data-banner-always="1">
+      <section class="c-stage" aria-labelledby="h">
+        <h1 id="h" class="t-title">Sending to Chrome on Android</h1>
+        <p class="c-percent" aria-hidden="true">64<small>%</small></p>
+        <dl class="c-stats">
+          <div><dt>Sent</dt><dd>1.10 / 1.72&nbsp;GB</dd></div>
+          <div><dt>Speed</dt><dd>—</dd></div>
+          <div><dt>Time left</dt><dd>—</dd></div>
         </dl>
         <div class="c-actions"><button class="c-btn c-btn--ghost">Cancel</button></div>
       </section>
@@ -180,7 +204,7 @@ Door code is 1708, buzzer on the left.</textarea>
           <button class="c-btn c-btn--primary"><i data-i="plus"></i>Send more</button>
         </div>
       </section>
-      <div class="c-panel" data-reveal>
+      <div class="c-panel" data-reveal="object">
         <div class="c-panel__head"><h2 class="c-panel__title">Files</h2><span class="t-meta num">3 of 3 done</span></div>
         <ul class="c-filelist" role="list">
           <li class="c-filerow c-filerow--done"><i data-i="check" class="c-filerow__icon"></i><span class="c-filerow__name"><bdi translate="no">Apartment contract signed.pdf</bdi></span><span class="c-filerow__size">2.4&nbsp;MB</span></li>
@@ -199,7 +223,7 @@ Door code is 1708, buzzer on the left.</textarea>
           <button class="c-btn c-btn--ghost">Done</button>
         </div>
       </section>
-      <div class="c-panel" data-reveal>
+      <div class="c-panel" data-reveal="object">
         <div class="c-panel__head"><h2 class="c-panel__title">Files</h2><span class="t-meta num">2 of 3 done</span></div>
         <ul class="c-filelist" role="list">
           <li class="c-filerow c-filerow--done"><i data-i="check" class="c-filerow__icon"></i><span class="c-filerow__name"><bdi translate="no">Apartment contract signed.pdf</bdi></span><span class="c-filerow__size">2.4&nbsp;MB</span></li>
@@ -218,7 +242,7 @@ Door code is 1708, buzzer on the left.</textarea>
           <button class="c-btn c-btn--ghost">Start over</button>
         </div>
       </section>
-      <div class="c-error" role="alert" data-reveal>
+      <div class="c-error" data-reveal="object">
         <p class="c-error__head"><i data-i="alert"></i>What usually helps</p>
         <p class="t-body">Ask them to switch from office or hotel Wi-Fi to mobile data, or to turn off a VPN, then try again with the same link.</p>
       </div>
@@ -230,11 +254,12 @@ Door code is 1708, buzzer on the left.</textarea>
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>Someone is sending you files</h1>
         <p class="t-lead" data-reveal>They go straight from their device to this one. You’ll see what’s coming before anything is saved.</p>
+        <p class="c-host" data-reveal>Files sent to you through <bdi translate="no">beam.ashwinsathian.com</bdi></p>
         <div class="c-actions" data-reveal><button class="c-btn c-btn--primary"><i data-i="download"></i>Receive</button></div>
       </section>
-      <ul class="c-panel c-facts" role="list" data-reveal>
+      <ul class="c-panel c-facts" role="list" data-reveal="object">
         <li><i data-i="link"></i><p><b>This link works once</b><span>After you open it, no one else can use it.</span></p></li>
-        <li><i data-i="file"></i><p><b>Nothing is stored online</b><span>The files never sit on a server, so both of you need to stay on the page.</span></p></li>
+        <li><i data-i="lock"></i><p><b>Nothing is stored online</b><span>The files never sit on a server, so both of you need to stay on the page.</span></p></li>
         <li><i data-i="check"></i><p><b>Every byte is checked</b><span>What arrives is exactly what was sent, or you’re told it isn’t.</span></p></li>
       </ul>
     </template>
@@ -242,13 +267,19 @@ Door code is 1708, buzzer on the left.</textarea>
     <template id="recv-waiting-allow" data-title="Receiver: waiting for allow" data-header="visitor" data-from="The sender" data-from-state="Deciding" data-to="This device" data-to-state="Safari on iPhone" data-to-node="present" data-track="glint" data-stage="Waiting" data-stage-kind="quiet">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>Waiting for the sender to allow you</h1>
-        <p class="t-lead" data-reveal>They’ll see the same five symbols as you. If you’re together, check they match.</p>
-        <ul class="c-sas" role="list" aria-label="Fox, cactus, bicycle, lemon, kite" data-reveal><li>🦊</li><li>🌵</li><li>🚲</li><li>🍋</li><li>🪁</li></ul>
+        <p class="t-lead" data-reveal>The sender will ask which five symbols you see. Read them out exactly.</p>
+        <ul class="c-sas" role="list" data-reveal>
+              <li><span class="c-sas__glyph" aria-hidden="true">🦊</span><span class="c-sas__name">fox</span></li>
+              <li><span class="c-sas__glyph" aria-hidden="true">🌵</span><span class="c-sas__name">cactus</span></li>
+              <li><span class="c-sas__glyph" aria-hidden="true">🚲</span><span class="c-sas__name">bicycle</span></li>
+              <li><span class="c-sas__glyph" aria-hidden="true">🍋</span><span class="c-sas__name">lemon</span></li>
+              <li><span class="c-sas__glyph" aria-hidden="true">🪁</span><span class="c-sas__name">kite</span></li>
+            </ul>
         <div class="c-actions" data-reveal><button class="c-btn c-btn--ghost">Cancel</button></div>
       </section>
     </template>
 
-    <template id="recv-review" data-title="Receiver: review and save" data-header="visitor" data-from="The sender" data-from-state="Ready to send" data-to="This device" data-to-state="Chrome on Android" data-to-node="present" data-track="rest" data-p="0" data-stage="Waiting" data-stage-kind="quiet">
+    <template id="recv-review" data-title="Receiver: review and save" data-header="visitor" data-from="The sender" data-from-state="Ready to send" data-to="This device" data-to-state="Chrome on Windows" data-to-node="present" data-track="rest" data-p="0">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>3 files, 1.72&nbsp;GB</h1>
         <p class="t-lead" data-reveal>Choose a folder and they’ll be saved there as they arrive. Folders keep their structure.</p>
@@ -258,8 +289,8 @@ Door code is 1708, buzzer on the left.</textarea>
           <button class="c-btn c-btn--ghost">Decline</button>
         </div>
       </section>
-      <div class="c-panel" data-reveal>
-        <div class="c-panel__head"><h2 class="c-panel__title">Coming to you</h2><span class="t-meta num">1.72&nbsp;GB</span></div>
+      <div class="c-panel" data-reveal="object">
+        <div class="c-panel__head"><h2 class="c-panel__title">Coming to you</h2><span class="c-panel__size">1.72&nbsp;GB</span></div>
         <ul class="c-filelist" role="list">
           <li class="c-filerow"><i data-i="file" class="c-filerow__icon"></i><span class="c-filerow__name"><bdi translate="no">Lisbon 2026 edit 4.mov</bdi></span><span class="c-filerow__size">1.71&nbsp;GB</span></li>
           <li class="c-filerow"><i data-i="file" class="c-filerow__icon"></i><span class="c-filerow__name"><bdi translate="no">Apartment contract signed.pdf</bdi></span><span class="c-filerow__size">2.4&nbsp;MB</span></li>
@@ -268,9 +299,9 @@ Door code is 1708, buzzer on the left.</textarea>
       </div>
     </template>
 
-    <template id="recv-receiving" data-title="Receiver: receiving" data-header="visitor" data-from="The sender" data-from-state="Sending" data-to="This device" data-to-state="Safari on iPhone" data-to-node="present" data-track="fill" data-p="0.31" data-stage="Receiving" data-path="Relayed" data-banner="Keep this screen open until it’s done.">
+    <template id="recv-receiving" data-title="Receiver: receiving" data-header="visitor" data-from="The sender" data-from-state="Sending" data-to="This device" data-to-state="0.53&nbsp;GB received" data-to-node="present" data-track="fill" data-p="0.31" data-valuetext="31%, 0.53 of 1.72 GB" data-stage="Receiving" data-path="Relayed" data-banner="Keep this screen open until it’s done.">
       <section class="c-stage" aria-labelledby="h">
-        <h1 id="h" class="t-stage">Receiving 3 files</h1>
+        <h1 id="h" class="t-title">Receiving 3 files</h1>
         <p class="c-percent" aria-hidden="true">31<small>%</small></p>
         <dl class="c-stats">
           <div><dt>Received</dt><dd>0.53 / 1.72&nbsp;GB</dd></div>
@@ -296,7 +327,7 @@ Door code is 1708, buzzer on the left.</textarea>
         <p data-reveal><span class="c-badge c-badge--positive"><i data-i="check"></i>Checked after saving</span></p>
         <div class="c-actions" data-reveal><button class="c-btn c-btn--secondary">Close</button></div>
       </section>
-      <div class="c-panel" data-reveal>
+      <div class="c-panel" data-reveal="object">
         <div class="c-panel__head"><h2 class="c-panel__title">Saved to <bdi translate="no">Downloads/Lisbon</bdi></h2></div>
         <ul class="c-filelist" role="list">
           <li class="c-filerow c-filerow--done"><i data-i="check" class="c-filerow__icon"></i><span class="c-filerow__name"><bdi translate="no">Lisbon 2026 edit 4.mov</bdi></span><span class="c-filerow__size">1.71&nbsp;GB</span></li>
@@ -312,10 +343,17 @@ Door code is 1708, buzzer on the left.</textarea>
         <p class="t-lead" data-reveal>All 3 files arrived intact. Safari is saving them as one zip, so check its downloads list to see it finish.</p>
         <div class="c-actions" data-reveal><button class="c-btn c-btn--secondary">Close</button></div>
       </section>
-      <ul class="c-panel c-facts" role="list" data-reveal>
+      <ul class="c-panel c-facts" role="list" data-reveal="object">
         <li><i data-i="download"></i><p><b>Where to look</b><span>Tap the arrow in Safari’s address bar, or open the Files app and go to Downloads.</span></p></li>
         <li><i data-i="folder"></i><p><b>Opening the zip</b><span>Tap it in Files and it unpacks into a folder next to it.</span></p></li>
       </ul>
+    </template>
+
+        <template id="recv-closed" data-title="Receiver: after Close (tab could not close itself)" data-header="visitor" data-single="1" data-from="The sender" data-from-state="Sent" data-to="This device" data-to-state="Safari on iPhone" data-to-node="beam" data-track="done" data-stage="Done">
+      <section class="c-stage" aria-labelledby="h">
+        <h1 id="h" class="t-stage" data-reveal>You can close this tab</h1>
+        <p class="t-lead" data-reveal>Everything arrived. Nothing else will happen on this page.</p>
+      </section>
     </template>
 
     <template id="recv-text" data-title="Receiver: text received" data-header="visitor" data-from="The sender" data-from-state="Sent" data-to="This device" data-to-state="Safari on iPhone" data-to-node="beam" data-track="done" data-stage="Done" data-path="Direct">
@@ -323,7 +361,7 @@ Door code is 1708, buzzer on the left.</textarea>
         <h1 id="h" class="t-stage" data-reveal>A note for you</h1>
         <p class="t-lead" data-reveal>It’s only on this screen. Copy it before you close the page.</p>
       </section>
-      <div class="c-panel c-message" data-reveal>
+      <div class="c-panel c-message" data-reveal="object">
         <pre class="c-message__body">Wi-Fi: Casa Alfama
 Password: verde-sardinha-42
 
@@ -332,7 +370,7 @@ Door code is 1708, buzzer on the left.</pre>
       </div>
     </template>
 
-    <template id="recv-error-expired" data-title="Receiver error: slot_expired" data-header="visitor" data-single="1" data-from="The sender" data-from-state="Gone" data-to="This device" data-to-state="Safari on iPhone" data-to-node="error" data-track="error" data-p="0" data-stage="Link expired" data-stage-kind="error">
+    <template id="recv-error-expired" data-title="Receiver error: slot_expired" data-header="visitor" data-single="1" data-from="The sender" data-from-state="Link expired" data-from-node="error" data-to="This device" data-to-state="Safari on iPhone" data-to-node="present" data-track="error" data-p="0" data-stage="Link expired" data-stage-kind="error">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>This link has expired</h1>
         <p class="t-lead" data-reveal>Links stop working after 15 minutes, or when the sender closes their page. Ask them for a new one.</p>
@@ -347,13 +385,13 @@ Door code is 1708, buzzer on the left.</pre>
           <button class="c-btn c-btn--secondary">Close</button>
         </div>
       </section>
-      <div class="c-error" role="alert" data-reveal>
-        <p class="c-error__head"><i data-i="alert"></i>About 0.72&nbsp;GB more is needed</p>
+      <div class="c-error" data-reveal="object">
+        <p class="c-error__head"><i data-i="alert"></i>About 720&nbsp;MB more is needed</p>
         <p class="t-body">Free up space, or choose a folder on another drive next time. Then ask the sender for a new link to get the rest.</p>
       </div>
     </template>
 
-    <template id="recv-in-app" data-title="Receiver error: in_app_browser" data-header="visitor" data-single="1" data-from="The sender" data-from-state="Waiting for you" data-to="Instagram" data-to-state="Can’t save files" data-to-node="error" data-track="rest" data-p="0">
+    <template id="recv-in-app" data-title="Receiver error: in_app_browser" data-header="visitor" data-single="1" data-from="The sender" data-from-state="Waiting for you" data-to="This device" data-to-state="Instagram can’t save files" data-to-node="error" data-track="rest" data-p="0">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>Open this link in your browser</h1>
         <p class="t-lead" data-reveal>The browser inside this app can’t save files. Open the link in Safari or Chrome and it will work.</p>
@@ -389,12 +427,12 @@ Door code is 1708, buzzer on the left.</pre>
       </section>
     </template>
 
-    <template id="invites" data-title="Owner: invites (M2)" data-single="1">
+    <template id="invites" data-title="Owner: invites (M2)" data-header="owner-m2" data-single="1">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>Invites</h1>
         <p class="t-lead" data-reveal>An invite lets one person send you files once, within 24 hours.</p>
         <div class="c-actions" data-reveal><button class="c-btn c-btn--primary"><i data-i="plus"></i>New invite</button></div>
-        <div class="c-panel" data-reveal>
+        <div class="c-panel" data-reveal="object">
           <table class="c-table">
             <thead><tr><th scope="col">For</th><th scope="col">Expires</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
             <tbody>
@@ -416,7 +454,7 @@ Door code is 1708, buzzer on the left.</pre>
     <template id="toast" data-title="Toast: link copied" data-from="This device" data-from-state="3 files ready" data-to="Waiting for them" data-to-state="Link not opened yet" data-track="glint" data-stage="Waiting" data-stage-kind="quiet" data-overlay="o-toast">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage">Send this link to the other device</h1>
-        <p class="t-lead">It works once, for the first device that opens it. Keep this page open until they have everything.</p>
+        <p class="t-lead">It works once. Send it, then come back here: you’ll need to allow them.</p>
       </section>
     </template>
     <template id="o-toast">

@@ -54,6 +54,7 @@ describe('closeToErrorCode', () => {
     [1006, undefined, 'host_offline'],
     [1011, undefined, 'host_offline'],
     [1012, undefined, 'host_offline'],
+    [4004, 'session_lost', 'host_offline'],
   ])('%i %s -> %s', (code, err, want) => expect(closeToErrorCode(code, err)).toBe(want));
 });
 
@@ -252,19 +253,32 @@ describe('rejoin', () => {
 });
 
 describe('SeqGuard', () => {
-  it('accepts strictly increasing seqs, rejects equal or lower with replay', () => {
-    const g = new SeqGuard();
-    g.accept(0n);
-    g.accept(1n);
-    g.accept(5n);
-    for (const bad of [5n, 4n, 0n]) {
-      expect(() => g.accept(bad)).toThrow(ProtocolError);
-      try {
-        g.accept(bad);
-      } catch (e) {
-        expect((e as ProtocolError).code).toBe('replay');
-      }
+  const replay = (f: () => void) => {
+    try {
+      f();
+    } catch (e) {
+      expect(e).toBeInstanceOf(ProtocolError);
+      expect((e as ProtocolError).code).toBe('replay');
+      return;
     }
-    g.accept(6n);
+    throw new Error('expected replay');
+  };
+
+  it('accepts strictly increasing committed seqs, rejects equal or lower with replay', () => {
+    const g = new SeqGuard();
+    for (const s of [0n, 1n, 5n]) {
+      g.check(s);
+      g.commit(s);
+    }
+    for (const bad of [5n, 4n, 0n]) replay(() => g.check(bad));
+    g.check(6n);
+  });
+
+  it('check does not record: a seq that was only checked can be checked again', () => {
+    const g = new SeqGuard();
+    g.check(7n);
+    g.check(7n);
+    g.commit(1n);
+    g.check(2n);
   });
 });

@@ -25,3 +25,16 @@ func Rand(seed byte) io.Reader {
 	s[0] = seed
 	return rand.NewChaCha8(s)
 }
+
+// Eventually polls cond every 5 ms until it returns true or timeout passes, then fails the test. Use it only
+// to wait for real socket IO to settle; anything driven by time uses a clock.Fake instead (testing.md 2).
+func Eventually(t testing.TB, timeout time.Duration, what string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out after %v waiting for %s", timeout, what)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}

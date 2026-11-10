@@ -10,7 +10,7 @@ ids = [t["id"] for t in tasks]
 errors = []
 if len(ids) != len(set(ids)):
     errors.append("duplicate task ids in tasks.json")
-declared = re.findall(r"^- \[[ x]\] \*\*([A-Z0-9-]+)\*\*", plan, re.M)
+declared = re.findall(r"^- \[[ xX]\] \*\*([A-Z0-9-]+)\*\*", plan, re.M)
 if sorted(declared) != sorted(ids):
     errors.append(f"plan vs tasks.json: plan-only {sorted(set(declared)-set(ids))}, json-only {sorted(set(ids)-set(declared))}")
 deps = {t["id"]: t.get("deps", []) for t in tasks}
@@ -33,6 +33,9 @@ def visit(n):
 for n in deps:
     visit(n)
 for t in tasks:
+    tests = t.get("tests", {})
+    if not (tests.get("go") or tests.get("web")) and not t.get("manual"):
+        errors.append(f"{t['id']}: owns no tests and is not marked manual")
     for f in t.get("tests", {}).get("web", []):
         if not os.path.exists(os.path.join(ROOT, "web", f)):
             errors.append(f"{t['id']}: missing web test {f}")

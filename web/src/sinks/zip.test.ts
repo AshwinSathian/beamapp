@@ -98,13 +98,29 @@ describe('ZipSink', () => {
     expect(out.closed).toBe(false);
   });
 
-  it('aborting an entry aborts the archive; later calls fail with write_failed', async () => {
+  it('aborting an entry after bytes aborts the archive and rejects with write_failed', async () => {
     const out = new MemoryFileSink();
     const z = ZipSink.create({ out, now: new Date() });
     const a = z.openEntry(['a']);
     await a.write(0, new Uint8Array([1]));
-    await a.abort();
+    await expect(a.abort()).rejects.toMatchObject({ code: 'write_failed' });
     expect(out.aborted).toBe(true);
     await expect(z.finish()).rejects.toMatchObject({ code: 'write_failed' });
+  });
+
+  it('aborting an entry before any byte drops it and the archive continues', async () => {
+    const out = new MemoryFileSink();
+    const z = ZipSink.create({ out, now: new Date() });
+    const a = z.openEntry(['changed.txt']);
+    await expect(a.abort()).resolves.toBeUndefined();
+    const b = z.openEntry(['kept.bin']);
+    await b.write(0, new Uint8Array([4, 5]));
+    await b.close();
+    await z.finish();
+    expect(out.aborted).toBe(false);
+    expect(out.closed).toBe(true);
+    const { names, contents } = readZip(out.bytes());
+    expect(names).toEqual(['kept.bin']);
+    expect(Array.from(contents.get('kept.bin')!)).toEqual([4, 5]);
   });
 });

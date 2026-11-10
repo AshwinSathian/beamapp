@@ -1,13 +1,25 @@
 # Screens
 
 Status: locked. Every screen below exists in the prototype (`design/prototype/index.html?s=<id>`) with phone
-(390×844) and desktop (1440×900) screenshots in `design/prototype/shots/<id>.{phone,desktop}.png`. Strings are
+(390×844) and desktop (1440×900) screenshots in `design/prototype/shots/<id>.{phone,desktop}.png`, and a 320×640
+reflow set (`<id>.small.png`) for the twelve widest screens. Strings are
 copy.md keys. Build each screen to match its screenshot; where this document and a screenshot disagree, this
 document wins and the prototype gets fixed.
 
 Every screen shares: Header, BeamLine (unless noted), `main` with the stage on the inline-start side and the
 object column on the inline-end side at ≥ 960px (one column below). On every flow state change, focus moves to
 the new `<h1>` and the stage parts rise once (motion.md 2).
+
+**Composition at ≥ 960px.** The BeamLine is the spine at the top. Under it, `main` fills the remaining height
+and centres its content vertically (`align-content: center`, 80px bottom padding so the pair sits slightly above
+the optical centre); the stage and the object share one horizontal centre line (`align-items: center`). There
+is no empty lower half on a 900px-tall screen.
+
+**Screen-reader rules** (one announcement per change): focus moves to the `<h1>`, which has
+`aria-describedby` pointing at its lead, so the heading and its sentence are read once. Nothing else announces
+a state change: the BeamLine stage label is plain text, ErrorPanel has no `role="alert"`, and there are no live
+regions for states. The only live regions are the progress announcer (every 10%) and the Toast container
+(`role="status"`, always in the DOM, text swapped in).
 
 ## 1. Flow state → screen
 
@@ -29,9 +41,10 @@ the new `<h1>` and the stage parts rise once (motion.md 2).
 | receiver | `claiming` | `recv-landing` with Receive busy ("Opening…") | (none) |
 | receiver | `handshaking`, `waitingAllow` | `recv-waiting-allow` (symbols appear once keys exist) | Waiting |
 | receiver | `connecting` | `recv-waiting-allow` with stage "Connecting…" and the lead replaced by `send.connecting.lead` | Connecting… |
-| receiver | `reviewing`, `choosingDestination` | `recv-review` | Waiting |
+| receiver | `reviewing`, `choosingDestination` | `recv-review` | (none: the receiver must act, so no stage label) |
 | receiver | `receiving` | `recv-receiving` | Receiving |
-| receiver | `done` | `recv-done-folder` (File System Access) or `recv-done-download` (browser download) or `recv-text` (text only) | Done |
+| receiver | `done` | `recv-done-folder` (File System Access) or `recv-done-download` (browser download) or `recv-text` (text only); after Close, `recv-closed` if the tab could not close | Done |
+| sender, receiver | connection dropped, resuming | `send-reconnecting` (receiver mirrors it) | Reconnecting… |
 | receiver | `declined` | notice layout with `recv.declined.*` | — |
 | receiver | `failed` | error screen, e.g. `recv-error-expired`, `recv-error-disk` | stage per error |
 | receiver | `cancelled` | `cancelled_by_peer` error screen if the sender cancelled; own cancel returns to `recv.declined.*` | — |
@@ -70,14 +83,21 @@ anywhere on the page.
 - BeamLine: to "Waiting for them" / "Link not opened yet", node empty, track `glint`, stage "Waiting".
   When the receiver claims: to-state "Opened your link", node `present`.
 - Stage: `send.share.title`, `send.share.lead`, actions Copy link (primary), Share (secondary, only with
-  `navigator.share`; on touch devices Share becomes primary and Copy link secondary), Cancel (ghost); expiry
-  line with a live mm:ss countdown (`slot.waitingTtlMs`).
+  `navigator.share`; on touch devices Share becomes primary and comes first, Copy link secondary), Cancel
+  (ghost); expiry line with a live mm:ss countdown (`slot.waitingTtlMs`). The prototype's phone shots show the
+  touch order.
+- Calling the sender back: from `handshaking` until the prompt is answered, `document.title` is
+  `doc.title.allow` ("Allow {device}? · BeamApp"); it returns to `doc.title.default` afterwards. On a phone, a
+  `visibilitychange` to visible re-reads the flow state before the dialog opens, so the prompt never shows
+  stale.
 - Object: ShareCard (QR, scan line, full link).
 - Copy shows the `toast.copied` toast.
 
 ### send-allow (`allowPrompt`)
-- The sharing screen stays underneath; BeamLine to = receiver's device label, node `present`.
-- AllowPrompt dialog / sheet. Allow → `connecting`; Deny → send `deny`, return to `send-home` with the
+- The sharing screen stays underneath (panel meta `beam.linkOpened`); BeamLine to = receiver's device label,
+  node `present`.
+- AllowPrompt dialog / sheet (components.md): title `send.allow.title`, device meta line, body, the five
+  symbols with their names, hint. Allow → `connecting`; Deny → send `deny`, return to `send-review` with the
   files still selected and a toast "Denied. That link no longer works."
 
 ### send-connecting (`connecting`, `offering`)
@@ -87,11 +107,22 @@ anywhere on the page.
 - Object: FileList with rows `queued`.
 
 ### send-sending (`sending`)
-- BeamLine: track `fill`, stage "Sending", PathTag. Phones: Banner `banner.keepOpen`.
-- Stage: `send.sending.title`, live percent, Stats (Sent / Speed / Time left), Cancel (ghost → confirmation
-  dialog `send.sending.cancelConfirm`).
+- BeamLine: own end state `beam.sentAmount` ("1.10 GB sent"), track `fill`, stage "Sending", PathTag. Phones:
+  Banner `banner.keepOpen`.
+- Stage: `send.sending.title` as `.t-title` (not `.t-stage`: during a transfer the live percent is the
+  statement), live percent, Stats (Sent / Speed / Time left), Cancel (ghost → confirmation dialog
+  `send.sending.cancelConfirm`).
+- The progressbar's `aria-valuetext` is `progress.valuetext` ("64%, 1.10 of 1.72 GB").
 - Object: FileList with `done`, one `active` row with its bar, `queued` rows; head meta `files.doneCount`.
 - Nothing else moves. Updates once per animation frame.
+
+### send-reconnecting (connection dropped, engine resuming)
+- BeamLine: fill frozen where it stopped (no glint, no draw), far-end state `beam.reconnecting`, stage
+  `stage.reconnecting` (quiet tone), PathTag hidden. Banner `banner.reconnecting` with the `alert` icon on every
+  pointer type (`.c-banner--always`).
+- Stage: as sending, but Speed and Time left show "—" and `aria-valuetext` is `progress.valuetextPaused`.
+- Recovers in place to `send-sending`; after the 2-minute resume window, `peer_left`.
+- The receiver's `recv-receiving` gets the same treatment.
 
 ### send-done (`done`)
 - BeamLine track `done`, far node `beam` with one pulse, stage "Done", PathTag stays.
@@ -112,19 +143,21 @@ object column ErrorPanel with the detail. Errors without a Detail use the notice
 ### recv-landing (`/r/<id>#key`, `landing`, `claiming`)
 - No owner actions in the header. BeamLine: from "The sender" / "Waiting for you", to "This device" / device
   label, node empty, track `rest`.
-- Stage: `recv.landing.title`, `recv.landing.lead`, Receive (primary, download icon; busy "Opening…").
-- Object: Facts (works once, nothing stored, every byte checked).
+- Stage: `recv.landing.title`, `recv.landing.lead`, `recv.landing.host` meta line (the host is the trust cue:
+  no owner name is shown), Receive (primary, download icon; busy "Opening…").
+- Object: Facts (works once: `link` icon; nothing stored online: `lock` icon; every byte checked: `check`).
 - Nothing touches the network until Receive is pressed (link previewers must not claim the slot). The
   fragment is stripped from the address bar on load.
 
 ### recv-waiting-allow (`handshaking`, `waitingAllow`, `connecting`)
 - BeamLine: from-state "Deciding", to node `present`, glint, stage "Waiting" (then "Connecting…").
-- Stage: `recv.wait.title`, `recv.wait.lead`, CodeEmoji (shown once keys exist; before that the row is not
-  rendered and the lead reads "Connecting to the sender…"), Cancel (ghost).
+- Stage: `recv.wait.title`, `recv.wait.lead`, CodeEmoji with visible names (shown once keys exist; before that
+  the row is not rendered and the lead reads "Connecting to the sender…"), Cancel (ghost). After 60 s in
+  `waitingAllow` the lead becomes `recv.wait.still`.
 - Single column (no object).
 
 ### recv-review (`reviewing`, `choosingDestination`)
-- BeamLine from-state "Ready to send", to node `present`, track `rest`, stage "Waiting".
+- BeamLine from-state "Ready to send", to node `present`, track `rest`, no stage label (the receiver must act).
 - Stage: `recv.review.title`, lead and actions by sink (sinks.md 1):
   - File System Access, one file: lead `recv.review.leadFolder` minus the folder sentence → "Save" (primary,
     opens `showSaveFilePicker` directly in the click handler), Decline (ghost).
@@ -139,12 +172,15 @@ object column ErrorPanel with the detail. Errors without a Detail use the notice
 
 ### recv-receiving (`receiving`)
 - Mirror of send-sending with Received/Speed/Time left, `recv.receiving.title`, Banner on phones, PathTag.
-- When the last chunk is written and `close()` is running: sub-text `recv.receiving.finalising` under the
-  percent.
+- When the last chunk is written and `close()` is running: `recv.receiving.finalising` as `.c-percent__sub`
+  directly under the percent (the only place it appears).
 
 ### recv-done-folder (`done`, File System Access)
 - `recv.done.folder.title`, `recv.done.folder.lead`, optional positive badge "Checked after saving" (only when
   read-back verification ran and passed), Close (secondary).
+- Close: call `window.close()`; if the page is still visible 150 ms later (browsers refuse to close tabs the
+  user opened), replace the stage with `recv-closed` (`recv.closed.title`, `recv.closed.lead`, no actions,
+  BeamLine stays done). Same rule for every receiver Close button.
 - Object: FileList "Saved to {folder}" all `done`.
 
 ### recv-done-download (`done`, browser download)
@@ -158,22 +194,65 @@ object column ErrorPanel with the detail. Errors without a Detail use the notice
 ### Receiver errors
 Prototype examples: `recv-error-expired` (`slot_expired`, notice layout, BeamLine error, no action),
 `recv-error-disk` (`disk_full`, ErrorPanel detail), `recv-in-app` (`in_app_browser`, notice layout, Copy link +
-Open in Chrome on Android, meta instruction).
+Open in Chrome on Android, meta instruction). On `in_app_browser` and `webrtc_unavailable` the address bar is
+restored to the full link with its `#key` and Copy link copies the full link (copy.md 7).
+
+### Errors on the BeamLine (every ErrorCode)
+
+The error node goes on the end that failed; the other end keeps its last good node. "Sender end" is always the
+inline-start side. Track `error` keeps the fill where it stopped (`stage.stoppedAt` replaces the label when
+progress > 0 and the code stops a transfer). Codes with no BeamLine use the notice layout without it.
+
+| Code | Stage label | Error node | Sender-end state | Receiver-end state |
+|---|---|---|---|---|
+| `link_invalid` | `stage.linkProblem` | sender end | `beam.notFound` | device label |
+| `slot_not_found` | `stage.linkProblem` | sender end | `beam.notFound` | device label |
+| `slot_expired` | `stage.linkExpired` | sender end | `beam.linkExpired` | device label |
+| `already_claimed` | `stage.linkProblem` | sender end | `beam.alreadyUsed` | device label |
+| `sender_declined` | `stage.notAllowed` | receiver end | `beam.declined` | device label |
+| `confirm_failed` | `stage.notTrusted` | the far end (from the viewer) | S: `beam.filesReady`; R: `beam.untrusted` | S: `beam.untrusted`; R: device label |
+| `proto_mismatch` | `stage.reloadNeeded` | the end that is out of date (both if unknown) | `beam.outOfDate` or last state | `beam.outOfDate` or last state |
+| `host_offline` | `stage.offline` | none (the server, not a device, failed): track `error`, both nodes keep their state | last state | last state; viewer end `beam.serverOffline` |
+| `connect_failed` | `stage.notConnected` | the far end (from the viewer) | `beam.unreachable` (when far) | `beam.unreachable` (when far) |
+| `connect_failed_relay_off` | `stage.notConnected` | the far end | as `connect_failed` | as `connect_failed` |
+| `webrtc_unavailable` | `stage.blocked` | the viewer's end | viewer: `beam.blocked` | viewer: `beam.blocked` |
+| `in_app_browser` | `stage.cantSave` | receiver end | `beam.waitingForYou` | `beam.cantSave` with `{app}` |
+| `too_large_for_browser` | `stage.cantSave` | receiver end | `beam.readyToSend` | `beam.tooBig` |
+| `disk_full`, `write_failed`, `permission_denied`, `folder_blocked` | `stage.stoppedAt` (or `stage.cantSave` before any byte) | receiver end | `beam.stopped` | `beam.cantSave` |
+| `peer_left` | `stage.peerLeft` | the far end | far: `beam.left` | far: `beam.left` |
+| `cancelled_by_peer` | `stage.cancelled` | the far end | far: `beam.cancelled` | far: `beam.cancelled` |
+| `rate_limited` | `stage.tooManyTries` | none | last state | last state |
+| `session_expired`, `login_failed` | no BeamLine | — | — | — |
+| `unexpected` | `stage.broke` | the viewer's end | viewer: `beam.stopped` | viewer: `beam.stopped` |
+| `file_changed`, `file_unreadable` | none (row reasons only) | — | — | — |
 
 ## 4. Owner and other screens
 
 - `visitor-home`: notice layout, no BeamLine, `visitor.*`, "Owner sign in" as a text link.
 - `login`: notice layout, no BeamLine, title `login.title`, LoginForm in a panel under the title (max 480px).
   The prototype shows the error state; the default has no error line.
-- `invites` (M2): notice layout, title, lead, New invite (primary), InviteList panel.
+- `invites` (M2): notice layout, title, lead, New invite (primary), InviteList panel. The header's Invites
+  link exists only from M2; M1 owner headers show Sign out alone.
 - `not-found`: notice layout, `notFound.*`.
 
 ## 5. States every screen must handle
 
-- **Long names**: file names ellipsis in rows (full name in the row's accessible name), device labels ellipsis
-  at 24ch in the BeamLine, headlines with device names wrap (max 3 lines at 390px).
-- **Big lists**: FileList shows 200 rows then "and {n} more".
-- **200% zoom and 320px width**: no horizontal scrolling; the BeamLine labels may wrap to two lines each.
-- **Reduced motion**: identical layout, no travel, glint shown as a static segment.
+- **Long names**: file names keep their extension and ellipsise the stem ("Apartment contract si….pdf";
+  components.md FileRow); the full name is in the row's accessible name. Device labels ellipsise (each BeamLine
+  half shrinks to fit, max 24ch name / 28ch state, never wrapping). Headlines with device names wrap (max 3 lines
+  at 390px).
+- **Big lists**: FileList renders a window of 200 rows. Before sending, rows 1–200 then `send.review.more`.
+  While sending, the window starts 20 rows before the active row (so it stays in view as files complete), with
+  `files.earlier` above and `send.review.more` below. Counts use `Intl.NumberFormat` ("10,000 files, 2.1 GB").
+- **Too many items**: dropping more than `manifest.maxEntries` (100,000) stops reading at the limit and shows
+  DropZone `error` with `send.drop.tooMany`.
+- **Zero bytes**: when every file is 0 bytes (total 0), the percent and the BeamLine fill use files done / files.
+- **Stall**: no bytes for 5 s → Time left shows "—" (speed keeps decaying to its true value); a stall longer
+  than the resume rules is the reconnecting state, not a stall.
+- **200% zoom and 320px width**: no horizontal scrolling (checked in the `.small.png` set): the five-symbol
+  tiles shrink, the QR tile caps at the panel width, button labels wrap under 600px, phone action rows stack
+  full width, stats put the progress figure on its own row under 400px.
+- **Reduced motion**: identical layout, no travel; the glint is hidden and the far node breathes (opacity 1 ↔
+  0.4, `--b-dur-loop`) instead.
 - **Forced colours**: borders and the beam stay visible (system colours), focus uses Highlight.
-- **Connection drop that recovers**: stage sub-text "Reconnecting…", BeamLine fill freezes, no error screen.
+- **Connection drop that recovers**: `send-reconnecting` above; no error screen.

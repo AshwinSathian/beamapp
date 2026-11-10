@@ -1,4 +1,5 @@
 // Contract tests for select.ts (SINK-SELECT). Rules: sinks.md 1 and the select.ts header.
+import { FakeClock } from '../engine/testing/loopback';
 import { describe, expect, it } from 'vitest';
 import { blobCap, chooseSink, detectCapabilities, type ManifestShape, type SinkCapabilities } from './select';
 import { P } from '../engine/params';
@@ -98,13 +99,17 @@ describe('detectCapabilities', () => {
     });
     expect(c.swStream).toBe(false);
   });
-  it('ping slower than the timeout -> false', async () => {
-    const c = await detectCapabilities({
+  it('ping slower than the timeout -> false (fake clock, no wall time)', async () => {
+    const clock = new FakeClock();
+    const pending = detectCapabilities({
       env: env({}),
       hasController: true,
-      pingWorker: () => new Promise((r) => setTimeout(() => r(true), 50)),
-      timeoutMs: 10,
+      pingWorker: () => new Promise<boolean>(() => undefined),
+      timeoutMs: 1000,
+      clock,
     });
-    expect(c.swStream).toBe(false);
+    await Promise.resolve();
+    clock.advance(1000);
+    expect((await pending).swStream).toBe(false);
   });
 });

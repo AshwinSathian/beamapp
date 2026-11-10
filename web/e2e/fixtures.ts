@@ -114,3 +114,51 @@ export async function hashDownload(
 }
 
 export { expect };
+
+/**
+ * A second, independently controlled server for scenarios that restart it (docs/testing.md 3, scenario 9).
+ * Uses testdata/e2e/config.json with the port replaced; the web build must already exist (webServer built it).
+ */
+export async function startServer(
+  port = 8793,
+): Promise<{ url: string; stop(): Promise<void>; restart(): Promise<void> }> {
+  const { spawn } = await import('node:child_process');
+  const repo = join(import.meta.dirname, '..', '..');
+  const base = JSON.parse(await readFile(join(repo, 'testdata', 'e2e', 'config.json'), 'utf8'));
+  const dir = await mkdtemp(join(tmpdir(), 'beamapp-srv-'));
+  const cfg = join(dir, 'config.json');
+  const url = `http://127.0.0.1:${port}`;
+  await writeFile(
+    cfg,
+    JSON.stringify({ ...base, listen: `127.0.0.1:${port}`, origin: url, metricsListen: '127.0.0.1:0' }),
+  );
+  const bin = join(dir, 'beamapp');
+  await new Promise<void>((ok, fail) => {
+    const b = spawn('go', ['build', '-o', bin, './server/cmd/beamapp'], { cwd: repo, stdio: 'inherit' });
+    b.on('exit', (code) => (code === 0 ? ok() : fail(new Error(`go build exited ${code}`))));
+  });
+  let proc: import('node:child_process').ChildProcess | null = null;
+  const up = async () => {
+    proc = spawn(bin, ['serve', '-config', cfg], { cwd: repo, stdio: 'inherit' });
+    const deadline = Date.now() + 15_000;
+    for (;;) {
+      try {
+        if ((await fetch(`${url}/healthz`)).ok) return;
+      } catch {
+        /* not up yet */
+      }
+      if (Date.now() > deadline) throw new Error('server did not become healthy');
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  const stop = async () => {
+    const p = proc;
+    if (!p || p.exitCode !== null) return;
+    await new Promise<void>((r) => {
+      p.on('exit', () => r());
+      p.kill('SIGTERM');
+    });
+  };
+  await up();
+  return { url, stop, restart: async () => (await stop(), await up()) };
+}

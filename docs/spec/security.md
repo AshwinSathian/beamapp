@@ -61,7 +61,8 @@ BeamApp runs at `beam.ashwinsathian.com`, a sibling of other apps on the same re
 ## 4. HTTP headers (exact)
 
 Set by `server/internal/web` on HTML responses. `<origin-ws>` is `config.origin` with `https` replaced by
-`wss` (dev: `ws://127.0.0.1:5173` and `ws://127.0.0.1:8792`).
+`wss` (`http` by `ws` in dev). In dev only, `connect-src` is `'self' ws://127.0.0.1:5173 ws://localhost:5173
+<origin-ws>` (server.md 6).
 
 ```
 Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self';

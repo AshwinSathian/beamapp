@@ -98,11 +98,14 @@ Scale (fluid between 320 and 1440px viewports; values are in `tokens.css`):
 | Stage statement | `--b-fs-stage` | 36 → 72px | `.t-stage` (max 14ch) |
 | Title | `--b-fs-title` | 24 → 32px | `.t-title`, dialog title |
 | Lead | `--b-fs-lead` | 18 → 21px | `.t-lead` (max 60ch, `--b-text-2`) |
-| Body | `--b-fs-body` | 16px | `.t-body` |
+| Body (running text) | `--b-fs-body` | 16px, 18px from 960px (ChatterMeter's running text size) | `.t-body`, dialog body, messages |
+| UI | `--b-fs-ui` | 16px at every width | buttons, fields, file rows |
+| Panel title | `--b-fs-panel` | 20px | panel titles, the wordmark |
+| Code tiles | `--b-fs-emoji` / `--b-fs-emoji-sm` | 24 → 32px / 24px | five-symbol tiles |
 | Small / label | `--b-fs-small` | 14px | `.t-small`, `.t-label` |
 | Meta | `--b-fs-meta` | 13px (the floor for any word) | `.t-meta` |
 | Live percent | `--b-fs-figure-xl` | 40 → 76px | `.c-percent` |
-| Figure | `--b-fs-figure` | 17px | `.t-figure`, stats values |
+| Figure | `--b-fs-figure` | 17px | `.t-figure`, stats values (weight `--b-weight-figure` 500; the live percent `--b-weight-figure-xl` 600) |
 | Code | `--b-fs-code` | 16px | `.t-code` |
 
 Rules: sentence case everywhere; no uppercase labels; no letter-spaced small caps; no accented word inside a
@@ -124,14 +127,17 @@ swap` is set by fontsource.
 - **Margins**: one pair everywhere, `--b-margin` = clamp(16px, …, 48px). Content max width 1200px, centred.
 - **Radius**: `--b-radius` 20px for every panel; `--b-radius-inner` 12px for anything inside a panel (fields,
   emoji tiles, QR tile, message body); `--b-radius-pill` for every control and badge. Nothing else.
-- **Control height**: 48px (`--b-control`), 36px compact on fine pointers only, never under 44px on touch.
+- **Control height**: 48px (`--b-control`), 36px compact (`--b-control-sm`) on fine pointers only, never under
+  44px on touch.
+- **Small fixed sizes**: `--b-dot` 8px (path tag dot), icons `--b-icon-sm` 14 / `--b-icon-md` 16 / `--b-icon` 20 /
+  `--b-icon-lg` 28. Components use these, never raw pixel sizes.
 - **Layout** (`.c-main` in `proto.css`):
 
 | Width | Layout |
 |---|---|
 | < 600px | one column: stage, then object panel. Dialogs become bottom sheets. Drop zone hidden (touch). |
 | 600 – 959px | one column, wider measure. Dialogs centred. |
-| ≥ 960px | two columns, 7fr stage / 5fr object, 64px gap. Notice screens (errors without context, login, visitor) use one column. |
+| ≥ 960px | two columns, 7fr stage / 5fr object, 64px gap, both on one horizontal centre line; the pair is centred vertically in the height under the BeamLine (80px bottom padding). Notice screens (errors without context, login, visitor) use one column. |
 | ≥ 1440px | same, capped at 1200px content. |
 
 The BeamLine always spans the full content width under the header, at every width.
@@ -158,6 +164,7 @@ Implement as `web/src/ui/icons/Icon.svelte` with a name → path map; render `ar
 | `plus` | Add more, Send more, drag-over, New invite |
 | `screen` | keep-screen-open banner |
 | `qr` | reserved for the M2 "Scan a code" action |
+| `lock` | "Nothing is stored online" fact on the receiver landing |
 | `mark` | the brand mark (filled, amber) |
 
 Icons sit beside a label, never alone in a tinted box. An icon-only control is an `IconButton` with an
@@ -165,7 +172,8 @@ Icons sit beside a label, never alone in a tinted box. An icon-only control is a
 
 ## 7. Focus, states, input
 
-- Focus ring: 2px `--b-focus` outline, 3px offset, follows the element's radius. Elements focused
+- Focus ring: 2px `--b-focus` outline, 3px offset; outlines follow the element's own `border-radius` in current
+  browsers (no `border-radius: inherit` hack: it would replace the element's radius with its parent's). Elements focused
   programmatically (stage heading, dialog title, `tabindex="-1"`) show no ring.
 - Fields show focus by a 2px inset amber edge instead of the outline.
 - Hover only where `(hover: hover)`; press feedback everywhere (`translateY(1px) scale(.99)`).
@@ -175,8 +183,9 @@ Icons sit beside a label, never alone in a tinted box. An icon-only control is a
 ## 8. Right-to-left and long content
 
 - Use logical properties only (`inset-inline`, `margin-inline`, `padding-inline`, `text-align: start/end`).
-- The BeamLine mirrors in RTL: the sender is on the inline-start side, and the fill grows from inline-start
-  (`transform-origin` flips under `[dir='rtl']`, already in motion.css).
+- The BeamLine mirrors in RTL: the sender is on the inline-start side. The whole `.c-track` and every
+  `.c-filerow__bar` are mirrored with `scale: -1 1` under `[dir='rtl']` (proto.css), so the fill, the glint and
+  the draw all start at the sender's side with no per-animation rules.
 - File names, paths, device labels and the link render inside `<bdi>` with `translate="no"`.
 - Every text container truncates or wraps on purpose: file names ellipsis on one line (full name in the
   accessible name), link text wraps anywhere, headlines balance, labels in the BeamLine ellipsis at 24ch.

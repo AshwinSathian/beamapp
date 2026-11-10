@@ -16,7 +16,7 @@ brnr, thoughts, typester) are LaunchAgents and stop when the user session ends; 
 
 Why a dedicated tunnel instead of adding a hostname to an existing one: each app on this Mac already has its
 own tunnel, and a restart of a shared tunnel (for example while working on yt) would drop every BeamApp
-signalling socket. `ops/cloudflared/ingress-snippet.yml` shows the shared-tunnel alternative if ever needed.
+signalling socket.
 
 ## 0. Preflight
 

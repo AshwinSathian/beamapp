@@ -1,4 +1,4 @@
-# Contract tests and harnesses written before implementation. Protected by scripts/guard-protected.py.
+# Contract tests and harnesses written before implementation. Protected by scripts/guard-protected.py and scripts/gate.py.
 # Implementers add NEW test files instead of editing these.
 server/internal/auth/auth_test.go
 server/internal/clock/clock_test.go
@@ -12,6 +12,7 @@ server/internal/turn/turn_test.go
 server/internal/web/web_test.go
 spec/params_test.go
 tools/vectors/main_test.go
+server/internal/testutil/testutil.go
 web/src/app/env.test.ts
 web/src/app/router.test.ts
 web/src/engine/aead.test.ts
@@ -29,6 +30,7 @@ web/src/flows/receiver.test.ts
 web/src/flows/sender.test.ts
 web/src/net/api.test.ts
 web/src/net/peer.test.ts
+web/src/net/signalling.restart.test.ts
 web/src/net/signalling.test.ts
 web/src/net/testing/fakes.test.ts
 web/src/sinks/blob.test.ts

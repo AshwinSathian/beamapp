@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   RECEIVER_PHASES,
+  initialReceiverEffects,
   initialReceiverState,
   receiverReducer,
   receiverStage,
@@ -74,6 +75,32 @@ describe('initial state', () => {
     expect(initialReceiverState({ slotId: SLOT, linkValid: false, inAppBrowser: true }).error).toBe(
       'link_invalid',
     );
+  });
+});
+
+describe('initial state: WebRTC and restoring the link', () => {
+  const init = (o: { linkValid?: boolean; inAppBrowser?: boolean; webrtcAvailable?: boolean }) =>
+    initialReceiverState({
+      slotId: SLOT,
+      linkValid: o.linkValid ?? true,
+      inAppBrowser: o.inAppBrowser ?? false,
+      ...(o.webrtcAvailable === undefined ? {} : { webrtcAvailable: o.webrtcAvailable }),
+    });
+
+  it('failed(webrtc_unavailable) when RTCPeerConnection is unavailable (after link and in-app checks)', () => {
+    expect(init({ webrtcAvailable: false }).error).toBe('webrtc_unavailable');
+    expect(init({ webrtcAvailable: false, inAppBrowser: true }).error).toBe('in_app_browser');
+    expect(init({ webrtcAvailable: false, linkValid: false }).error).toBe('link_invalid');
+    expect(init({}).phase).toBe('landing');
+  });
+
+  it.each([
+    [{ inAppBrowser: true }, [{ type: 'restoreLink' }]],
+    [{ webrtcAvailable: false }, [{ type: 'restoreLink' }]],
+    [{ linkValid: false }, []],
+    [{}, []],
+  ])('initialReceiverEffects %j', (o, want) => {
+    expect(initialReceiverEffects(init(o))).toEqual(want);
   });
 });
 

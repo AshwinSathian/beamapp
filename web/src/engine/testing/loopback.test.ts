@@ -11,7 +11,9 @@ import {
   waitFor,
 } from './loopback';
 
-const f = (n: number) => new Uint8Array([n]);
+// Byte 1 is the frame type (protocol.md 4): 1 = DATA, 2 = CTRL. Faults that depend on it read it there.
+const f = (n: number) => new Uint8Array([n, 1]);
+const ctrl = (n: number) => new Uint8Array([n, 2]);
 
 describe('channelPair', () => {
   it('delivers in order on a microtask and tracks bufferedAmount', async () => {
@@ -20,7 +22,7 @@ describe('channelPair', () => {
     p.b.onFrame((x) => got.push(x[0]!));
     p.a.send(f(1));
     p.a.send(f(2));
-    expect(p.a.bufferedAmount).toBe(2);
+    expect(p.a.bufferedAmount).toBe(4);
     await waitFor(() => got.length === 2);
     expect(got).toEqual([1, 2]);
     expect(p.a.bufferedAmount).toBe(0);
@@ -33,6 +35,43 @@ describe('channelPair', () => {
     for (const n of [10, 11, 12, 13]) p.a.send(f(n));
     await waitFor(() => got.length === 5);
     expect(got).toEqual([10, 10, 12, 11, 13 ^ 1]);
+  });
+
+  it('reorders at send time even when the sender awaits between sends', async () => {
+    const p = channelPair({ reorder: [1] });
+    const got: number[] = [];
+    p.b.onFrame((x) => got.push(x[0]!));
+    for (const n of [10, 11, 12, 13]) {
+      p.a.send(f(n));
+      await new Promise((r) => setImmediate(r));
+    }
+    await waitFor(() => got.length === 4);
+    expect(got).toEqual([10, 12, 11, 13]);
+  });
+
+  it('never duplicates CTRL frames (a duplicate would be a seq replay)', async () => {
+    const p = channelPair({ duplicate: [0, 1] });
+    const got: number[] = [];
+    p.b.onFrame((x) => got.push(x[0]!));
+    p.a.send(ctrl(1));
+    p.a.send(f(2));
+    await waitFor(() => got.length === 3);
+    await settle(() => got.length, 20);
+    expect(got).toEqual([1, 2, 2]);
+    expect(p.a.bufferedAmount).toBe(0);
+  });
+
+  it('close() is graceful: queued frames are delivered before both ends close', async () => {
+    const p = channelPair();
+    const got: number[] = [];
+    let closes = 0;
+    p.b.onFrame((x) => got.push(x[0]!));
+    p.b.onClose(() => closes++);
+    p.a.send(f(1));
+    p.a.send(f(2));
+    p.a.close();
+    await waitFor(() => closes === 1);
+    expect(got).toEqual([1, 2]);
   });
 
   it('drops the connection after N delivered frames and fires onClose on both ends', async () => {
@@ -111,6 +150,14 @@ describe('MemoryFileSink', () => {
     await expect(s.write(6, new Uint8Array(1))).rejects.toMatchObject({ name: 'QuotaExceededError' });
     expect(s.violations).toEqual(['offset 5, expected 3']);
   });
+
+  it('abortFailsAfterWrite: abort works before any write and rejects after one', async () => {
+    await expect(new MemoryFileSink({ abortFailsAfterWrite: true }).abort()).resolves.toBeUndefined();
+    const s = new MemoryFileSink({ abortFailsAfterWrite: true });
+    await s.write(0, new Uint8Array(1));
+    await expect(s.abort()).rejects.toMatchObject({ name: 'SinkError', code: 'write_failed' });
+    expect(s.aborted).toBe(false);
+  });
 });
 
 describe('installNonceSpy', () => {
@@ -125,6 +172,20 @@ describe('installNonceSpy', () => {
       }
       expect(spy.uses).toBe(2);
       expect(spy.violations).toHaveLength(1);
+    } finally {
+      spy.uninstall();
+    }
+  });
+
+  it('does not report reuse for distinct keys created without raw import', async () => {
+    const spy = installNonceSpy();
+    try {
+      const iv = new Uint8Array(12);
+      for (let i = 0; i < 2; i++) {
+        const k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+        await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, new Uint8Array(1));
+      }
+      expect(spy.violations).toEqual([]);
     } finally {
       spy.uninstall();
     }

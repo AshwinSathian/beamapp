@@ -93,8 +93,9 @@ export interface DataSealInput { fileKey: Uint8Array; fileId: Uint8Array; fileId
 export function sealData(i: DataSealInput): Promise<Uint8Array>;               // returns the whole frame
 export interface DataOpenInput { fileKey: Uint8Array; fileId: Uint8Array; fileSize: number; frame: Uint8Array }
 export function openData(i: DataOpenInput): Promise<{ header: FrameHeader; plaintext: Uint8Array }>;
-  // ProtocolError('auth_failed') on tag failure; ('bad_final') if isFinal does not match chunkIdx == totalChunks-1;
-  // ('bad_chunk') if chunkIdx >= totalChunks or plaintext length is wrong for that index
+  // Checks, in this order: decodeFrame (protocol.md 4); chunkIdx >= totalChunks -> ('bad_chunk');
+  // isFinal != (chunkIdx == totalChunks-1) -> ('bad_final'); decrypt fails -> ('auth_failed');
+  // plaintext length wrong for that index -> ('bad_chunk').
 
 export function sealCtrl(key: Uint8Array, dirTag: DirTag, seq: bigint, msg: CtrlMessage): Promise<Uint8Array>;
 export function openCtrl(key: Uint8Array, dirTag: DirTag, frame: Uint8Array, minSeq: bigint): Promise<{ seq: bigint; msg: CtrlMessage }>;
@@ -107,6 +108,12 @@ export function openSig(key: Uint8Array, slotId: Uint8Array, dirTag: DirTag, seq
 // openSig does not track sequence numbers: net/signalling.ts rejects any seq not strictly greater than the last
 // accepted one per direction (ProtocolError('replay')) before calling it.
 ```
+
+AES keys are imported with `importKey('raw', keyBytes, 'AES-GCM', false, [...])` from `KeySchedule` and
+`deriveFileKey` bytes (the test nonce spy identifies keys by those raw bytes). Imported `CryptoKey`s may be cached
+for the life of a session in a `Map` keyed by the key's `Uint8Array` object (identity), cleared when the session
+ends or the key schedule is replaced. Never key a cache by an encoding of the key bytes (base64, hex), which would
+copy key material into immutable strings.
 
 Plaintext length rule for `openData`: every chunk except the last has exactly `frame.chunkPlaintext` bytes;
 the last has `fileSize - (totalChunks - 1) * frame.chunkPlaintext` bytes (0 for an empty file).
@@ -175,12 +182,16 @@ export interface FileSink {                // receiver side, one per file
 export interface Clock { now(): number; setTimeout(cb: () => void, ms: number): unknown; clearTimeout(h: unknown): void }
 ```
 
+`Channel.send` after the channel closed throws (as `RTCDataChannel` does). Engines must treat that as "the
+connection is gone": never surface it through `onError`, stop sending, and wait for the next `attach`.
+`Channel.close` is graceful: frames already passed to `send` are delivered first.
+
 ## 3. Sender algorithm (`SenderEngine`)
 
 ```ts
 export class SenderEngine {
   constructor(o: { ks: KeySchedule; files: SourceFile[]; dirs: string[]; paths: string[]; text?: string; clock: Clock; events: SenderEvents });
-  attach(channel: Channel): Promise<void>;   // first channel or a reconnect; sends open, then manifest or resume
+  attach(channel: Channel, ks?: KeySchedule): Promise<void>; // first channel or a reconnect (section 6); ks = re-run handshake
   cancel(): void;
   readonly state: 'idle' | 'offering' | 'sending' | 'done' | 'failed' | 'cancelled';
 }
@@ -194,8 +205,9 @@ export interface SenderEvents {
 
 1. Manifest order: entries list files first in `fileIdx` order (`i = fileIdx = k`, `paths[k]` belongs to
    `files[k]`), then empty directories.
-   On first `attach`: send `open`, then every manifest page, then `text` if any. Wait for `accept` (or `decline`).
-   A manifest with zero files and only text sends `done` straight after `text`.
+   On first `attach`: send `open`, then `text` if any, then every manifest page. Text goes first so the
+   receiver has it by the time the manifest is complete. Wait for `accept` (or `decline`). A manifest with zero
+   files needs no `accept`: the receiver answers the complete manifest with the final ack (section 4 rule 6).
 2. Sending loop, one file at a time in `fileIdx` order, chunks in index order, crossing file boundaries
    without waiting:
    - Send only while `inFlight < accept.window` and `channel.bufferedAmount <= transfer.sendPauseBufferedBytes`.
@@ -208,16 +220,21 @@ export interface SenderEvents {
    - Encrypt with `sealData` under the current `epoch`. Keep up to `transfer.encryptInFlight` seals pending.
    - Record `(fileIdx, chunkIdx)` in the in-flight queue.
 3. On `ack{fileIdx, next}`: remove every in-flight entry before that position. `inFlight` is the queue length.
-4. When the ack position reaches the end of the last file: send `done` (with digests if read-back verification
-   was enabled), set state `done`, emit `onDone`.
-5. On `cancel` from either side: stop, state `cancelled`. After `decline`, state `cancelled` and emit `onError(ProtocolError('declined'))`.
+4. The final ack is `ack{fileIdx: fileCount, next: 0}` (position past the last file; `fileCount` 0 for a
+   text-only session). On it: send `done` (with digests if `accept.verify` was true), set state `done`, emit
+   `onDone`. Failed files count as passed. If a reconnect happens in state `done`, `attach` sends `open` then
+   `done` again (the receiver ignores a second `done`).
+5. On `fileFailed` from the receiver: `too_large_for_sink` → emit `onFileFailed`, stop sending that file, continue
+   with the next (the receiver has moved its position past it); `write_failed` → emit `onFileFailed`; the
+   receiver follows it with `cancel{error}`, handled as rule 6.
+6. On `cancel` from either side: stop, state `cancelled`. After `decline`, state `cancelled` and emit `onError(ProtocolError('declined'))`.
 
 ## 4. Receiver algorithm (`ReceiverEngine`)
 
 ```ts
 export class ReceiverEngine {
   constructor(o: { ks: KeySchedule; clock: Clock; openSink: (f: ManifestFileEntry, path: string[]) => Promise<FileSink>; events: ReceiverEvents });
-  attach(channel: Channel): Promise<void>;
+  attach(channel: Channel, ks?: KeySchedule): Promise<void>; // section 6
   accept(opts?: { verify?: boolean }): void; // user pressed Save and the sink layer is ready; verify -> accept.verify
   decline(): void;
   cancel(): void;
@@ -245,20 +262,37 @@ For each DATA frame, in arrival order, processed strictly one at a time (a promi
    - Equal: continue.
 2. `openData`. Any error is fatal for the transfer.
 3. `await sink.write(chunkIdx * frame.chunkPlaintext, plaintext)`. A rejection sends `fileFailed{write_failed}`
-   and is fatal (disk full and similar).
+   then `cancel{error}`, emits `onFileFailed(i, 'write_failed')` and `onError(SinkError('write_failed'))`, and ends
+   the session (disk full and similar).
 4. Advance `position.next`. If the chunk was final: check bytes written equals `size` (else
    `ProtocolError('size_mismatch')`), `await sink.close()`, emit `onFileDone`, move `position` to the next file
    entry that has not failed.
 5. Send `ack{fileIdx, next}` every `transfer.ackEveryChunks` written chunks, or `transfer.ackEveryMs` after the
-   last ack if progress happened, and immediately when a file completes.
+   last ack if progress happened, and immediately when a file completes or fails.
+6. When `position` passes the last file (every file written or failed), send the final ack
+   `ack{fileIdx: fileCount, next: 0}`. A text-only session (`fileCount` 0) sends it as soon as the manifest is
+   complete, without `accept`.
 
-On `fileFailed` from the sender: `await sink.abort()` for that file, emit `onFileFailed`, move `position` past
-it. Frames for that file that arrive later are lower than `position` and are dropped by rule 1.
+Sinks are opened lazily, when the first chunk of a file is about to be written. If `openSink` rejects with
+`SinkError('too_large_for_sink')`, send `fileFailed{too_large_for_sink}`, emit `onFileFailed`, and move `position`
+past the file; any other rejection is handled as a write failure (rule 3).
 
-On `cancel` from the sender: `await sink.abort()` for the open file and emit `onError(ProtocolError('cancelled'))`.
+On `fileFailed` from the sender: `await sink.abort()` for that file (if it was opened), emit `onFileFailed`, move
+`position` past it and ack. Frames for that file that arrive later are lower than `position` and are dropped by
+rule 1. If `abort()` rejects (a sink that cannot drop a file whose bytes were already written, such as a zip
+entry already piped into the archive, sinks.md 7), that is fatal: handle it as a write failure (rule 3), i.e. send
+`fileFailed{write_failed}` then `cancel{error}` and emit `onError` with the rejecting `SinkError` (code
+`write_failed`). A zip entry aborted before any byte was written is simply dropped and the transfer continues.
 
-A file counts as delivered only when rule 4 completed. Session `done` is accepted only when `position` is past
-the last file.
+On `cancel` from the sender, and on the receiver's own `cancel()`: `await sink.abort()` for the open file; on the
+sender's cancel also emit `onError(ProtocolError('cancelled'))`.
+
+Repeats after a reconnect are idempotent: a second `text` is ignored; a re-sent manifest must equal the one
+already assembled (else `ProtocolError('bad_manifest')`) and does not emit `onManifest` again; a second `done` is
+ignored.
+
+A file counts as delivered only when rule 4 completed. Session `done` (emit `onDone`) is accepted only when
+`position` is past the last file.
 
 ## 5. Flow control
 
@@ -273,13 +307,20 @@ The data channel survives ICE restarts and path changes (the SCTP association ca
 only when the channel or peer connection closes and a new one is created with the same `KeySchedule`.
 
 1. The app builds a new `Channel` and calls `attach` on both engines.
-2. Both send `open` first. Sender increments `epoch` (never reused under these keys), then sends `resume{epoch}`.
-3. Receiver replies `position{fileIdx, next}`.
-4. Sender clears its in-flight queue, rechecks the current file with `stat()`, and continues sending from that
-   position under the new epoch.
+2. Both send `open` first.
+3. If the sender has not received `accept` yet (state `offering`, or `idle` mid-manifest), it repeats the offer
+   exactly as on the first attach: `text` if any, then every manifest page. The receiver discards a partial
+   manifest assembler and assembles again; if it had already accepted (its `accept` may have been lost), it sends
+   `accept` again once the manifest is complete. No `resume` is sent in this case.
+4. Otherwise the sender increments `epoch` (never reused under these keys) and sends `resume{epoch}`. The
+   receiver replies `position{fileIdx, next}`. The sender clears its in-flight queue, rechecks the current file
+   with `stat()`, and continues from that position under the new epoch. If the sender is `done`, it sends `done`
+   again instead (section 3 rule 4).
 
-If the handshake has to be re-run (resume token expired), new keys exist and `epoch` restarts at 0 under them.
-The receiver keeps its `position` and open sinks; the sender rebuilds its engine at that position.
+If the handshake has to be re-run (resume token expired), the app passes the new key schedule:
+`attach(channel, newKs)` on both engines. Under new keys, `epoch` and both control `seq` counters restart at 0
+(the signalling client's `SeqGuard` resets too). The receiver keeps its `position` and open sinks; the sender
+keeps its files and continues from the receiver's position.
 
 ## 7. Connection policy (lives in `web/src/net/peer.ts`, not the engine)
 

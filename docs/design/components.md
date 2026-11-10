@@ -12,7 +12,8 @@ every declaration). Props use Svelte 5 runes (`let { … }: Props = $props()`). 
 |---|---|
 | `style="--p:0.64"` on `.c-track__fill`, `.c-filerow__bar i` | `style:--p={progress}` |
 | `style.setProperty('--i', n)` on `[data-reveal]` | `style:--i={n}` |
-| `style.setProperty('--track-w', …)` on `.c-track` | `style:--track-w={`${width}px`}` (from a `ResizeObserver`, not a layout read per frame) |
+| `style.setProperty('--track-w', …)` on `.c-track` | `style:--track-w={`${width}px`}` (from a `ResizeObserver`, not a layout read per frame; only while the track is `glint`) |
+| `.c-sas`, file-name split, dialog | no inline style at all: classes only |
 
 Every other value is a class.
 
@@ -23,8 +24,9 @@ Every other value is a class.
 **Anatomy:** skip link → `Header` → `BeamLine` → `Banner` (phones, while transferring) → `<main id="main">`.
 No footer. The shell is a flex column, `main` grows (`.c-shell`).
 
-- Header: wordmark link (mark + "BeamApp", `translate="no"`, goes to `/`), right side owner actions
-  (`Invites` from M2, `Sign out`) as ghost compact buttons. Visitors and receivers see the wordmark only.
+- Header: wordmark link (mark + "BeamApp", `translate="no"`, goes to `/`), right side owner actions as ghost
+  compact buttons: M1 shows `Sign out` only; `Invites` appears from M2. Visitors and receivers see the
+  wordmark only.
 - Landmarks: `header`, `main`; the BeamLine is `role="group"` with `aria-label="Connection"`.
 
 ## BeamLine
@@ -40,33 +42,45 @@ interface Props {
   stage?: { text: string; tone: 'beam' | 'quiet' | 'error' };
   path?: 'direct' | 'relayed';
   announce?: string;        // screen reader progress text, updated every 10%
+  valuetext?: string;       // progressbar aria-valuetext: copy progress.valuetext / valuetextPaused
 }
 ```
 
-- Layout: row 1 names/states at each end (`.c-beamline__head`), row 2 node, track, node; row 3 stage label at
-  the start, path tag at the end. Full content width at every breakpoint.
+- Layout: row 1 names/states at each end (`.c-beamline__head`; each half is `flex: 1 1 0` and ellipsises, so
+  two long labels never overflow at 320px), row 2 node, track, node; row 3 stage label at the start, path tag
+  at the end. Full content width at every breakpoint.
 - Sender is always on the inline-start side; "This device" is whichever end the viewer is.
 - Track states: `rest` (4px empty track, optional static fill), `glint` (empty track + travelling glint, the
-  waiting indicator), `fill` (8px live bar, `transform: scaleX(progress)`), `done` (full, draws once),
-  `error` (danger-tint track, fill frozen where it stopped, far node `error`).
+  waiting indicator; the glint is 12% wide and `--b-text-3`, never amber, because amber on the track means
+  bytes moved), `fill` (8px live bar, `transform: scaleX(progress)`), `done` (full), `error` (danger-tint track,
+  fill frozen where it stopped, error node per screens.md "Errors on the BeamLine").
+- **Draw rule.** `b-beam-draw` is applied only when the component *mounts* in `rest` with a stored fill, `done`
+  or `error` without having shown `fill` in this instance. Going `fill → done` never redraws: the fill is
+  already full; only the far node gets `b-arrive`. Track the "has filled" fact in component state.
+- RTL: the whole `.c-track` (and each row bar) is mirrored with `scale: -1 1` under `[dir='rtl']`, so fill,
+  glint and draw all start at the sender's side without per-animation rules.
 - Nodes: sender node always amber; far node `empty` (hollow ring) until someone is there, `present`
   (off-white) when connected, `beam` (amber) when done, `error` (danger ring) on failure.
-- Accessibility: in `fill`, the track is `role="progressbar"` with `aria-valuenow` (integer percent),
-  `aria-valuemin="0"`, `aria-valuemax="100"`, `aria-label` "Transfer progress". A visually hidden
-  `aria-live="polite"` region receives `announce` only when it crosses a 10% boundary. The stage label is
-  plain text (the headline already carries the state).
-- Motion: track draws on arrival (`b-beam-draw`), glint loops (`b-glint`), far node pulses once on done
-  (`b-arrive`), fill eases with `--b-dur-fast` linear. All stop under reduced motion.
+- Accessibility: in `fill`, the track is `role="progressbar"` with `aria-valuenow` (integer percent, floor),
+  `aria-valuetext` ("64%, 1.10 of 1.72 GB"), `aria-valuemin="0"`, `aria-valuemax="100"`, `aria-label`
+  "Transfer progress". A visually hidden `aria-live="polite"` region receives `announce` only when it crosses a
+  10% boundary. The stage label is plain text with **no** `aria-live` (the focused headline already announces
+  the state; screens.md screen-reader rules).
+- Motion: draw rule above, glint loops (`b-glint`, `--b-dur-loop`), far node pulses once on done (`b-arrive`),
+  fill eases with `--b-dur-fast` linear. Under reduced motion the glint is hidden and the far node gets
+  `b-wait-pulse` (opacity 1 ↔ 0.4, `--b-dur-loop`) while the track is `glint`.
 
 ## PathTag
 
-`{ path: 'direct' | 'relayed' }`. Small dot + word; amber dot for Direct, hollow ring for Relayed. Lives in
+`{ path: 'direct' | 'relayed' }`. Small `--b-dot` (8px) dot + word; amber dot for Direct, hollow ring for
+Relayed. Hidden while reconnecting. Lives in
 the BeamLine foot. Changes are debounced 2 s (engine.md 7). No tooltip; the word is the explanation.
 
 ## Banner
 
-`{ icon: 'screen' | 'alert'; text: string }`. Neutral `--b-surface-2` strip with an amber icon, shown only on
-coarse pointers while sending or receiving (`role="status"`), and for warnings that are not errors.
+`{ icon: 'screen' | 'alert'; text: string; always?: boolean }`. Neutral `--b-surface-2` strip with an amber
+20px icon, `role="status"`. `banner.keepOpen` shows only on coarse pointers while sending or receiving;
+`always` (`.c-banner--always`) shows on every pointer and is used for `banner.reconnecting`.
 
 ## Button
 
@@ -84,7 +98,12 @@ interface Props {
 }
 ```
 
-- One `primary` per screen. Pill shape, 48px tall, 24px side padding, Figtree 600 16px.
+- One `primary` per screen. Pill shape, 48px tall, 24px side padding, Figtree 600 `--b-fs-ui` (16px at every
+  width). Under 600px labels may wrap (`white-space: normal`, line height `--b-lh-tight`, 8px block padding) so
+  200% zoom never overflows.
+- **Action rows** (`.c-actions`): under 600px one full-width button per row in DOM order (primary first; ghost
+  last, its label centred). From 600px a wrapping row; a ghost button that starts a row pulls back 16px so its
+  label, not its hover fill, aligns with the text above.
 - primary: amber fill, `--b-on-beam` label; hover `--b-beam-hover`; pressed `--b-beam-press`.
 - secondary: transparent, 1.5px inset `--b-line-strong` ring, hover ring `--b-text-2` + `--b-surface-2` fill.
 - ghost: text `--b-text-2`, hover `--b-text` on `--b-surface-2`.
@@ -102,8 +121,9 @@ interface Props {
 
 ## Icon
 
-`{ name: IconName; size?: 14 | 16 | 20 | 28 }`. Inline SVG from the path map, `aria-hidden="true"`,
-`currentColor`.
+`{ name: IconName; size?: 'sm' | 'md' | 'default' | 'lg' }` → `--b-icon-sm` 14 / `--b-icon-md` 16 /
+`--b-icon` 20 / `--b-icon-lg` 28. No other sizes: toasts and error panels use 20. Inline SVG from the path map,
+`aria-hidden="true"`, `currentColor`.
 
 ## DropZone
 
@@ -140,13 +160,20 @@ interface FileRowData {
 }
 ```
 
-- Panel head: title (Bricolage 700 20px) and meta at the end (`files.doneCount` or total size).
-- Row: 56px min, icon (file; check in positive when done; alert in danger when failed) / name (one line,
-  ellipsis) with optional path line (meta) or failure reason (danger, 13px) / size (mono, tabular, end-aligned).
-  `active` adds a 3px track under name and size filling with `--p`.
+- Panel head: title (Bricolage 700 `--b-fs-panel`) and meta at the end: a total size uses
+  `.c-panel__size` (mono, tabular, like the row sizes); `files.doneCount` stays Figtree (it is words).
+- Row: 56px min, icon (file; check in positive when done; alert in danger when failed) / name / size (mono,
+  tabular, end-aligned). Name colours: `--b-text` for idle, active and done rows; `--b-text-3` for `queued`.
+  Optional second line: path (meta) or failure reason (danger, 13px). `active` adds a 3px track under name and
+  size filling with `--p`.
+- **Name split.** The name renders as `<bdi class="fname"><span class="stem">…</span><span class="ext">…</span></bdi>`:
+  split at the last `.` when the stem is non-empty and the extension is at most 16 UTF-8 bytes; otherwise the
+  whole name is the stem. The stem ellipsises (`min-width: 0`), the extension never shrinks, so the type of the
+  file stays visible ("Apartment contract si….pdf").
 - Rows separated by 1px `--b-line`, none above the first.
-- More than `max` rows: render the first `max`, then a `.c-filelist__more` line "and {n} more". The sending
-  view keeps the active row in the rendered window. (Virtualisation is not needed at this cap.)
+- More than `max` rows: a 200-row window (screens.md 5 "Big lists"): before sending rows 1–200 then "and {n}
+  more"; while sending the window starts 20 rows before the active row, with "{n} earlier" above. No
+  virtualisation library: the window is a slice.
 - Names and paths in `<bdi translate="no">`; the `<li>` gets `aria-label` "{name}, {size}, {status}" so the
   ellipsis never hides information from screen readers.
 
@@ -164,8 +191,9 @@ not in the card.
 interface QRProps { value: string; label: string }   // label = copy send.share.qrLabel
 ```
 
-- QR: light tile (`--b-text` background, `--b-bg` modules), 16px padding, `--b-radius-inner`, 208px (232px
-  at ≥ 960px), error correction M, quiet zone 4 modules inside the tile. Generated as SVG with `uqr`
+- QR: light tile (`--b-text` background, `--b-bg` modules), 16px padding, `--b-radius-inner`,
+  `min(208px, 100%)` (`min(232px, 100%)` at ≥ 960px) so it never overflows a 320px screen, error correction M,
+  quiet zone 4 modules inside the tile. Generated as SVG with `uqr`
   (lazy-loaded). `role="img"` + `aria-label`.
 - Share button only when `navigator.share` exists; it shares `{ url }` only (no title text that could leak
   into previews).
@@ -173,7 +201,8 @@ interface QRProps { value: string; label: string }   // label = copy send.share.
 ## CopyField
 
 `{ value: string; label: string; buttonLabel: string }`. A pill field with the value in mono (ellipsis,
-`direction: ltr`) and an inset primary or secondary button. Used for invite links (M2). Copy uses
+`direction: ltr`) and an inset primary or secondary button, `--b-control-sm` tall (`--b-touch` on coarse
+pointers). Used for invite links (M2). Copy uses
 `navigator.clipboard.writeText` and shows the toast; if the clipboard is unavailable, select the text and show
 "Press Ctrl+C or ⌘C to copy".
 
@@ -183,9 +212,13 @@ interface QRProps { value: string; label: string }   // label = copy send.share.
 interface Props { symbols: string[]; names: string[]; size?: 'md' | 'sm' }   // 5 each, from spec/emoji.json
 ```
 
-- A row of five 56px tiles (`--b-surface-2`, `--b-radius-inner`), emoji at 32px. `sm` is 44px / 24px.
-- `role="list"` with `aria-label` joining the names ("Fox, cactus, bicycle, lemon, kite"); each tile
-  `aria-hidden`.
+- A five-column grid, each column at most 64px (`repeat(5, minmax(0, 64px))`, `sm` 52px), so it fits 320px.
+  Each item is a square tile (`aspect-ratio: 1`, `--b-surface-2`, `--b-radius-inner`, emoji `--b-fs-emoji`
+  24→32px, `sm` `--b-fs-emoji-sm`) with the **spoken name visible under it** (13px `--b-text-2`, centred,
+  wraps). Emoji are drawn differently on every platform; the words are what two people compare aloud.
+- Markup: `<ul role="list">`, each `<li>` holds the glyph (`aria-hidden="true"`) and the name (read normally).
+  No `aria-label` on the list: the visible names are the accessible text.
+- Names come from `spec/emoji-names.json` (same order as `spec/emoji.json`), shown in lower case.
 - Shown in the sender's Allow dialog and on the receiver's waiting screen.
 
 ## AllowPrompt (Dialog)
@@ -195,14 +228,21 @@ interface Props { device: string; count: number; symbols: string[]; names: strin
 ```
 
 - Native `<dialog>` opened with `showModal()`, `role="alertdialog"`, `aria-labelledby` the title,
-  `aria-describedby` the body. Contents: title "Allow {device}?", body, label "Their screen should show",
-  CodeEmoji, hint, actions Deny (secondary) then Allow (primary).
+  `aria-describedby` the body. Contents, in order: title `send.allow.title` ("Someone opened your link"), meta
+  line `send.allow.device` ("It says it’s {device}", device in `<bdi>`), body `send.allow.body` (plural/text),
+  label `send.allow.codeLabel`, CodeEmoji with names, hint `send.allow.codeHint`, actions Deny (secondary) then
+  Allow (primary). The device label is never the title: user agents can be faked; the five symbols are the
+  check.
 - Initial focus goes to the **title** (`tabindex="-1"`), not to Allow: allowing a device must be a deliberate
   press, and Enter must not accept by accident. Esc = Deny.
 - ≥ 600px: centred, max 480px, `--b-surface-3`, `--b-shadow-float`, 32px padding. < 600px: bottom sheet, full
   width, top corners rounded, safe-area padding, buttons in two equal columns.
-- Scrim `--b-overlay`, `overscroll-behavior: contain`, body scroll locked.
-- Motion: scrim fades in (`b-fade-in`, base); dialog `b-dialog-in` (base) or sheet `b-sheet-in` (reveal).
+- Backdrop: `.c-dialog::backdrop { background: var(--b-overlay) }` (no scrim element); the dialog has
+  `overscroll-behavior: contain`; page scroll is locked by `html:has(dialog[open]) { overflow: hidden }`
+  (base.css).
+- Motion (CSS only, proto.css `.c-dialog`): open uses `@starting-style` (opacity 0, translateY 12px, scale
+  .98; on phones translateY 100%); close transitions opacity over `--b-dur-fast` with `overlay` and `display`
+  `allow-discrete`, so `close()` fades out before the element leaves the top layer. Backdrop fades the same way.
 
 ## Dialog (generic) and Sheet
 
@@ -215,8 +255,10 @@ Same shell as AllowPrompt for the cancel confirmation and invite revocation: tit
 interface Props { title: string; lead?: string; focusOnMount?: boolean }
 ```
 
-The `<h1 class="t-stage" tabindex="-1">` and lead. On every flow state change the new heading receives focus
-(frontend.md 5) without a ring. `text-wrap: balance`, max 14ch.
+The `<h1 class="t-stage" tabindex="-1" aria-describedby="<lead id>">` and lead (`.t-lead` with that id). On
+every flow state change the new heading receives focus (frontend.md 5) without a ring, and its lead is read
+with it. `text-wrap: balance`, max 14ch. While a transfer runs (sending, receiving, reconnecting) the heading
+uses `.t-title` instead: the live percent is the statement.
 
 ## ProgressFigure (percent) and Stats
 
@@ -226,8 +268,11 @@ interface Props { percent: number; doneBytes: number; totalBytes: number; bytesP
 
 - Percent: `.c-percent`, mono 600, amber text, small `%` in `--b-text-2`. `aria-hidden` (the BeamLine
   progressbar is the accessible source).
-- Stats: a `<dl>` of three pairs (Sent or Received / Speed / Time left), label meta, value mono 17px tabular.
-  Values show "—" until 2 s of data.
+- Stats: a `<dl>` grid of three pairs (Sent or Received / Speed / Time left) on one row
+  (`repeat(3, auto)`); under 400px the first pair takes its own row and the other two share the next. Label
+  meta, value mono 17px tabular, `white-space: nowrap`. Values show "—" until 2 s of data, after 5 s without
+  bytes (time left), and while reconnecting (speed and time left).
+- `Finalising…`: `.c-percent__sub` directly under the percent while the last file's `close()` runs.
 - Update at most once per animation frame from a single rAF loop that reads the latest engine counters.
 
 ## ProgressRing
@@ -236,8 +281,10 @@ Not used. The BeamLine and the file row bar cover every progress need. (Listed s
 
 ## Toast
 
-`{ text: string; icon?: 'check' }`. Bottom centre, pill, `--b-surface-3`, shadow, `role="status"`, visible
-2.4 s, one at a time (a new toast replaces the old). Never carries an action.
+`{ text: string; icon?: 'check' }`. Bottom centre, pill, `--b-surface-3`, shadow, 20px icon, visible
+`--b-dur-toast` (2.4 s), one at a time (a new toast replaces the old). Never carries an action. The
+`role="status"` element is a container that is always in the DOM (empty when no toast shows); only its
+content changes, so screen readers announce every toast.
 
 ## ErrorPanel
 
@@ -245,9 +292,9 @@ Not used. The BeamLine and the file row bar cover every progress need. (Listed s
 interface Props { heading: string; body: string }
 ```
 
-Object column for errors with a Detail entry in copy.md: `--b-danger-tint` panel, danger alert icon + heading
-in danger 600, body in `--b-text`. `role="alert"`. The screen's own headline and actions carry the error;
-the panel adds the "what usually helps" detail.
+Object column for errors with a Detail entry in copy.md: `--b-danger-tint` panel, danger 20px alert icon +
+heading in danger 600, body in `--b-text`. **No `role="alert"`**: the focused headline (described by its lead)
+already announces the error; the panel is read in normal order. It adds the "what usually helps" detail.
 
 ## Notice layout (errors without detail, login, visitor, not found)
 
@@ -256,7 +303,8 @@ the panel adds the "what usually helps" detail.
 
 ## Facts list
 
-`{ items: { icon: IconName; title: string; body: string }[] }`. Up to three short facts, amber 20px icons
+`{ items: { icon: IconName; title: string; body: string }[] }`. Up to three short facts (receiver landing
+icons: `link`, `lock`, `check`), amber 20px icons
 (no containers), title 600 + body `--b-text-2` 14px. Used on the receiver landing panel and the "where to
 look" panel after a browser download.
 
@@ -286,7 +334,7 @@ lists never render empty (a transfer always has at least one entry or text).
 1. Buttons: label switches to its "…" form (`busy`).
 2. Waiting for a person or a network: the BeamLine glint plus the stage label.
 3. Reading a dropped folder: DropZone `reading` state with the count rising.
-4. Finalising a large file: sub-text "Finalising…" under the headline while `close()` runs.
+4. Finalising a large file: "Finalising…" directly under the percent (`.c-percent__sub`) while `close()` runs.
 Nothing else. No skeletons, no shimmer, no spinners.
 
 ## LoginForm

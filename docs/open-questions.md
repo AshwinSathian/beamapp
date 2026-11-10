@@ -27,7 +27,7 @@ supply something; none of them blocks M0 or M1 implementation.
 
 | # | Action | Needed before |
 |---|---|---|
-| A1 | Confirm the hostname `beam.ashwinsathian.com` and that the existing tunnel can take another ingress rule (docs/ops/hosting.md) | first deploy |
+| A1 | Create the dedicated `beamapp` tunnel and the DNS route for `beam.ashwinsathian.com` (docs/ops/hosting.md, ADR-0011) | first deploy |
 | A2 | Create a Cloudflare TURN key and API token; set the billing alert | M1 relay testing (M0 gate 4 and 10) |
 | A3 | Choose the owner passphrase (`beamapp passwd`) | first deploy |
 | A4 | Devices for the real-device checklist: an iPhone and an Android phone (the iOS Simulator on this Mac covers M0 gate 9 first) | M0 gate 9, M1 exit |

@@ -30,7 +30,8 @@ export class ReceiverEngine {
   constructor(o: ReceiverOptions) {
     ni();
   }
-  attach(channel: Channel): Promise<void> {
+  /** First channel or a reconnect (engine.md 6). ks: the key schedule of a re-run handshake. */
+  attach(channel: Channel, ks?: KeySchedule): Promise<void> {
     return ni();
   }
   /** User pressed Save and the sink layer is ready. verify: ask for BLAKE3 digests (sinks.md 6). */

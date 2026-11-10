@@ -305,11 +305,14 @@ func TestTouchResetsPairedIdle(t *testing.T) {
 	sl, _ := mustCreate(t, s)
 	_, _ = s.Claim(sl.ID)
 	idle := ms(spec.P.Slot.PairedIdleMs)
-	for i := 0; i < 5; i++ {
+	// Touch past every creation-based TTL, so an implementation that keeps a created/waiting deadline
+	// (instead of the paired-idle timer) fails here.
+	limit := ms(max(spec.P.Slot.CreatedTtlMs, spec.P.Slot.WaitingTtlMs)) + idle
+	for elapsed := time.Duration(0); elapsed <= limit; elapsed += idle - time.Second {
 		c.Advance(idle - time.Second)
 		s.Touch(sl.ID)
 		if len(s.Sweep()) != 0 {
-			t.Fatalf("closed despite Touch at step %d", i)
+			t.Fatalf("closed despite Touch after %v", elapsed)
 		}
 	}
 	c.Advance(idle + time.Second)
@@ -357,5 +360,25 @@ func TestOnCloseFiresOnce(t *testing.T) {
 	s.Sweep()
 	if len(got) != 2 || got[0] != "done" || got[1] != "ttl" {
 		t.Fatalf("hooks = %v, want [done ttl]", got)
+	}
+}
+
+func TestCloseReasons(t *testing.T) {
+	defer testutil.Recover(t)
+	s, c := newStore(t)
+	got := map[ID]string{}
+	s.OnClose(func(id ID, reason string) { got[id] = reason })
+	waiting, _ := mustCreate(t, s)
+	_ = s.SenderJoined(waiting.ID)
+	active, _ := mustCreate(t, s)
+	_, _ = s.Claim(active.ID)
+	_ = s.MarkActive(active.ID)
+	c.Advance(ms(spec.P.Slot.HardCapMs) + time.Second)
+	s.Sweep()
+	if got[waiting.ID] != "ttl" {
+		t.Errorf("waiting slot reason %q, want ttl", got[waiting.ID])
+	}
+	if got[active.ID] != "hard_cap" {
+		t.Errorf("active slot reason %q, want hard_cap", got[active.ID])
 	}
 }

@@ -21,8 +21,9 @@ func Embedded() fs.FS {
 	return sub
 }
 
-// CSP returns the exact Content-Security-Policy for origin (security.md 4): connect-src is 'self' plus
-// origin with https replaced by wss. In dev it is 'self' plus ws://127.0.0.1:5173 and ws://127.0.0.1:8792.
+// CSP returns the exact Content-Security-Policy for origin (security.md 4). connect-src is 'self' plus the
+// origin's WebSocket form (https -> wss, http -> ws). In dev, ws://127.0.0.1:5173 and ws://localhost:5173 (the
+// Vite dev server) come first: dev connect-src = 'self' ws://127.0.0.1:5173 ws://localhost:5173 <origin-ws>.
 func CSP(origin string, dev bool) string { panic("not implemented: SRV-WEB") }
 
 // SetSecurityHeaders sets every header in security.md 4 on h.

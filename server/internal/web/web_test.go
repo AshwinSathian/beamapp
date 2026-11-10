@@ -32,9 +32,13 @@ func TestCSPExact(t *testing.T) {
 	if got := CSP(origin, false); got != want {
 		t.Fatalf("CSP\n got: %s\nwant: %s", got, want)
 	}
-	dev := CSP("http://127.0.0.1:5173", true)
-	if !strings.Contains(dev, "connect-src 'self' ws://127.0.0.1:5173 ws://127.0.0.1:8792;") {
+	// Dev: the e2e/dev server origin is http://127.0.0.1:8792 (testdata/e2e/config.json).
+	dev := CSP("http://127.0.0.1:8792", true)
+	if !strings.Contains(dev, "; connect-src 'self' ws://127.0.0.1:5173 ws://localhost:5173 ws://127.0.0.1:8792;") {
 		t.Fatalf("dev CSP: %s", dev)
+	}
+	if strings.Contains(CSP(origin, false), "5173") {
+		t.Fatal("the Vite origins must never appear in production")
 	}
 	if strings.Contains(CSP(origin, false), "unsafe") {
 		t.Fatal("no unsafe-* ever")

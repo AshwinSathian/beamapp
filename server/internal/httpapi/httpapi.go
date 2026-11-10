@@ -38,5 +38,7 @@ type Deps struct {
 //
 // Error mapping (beyond server.md 2): unknown or malformed invite -> 401 "unauthorized"; expired invite ->
 // 403 "invite_expired"; per-IP slot cap -> 429 "too_many_slots"; malformed slot id -> 404 "slot_not_found";
-// unknown route under /api -> 404 "not_found"; wrong method -> 405 "method_not_allowed".
+// unknown route under /api -> 404 "not_found"; wrong method -> 405 "method_not_allowed"; POST /api/slots while
+// d.Hub.Draining() -> 503 "capacity"; turn ErrDisabled and ErrDailyCap -> 503 "relay_disabled", ErrSlotCap ->
+// 429 "slot_cap". Rate limits per route as in server.md 2. Logs never carry tokens, IPs or passphrases.
 func NewRouter(d Deps) http.Handler { panic("not implemented: SRV-HTTP") }

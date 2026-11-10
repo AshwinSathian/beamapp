@@ -1,5 +1,6 @@
 // In-memory test harness for the engine (engine.md section 2). Infrastructure: fully implemented, not a stub.
 // Everything is deterministic except WebCrypto's async scheduling; use settle()/waitFor() to let work finish.
+import { SinkError } from '../errors';
 import { P } from '../params';
 import type { Channel, Clock, FileSink, SourceFile } from '../io';
 
@@ -10,9 +11,15 @@ export interface FaultPlan {
   dropAfterFrames?: number;
   /** Stop delivering a->b after this many frames, silently; the channel stays open (truncation). */
   truncateAfterFrames?: number;
-  /** a->b frame ordinals (0-based, counted at send) delivered twice. */
+  /**
+   * a->b frame ordinals (0-based, counted at send) delivered twice. Applies to DATA frames only: a duplicated
+   * CTRL frame repeats its seq, which is a replay the receiver must reject (crypto.md 7), not a benign fault.
+   */
   duplicate?: number[];
-  /** a->b frame ordinal k is swapped with k+1. */
+  /**
+   * a->b frame ordinal k is held at send time and delivered right after ordinal k+1, however the sender paces
+   * its sends (sync or with awaits in between). If no k+1 is ever sent, k is never delivered.
+   */
   reorder?: number[];
   /** a->b frame ordinal and byte offset to flip (xor 0x01). */
   corrupt?: { ordinal: number; byte: number }[];
@@ -36,6 +43,8 @@ class End implements Channel {
   deliveredCount = 0;
   bytesQueued = 0;
   flushScheduled = false;
+  /** Frame held back by a reorder fault until the next ordinal is sent. */
+  held: Pending | undefined;
 
   constructor(
     private readonly pair: ChannelPair,
@@ -53,11 +62,27 @@ class End implements Channel {
     const plan = this.name === 'a' ? this.pair.plan : {};
     for (const c of plan.corrupt ?? [])
       if (c.ordinal === ordinal && c.byte < copy.length) copy[c.byte]! ^= 0x01;
-    this.outbox.push({ frame: copy, ordinal });
-    if (plan.duplicate?.includes(ordinal)) this.outbox.push({ frame: copy.slice(), ordinal });
-    this.bytesQueued += copy.length;
     this.pair.sentLog.push({ from: this.name, frame: copy });
+    const p = { frame: copy, ordinal };
+    if (plan.reorder?.includes(ordinal)) {
+      this.held = p;
+      return;
+    }
+    this.enqueue(p, plan);
+    if (this.held && this.held.ordinal === ordinal - 1) {
+      this.enqueue(this.held, plan);
+      this.held = undefined;
+    }
     if (!plan.manual) this.scheduleFlush();
+  }
+
+  private enqueue(p: Pending, plan: FaultPlan): void {
+    const isData = p.frame[1] === 1;
+    const copies = isData && plan.duplicate?.includes(p.ordinal) ? 2 : 1;
+    for (let i = 0; i < copies; i++) {
+      this.outbox.push({ frame: i ? p.frame.slice() : p.frame, ordinal: p.ordinal });
+      this.bytesQueued += p.frame.length;
+    }
   }
 
   scheduleFlush(): void {
@@ -72,16 +97,6 @@ class End implements Channel {
   flush(maxBytes: number): void {
     const plan = this.name === 'a' ? this.pair.plan : {};
     let budget = maxBytes;
-    // Apply reorder at flush time: swap entries whose ordinal is listed with the next one.
-    for (const k of plan.reorder ?? []) {
-      const i = this.outbox.findIndex((p) => p.ordinal === k);
-      if (i >= 0 && i + 1 < this.outbox.length) {
-        const t = this.outbox[i]!;
-        this.outbox[i] = this.outbox[i + 1]!;
-        this.outbox[i + 1] = t;
-        plan.reorder = plan.reorder!.filter((x) => x !== k);
-      }
-    }
     while (this.outbox.length && budget > 0 && !this.closed) {
       const p = this.outbox.shift()!;
       budget -= p.frame.length;
@@ -107,7 +122,10 @@ class End implements Channel {
   onClose(cb: () => void): void {
     this.closeCbs.push(cb);
   }
+  /** Graceful close, like RTCDataChannel: queued frames are delivered first. Abrupt loss is dropAfterFrames. */
   close(): void {
+    if (this.closed) return;
+    this.pair.flush();
     this.pair.closeBoth();
   }
 }
@@ -138,6 +156,7 @@ export class ChannelPair {
       if (e.closed) continue;
       e.closed = true;
       e.outbox = [];
+      e.held = undefined;
       e.bytesQueued = 0;
       for (const cb of e.closeCbs) queueMicrotask(cb);
     }
@@ -257,6 +276,11 @@ export interface MemorySinkOptions {
   delay?: () => Promise<void>;
   /** The nth write (0-based) rejects (disk full). */
   failAtWrite?: number;
+  /**
+   * abort() rejects with SinkError('write_failed') once any byte was written, like a zip entry that was already
+   * piped into the archive (engine.md 4, sinks.md 7).
+   */
+  abortFailsAfterWrite?: boolean;
 }
 
 export class MemoryFileSink implements FileSink {
@@ -285,6 +309,8 @@ export class MemoryFileSink implements FileSink {
     this.closed = true;
   }
   async abort(): Promise<void> {
+    if (this.o.abortFailsAfterWrite && this.writes.length > 0)
+      throw new SinkError('write_failed', 'cannot drop an entry that was already written');
     this.aborted = true;
     this.chunks = [];
   }
@@ -303,7 +329,9 @@ export class MemoryFileSink implements FileSink {
 
 /**
  * Wraps crypto.subtle.importKey/encrypt to detect any AES-GCM (key, nonce) pair used twice.
- * Keys are identified by their raw bytes, so re-importing the same key material is still caught.
+ * Keys imported with importKey('raw', ...) are identified by their bytes, so re-importing the same key
+ * material is still caught; this is why the engine must import AES keys raw from KeySchedule bytes
+ * (engine.md 1, crypto.md 10). Keys created any other way are tracked per CryptoKey object only.
  */
 export function installNonceSpy(): {
   readonly uses: number;
@@ -314,6 +342,12 @@ export function installNonceSpy(): {
   const origImport = subtle.importKey.bind(subtle);
   const origEncrypt = subtle.encrypt.bind(subtle);
   const raw = new WeakMap<CryptoKey, string>();
+  let objects = 0;
+  const idOf = (k: CryptoKey) => {
+    let id = raw.get(k);
+    if (id === undefined) raw.set(k, (id = `object#${++objects}`));
+    return id;
+  };
   const seen = new Set<string>();
   const state = { uses: 0, violations: [] as string[] };
   const hex = (b: BufferSource) =>
@@ -328,7 +362,7 @@ export function installNonceSpy(): {
   };
   (subtle as any).encrypt = async (alg: any, key: CryptoKey, data: BufferSource) => {
     if (alg?.name === 'AES-GCM') {
-      const id = `${raw.get(key) ?? 'unknown-key'}:${hex(alg.iv)}`;
+      const id = `${idOf(key)}:${hex(alg.iv)}`;
       state.uses++;
       if (seen.has(id)) state.violations.push(id);
       seen.add(id);

@@ -3,7 +3,8 @@ description: Implement the next unchecked plan task with the implementer agent, 
 ---
 
 1. Open `docs/plan/implementation-plan.md` and find the first unchecked task (`- [ ] **<ID>`) whose
-   dependencies are all checked. Say which one.
+   dependencies (in `docs/plan/tasks.json`) are all checked and which is not marked `"owner": true` there
+   (owner tasks need devices, accounts or sudo: list them for the owner instead). Say which one.
 2. Dispatch the `implementer` agent with that task id.
 3. When it reports, dispatch `spec-reviewer` for the task. If the task touches engine, net, workers, sw or the
    server's auth/signal/httpapi/web/turn/ratelimit packages, also dispatch `security-reviewer`. If it touches

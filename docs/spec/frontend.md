@@ -36,13 +36,22 @@ web/src/
 |---|---|---|
 | `/` | Owner: Send home. Visitor: "This BeamApp belongs to someone else. Open the link they sent you." with a small "Owner sign in" link | `GET /api/session` decides |
 | `/login` | Owner sign-in | passphrase field, no username |
-| `/r/<slotId>` with `#<K_link>` | Receive | fragment read once, then `history.replaceState(null, '', location.pathname)` before any network call |
+| `/r/<slotId>` with `#<K_link>` | Receive | fragment read once, then `history.replaceState(null, '', location.pathname)` before any network call. Restored (`restoreLink`) only when the receiver stops before any network call because this browser can't receive: `in_app_browser` or `webrtc_unavailable` |
 | `/i/<inviteToken>` | Guest send (M2) | invite token in path, redeemed on Create |
 | `/invites` | Owner invites (M2) | |
 | anything else | Not found | |
 
-The router is a single `$state` holding the current path, updated on `popstate` and by `navigate(path)`.
-No hash routing (the hash carries `K_link`).
+The router (`app/router.ts`) is a plain TypeScript module: a `Router` class holding the current route, updated on
+`popstate` and by `navigate(path)`, with `onChange` listeners. `App.svelte` mirrors it into a `$state`. No hash
+routing (the hash carries `K_link`).
+
+**Keeping the link usable when this browser can't receive.** In-app browsers and browsers with WebRTC blocked
+stop on the first screen without claiming the slot. Because the fragment was already stripped, the receiver flow
+emits `restoreLink`, which puts `#<K_link>` back with `history.replaceState`, so "Open in browser" and the
+browser's own share menu carry a working link. The screen's Copy link builds `<origin>/r/<slotId>#<K_link>` from
+memory (`receiveUrl`). Nothing is restored after a claim: a claimed link is already used.
+
+The receiver landing never names the owner. It shows the host (`beam.ashwinsathian.com`) as the trust cue.
 
 ## 3. Flows
 
@@ -54,8 +63,9 @@ Sender states: `pick → creating → sharing → handshaking → allowPrompt �
 done | partial | failed | cancelled`. Receiver states: `landing → claiming → handshaking → waitingAllow →
 connecting → reviewing → choosingDestination → receiving → done | failed | declined | cancelled`.
 
-User-visible stages map onto these: **Waiting** (everything before `sending`/`receiving`), **Sending** or
-**Receiving**, **Done**. Sub-text under the stage names the internal step in plain words (docs/design/copy.md).
+User-visible stages map onto these: **Waiting** → **Connecting** → **Sending** or **Receiving** → **Done**
+(`senderStage`/`receiverStage`, docs/design/screens.md 1). Sub-text under the stage names the internal step in
+plain words (docs/design/copy.md).
 
 Each failed state carries an `ErrorCode` from the catalog in `docs/design/copy.md`; the UI renders the matching
 ErrorPanel with its recovery action. No raw error message ever reaches the screen.
@@ -140,3 +150,25 @@ The header comments of these files are part of the specification and hold the ex
   (else `notFound`); a fragment that does not decode to 16 bytes gives `kLink: null` → `link_invalid`; any hash is
   stripped; `popstate` ignores the hash.
 - **Env** (`app/env.ts`): `inAppName` gives the display name used in the `in_app_browser` copy's `{app}` placeholder.
+- **Receiver initial checks** (`flows/receiver.ts`): first match wins: `link_invalid`, `in_app_browser`,
+  `webrtc_unavailable`; `initialReceiverEffects` returns `[restoreLink]` for the last two (section 2).
+- **Lost session** (`net/signalling.ts`): a 4004 on a full `join` after the client had been joined means the server
+  restarted; `onClosed(4004, 'session_lost')` maps to `host_offline`. `openSealedSig` is the only path that opens
+  sealed signalling (`SeqGuard.check` before `openSig`, `commit` after).
+- **Buffer ownership** (`sinks/swstream.ts`, `workers/rpc.ts`): a `Uint8Array` spanning its whole buffer is
+  transferred and must not be touched again; a view into a larger buffer is copied before transfer.
+
+## 8. Explicit constants
+
+These values are not in `spec/params.json` because they are UI or platform policy, not protocol. Each is defined
+once as a named exported `const` in the owning module and imported everywhere else.
+
+| Constant | Value | Module |
+|---|---|---|
+| `DISCONNECTED_RESTART_MS` | 5,000 | `net/peer.ts` (sender `restartIce` after `disconnected`) |
+| `PATH_DEBOUNCE_MS` | 2,000 | `net/peer.ts` (Direct/Relayed tag) |
+| `STUN_SERVERS` | `[{ urls: 'stun:stun.cloudflare.com:3478' }]` | `net/peer.ts` |
+| `SW_PING_TIMEOUT_MS` | 1,000 | `sinks/select.ts` (`detectCapabilities` default `timeoutMs`) |
+| `OBJECT_URL_REVOKE_MS` | 60,000 | `sinks/blob.ts` |
+| `READBACK_SLICE_BYTES` | 4 MiB (4,194,304) | `sinks/fsa.ts` (read-back verification, sinks.md 6) |
+

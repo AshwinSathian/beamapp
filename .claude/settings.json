@@ -30,7 +30,19 @@
       "Bash(make gate:*)",
       "Bash(go get golang.org/x/crypto@v0.58.0)",
       "Bash(go get golang.org/x/time@v0.16.0)",
-      "Bash(go mod tidy)"
+      "Bash(go mod tidy)",
+      "Bash(make dev:*)",
+      "Bash(make fuzz:*)",
+      "Bash(make ci:*)",
+      "Bash(make setup:*)",
+      "Bash(make design-check:*)",
+      "Bash(PROJECT=webkit make e2e)",
+      "Bash(FC_RUNS=1000 make test-property)",
+      "Bash(FC_RUNS=5000 make test-property)",
+      "Bash(npx size-limit:*)",
+      "Bash(npm ci:*)",
+      "Bash(python3 scripts/gate.py:*)",
+      "Bash(python3 scripts/check-plan.py:*)"
     ],
     "deny": [
       "Bash(git push:*)",
@@ -45,7 +57,13 @@
       "Bash(ops/scripts/install.sh:*)",
       "Bash(npm install:*)",
       "Bash(make vectors:*)",
-      "Bash(go get github.com/*)"
+      "Bash(go get github.com/*)",
+      "Bash(npm run format:*)",
+      "Bash(git restore:*)",
+      "Bash(git tag:*)",
+      "Bash(rm -rf:*)",
+      "Bash(go test -exec:*)",
+      "Bash(go test -toolexec:*)"
     ]
   },
   "hooks": {

@@ -112,3 +112,74 @@ describe('FsaDirTarget', () => {
     await expect(new FsaDirTarget(root).openFile(['a'])).rejects.toMatchObject({ code: 'permission' });
   });
 });
+
+describe('FsaDirTarget never touches files that already exist (sinks.md 2)', () => {
+  const existing = (dir: FakeDirHandle, name: string, v: number) => {
+    const f = new FakeFileHandle(name);
+    f.content = bytes(4, v);
+    dir.files.set(name, f);
+    return f;
+  };
+
+  it('an existing name gets the next free " (n)" suffix and the original is left intact', async () => {
+    const root = new FakeDirHandle('root');
+    const orig = existing(root, 'Report.pdf', 7);
+    const s = await new FsaDirTarget(root).openFile(['Report.pdf']);
+    await s.write(0, bytes(2, 1));
+    await s.close();
+    expect(orig.createWritableCalls).toHaveLength(0);
+    expect(Array.from(orig.content)).toEqual([7, 7, 7, 7]);
+    expect(Array.from(root.files.get('Report (1).pdf')!.content)).toEqual([1, 1]);
+  });
+
+  it('skips suffixes that also exist', async () => {
+    const root = new FakeDirHandle('root');
+    existing(root, 'Report.pdf', 7);
+    existing(root, 'Report (1).pdf', 8);
+    const s = await new FsaDirTarget(root).openFile(['Report.pdf']);
+    await s.close();
+    expect(root.files.has('Report (2).pdf')).toBe(true);
+    expect(Array.from(root.files.get('Report (1).pdf')!.content)).toEqual([8, 8, 8, 8]);
+  });
+
+  it('a name without an extension and a dotfile get the suffix at the end', async () => {
+    const root = new FakeDirHandle('root');
+    existing(root, 'README', 1);
+    existing(root, '.env', 1);
+    const t = new FsaDirTarget(root);
+    await (await t.openFile(['README'])).close();
+    await (await t.openFile(['.env'])).close();
+    expect(root.files.has('README (1)')).toBe(true);
+    expect(root.files.has('.env (1)')).toBe(true);
+  });
+
+  it('abort removes only the file this sink created, never the existing one', async () => {
+    const root = new FakeDirHandle('root');
+    const orig = existing(root, 'Report.pdf', 7);
+    const s = await new FsaDirTarget(root).openFile(['Report.pdf']);
+    await s.write(0, bytes(2, 1));
+    await s.abort();
+    expect(root.removed).toEqual(['Report (1).pdf']);
+    expect(root.files.get('Report.pdf')).toBe(orig);
+    expect(Array.from(orig.content)).toEqual([7, 7, 7, 7]);
+  });
+
+  it('existing files in nested folders are handled the same way', async () => {
+    const root = new FakeDirHandle('root');
+    const sub = await root.getDirectoryHandle('photos', { create: true });
+    existing(sub, 'x.jpg', 3);
+    await (await new FsaDirTarget(root).openFile(['photos', 'x.jpg'])).close();
+    expect(sub.files.has('x (1).jpg')).toBe(true);
+    expect(Array.from(sub.files.get('x.jpg')!.content)).toEqual([3, 3, 3, 3]);
+  });
+
+  it('a picker handle (no parent) aborts without removing anything', async () => {
+    const h = new FakeFileHandle('chosen.bin');
+    h.content = bytes(3, 9);
+    const s = await FsaFileSink.open(h, null);
+    await s.write(0, bytes(1, 1));
+    await s.abort();
+    expect(h.writables[0]!.state).toBe('aborted');
+    expect(Array.from(h.content)).toEqual([9, 9, 9]);
+  });
+});

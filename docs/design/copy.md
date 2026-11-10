@@ -3,6 +3,11 @@
 Status: locked. Every user-facing string lives here and is used verbatim (implementers put them in
 `web/src/ui/copy.ts` as one `as const` object keyed exactly as below). Placeholders are `{name}`.
 
+**Plurals.** A key whose string is written `one: … · other: …` takes a count. In `copy.ts` it is an object
+`{ one: '…', other: '…' }` (and `text: '…'` where listed), chosen with
+`new Intl.PluralRules('en').select(n)`; never by `n === 1` or by appending "s". Every string that contains a
+count is a plural key. A `text:` variant is used when the transfer is text only (no files).
+
 ## 1. Voice
 
 - Plain verbs, sentence case, second person. Say what is happening and what to do next.
@@ -25,7 +30,8 @@ Status: locked. Every user-facing string lives here and is used verbatim (implem
 | Live percent | integer, floor (never shows 100 until done) | `64` + small `%` |
 | Elapsed (done screen) | "{n} seconds" under 2 minutes, then "{m} min {s} s" | `38 seconds` |
 | Expiry countdown | `mm:ss` | `14:52` |
-| Count | numerals always | `3 files`, `1 file` |
+| Count | numerals always, grouped with `Intl.NumberFormat` | `3 files`, `1 file`, `10,000 files` |
+| Text size | the one binary exception: KB = 1,024 bytes, one decimal, because the limit is 32,768 bytes | `0.1 KB of 32 KB` |
 
 ## 3. Shell and BeamLine
 
@@ -33,7 +39,7 @@ Status: locked. Every user-facing string lives here and is used verbatim (implem
 |---|---|
 | `app.name` | BeamApp |
 | `shell.skip` | Skip to content |
-| `shell.invites` | Invites |
+| `shell.invites` | Invites (M2: hidden in M1) |
 | `shell.signOut` | Sign out |
 | `beam.thisDevice` | This device |
 | `beam.noOneYet` | No one yet |
@@ -45,7 +51,26 @@ Status: locked. Every user-facing string lives here and is used verbatim (implem
 | `beam.waitingForYou` | Waiting for you |
 | `beam.deciding` | Deciding |
 | `beam.ready` | Ready |
-| `beam.filesReady` | {n} files ready / 1 file ready |
+| `beam.filesReady` | one: 1 file ready · other: {n} files ready · text: Note ready |
+| `beam.linkOpened` | Link opened. Check the five symbols before you allow. (sharing panel while the Allow prompt is open) |
+| `beam.sentAmount` | {size} sent (sender's own end while sending) |
+| `beam.receivedAmount` | {size} received (receiver's own end while receiving) |
+| `beam.sentOf` | Sent {done} of {total} |
+| `beam.receivedN` | one: Received 1 file · other: Received {n} files |
+| `beam.reconnecting` | Reconnecting |
+| `beam.gone` | Gone |
+| `beam.linkExpired` | Link expired |
+| `beam.notFound` | Not found |
+| `beam.alreadyUsed` | Link already used |
+| `beam.declined` | Didn’t allow |
+| `beam.untrusted` | Can’t be trusted |
+| `beam.outOfDate` | Needs a reload |
+| `beam.serverOffline` | Server offline |
+| `beam.blocked` | Connection blocked |
+| `beam.cantSave` | {app} can’t save files (in-app browser) / Can’t save here |
+| `beam.tooBig` | Too big for this browser |
+| `beam.left` | Left |
+| `beam.cancelled` | Stopped |
 | `beam.sending` | Sending |
 | `beam.receiving` | Receiving |
 | `beam.sent` | Sent |
@@ -60,10 +85,26 @@ Status: locked. Every user-facing string lives here and is used verbatim (implem
 | `stage.stoppedAt` | Stopped at {percent}% |
 | `stage.notConnected` | Not connected |
 | `stage.linkExpired` | Link expired |
+| `stage.linkProblem` | Link problem |
+| `stage.notAllowed` | Not allowed |
+| `stage.notTrusted` | Not trusted |
+| `stage.reloadNeeded` | Reload needed |
+| `stage.offline` | Offline |
+| `stage.blocked` | Blocked |
+| `stage.cantSave` | Can’t save |
+| `stage.peerLeft` | Other device left |
+| `stage.cancelled` | Stopped |
+| `stage.tooManyTries` | Too many tries |
+| `stage.broke` | Page error |
 | `path.direct` | Direct |
 | `path.relayed` | Relayed |
 | `banner.keepOpen` | Keep this screen open until it’s done. |
+| `banner.reconnecting` | Connection dropped. Keep both pages open. (icon `alert`, every pointer type) |
 | `progress.announce` | {percent} percent sent / {percent} percent received (screen readers, every 10%) |
+| `progress.valuetext` | {percent}%, {done} of {total} (the progressbar's `aria-valuetext`) |
+| `progress.valuetextPaused` | {percent}%, paused, reconnecting |
+| `doc.title.allow` | Allow {device}? · BeamApp (the tab title while the Allow prompt waits) |
+| `doc.title.default` | BeamApp |
 
 Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Android", "Safari on iPhone",
 "Firefox on Windows"); unknown parts become "Browser" / "this device".
@@ -81,24 +122,25 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `send.drop.title` | Drop files or a folder |
 | `send.drop.hint` | Any size. Folders keep their structure. |
 | `send.drop.overTitle` | Let go to add them |
-| `send.drop.overCount` | {n} items |
-| `send.drop.reading` | Reading {n} items… |
+| `send.drop.overCount` | one: 1 item · other: {n} items |
+| `send.drop.reading` | one: Reading 1 item… · other: Reading {n} items… |
+| `send.drop.tooMany` | That’s more than 100,000 items. Send a smaller folder, or zip it first. (DropZone error state; the reading stops at `manifest.maxEntries`) |
 | `send.text.title` | Send a note or a link |
 | `send.text.lead` | Paste anything up to 32 KB. It arrives as text the other person can copy. |
 | `send.text.label` | Text to send |
-| `send.text.count` | {bytes} of 32,768 bytes |
+| `send.text.count` | {used} KB of 32 KB (one decimal, binary KB, formats 2) |
 | `send.text.tooLong` | That’s over 32 KB. Send it as a file instead. |
 | `send.text.instead` | Send files instead |
-| `send.review.title` | {n} files, {size} / 1 file, {size} |
+| `send.review.title` | one: 1 file, {size} · other: {n} files, {size} |
 | `send.review.lead` | Create a link and send it to the other device. It works once, for one device. |
 | `send.review.create` | Create link |
 | `send.review.addMore` | Add more |
 | `send.review.clear` | Clear |
 | `send.review.filesTitle` | Files |
-| `send.review.more` | and {n} more |
+| `send.review.more` | one: and 1 more · other: and {n} more |
 | `send.review.blobCapNote` | Phones can receive up to {size} in Safari. Larger transfers need a desktop browser on the other end. |
 | `send.share.title` | Send this link to the other device |
-| `send.share.lead` | It works once, for the first device that opens it. Keep this page open until they have everything. |
+| `send.share.lead` | It works once. Send it, then come back here: you’ll need to allow them. |
 | `send.share.copy` | Copy link |
 | `send.share.share` | Share |
 | `send.share.cancel` | Cancel |
@@ -110,10 +152,11 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `toast.stopped` | Stopped |
 | `send.review.creating` | Creating… |
 | `beam.allowed` | Allowed |
-| `send.allow.title` | Allow {device}? |
-| `send.allow.body` | Someone opened your link. If it’s the person you sent it to, allow them to receive {n} files. |
-| `send.allow.codeLabel` | Their screen should show |
-| `send.allow.codeHint` | If you don’t know who this is, deny. The link can’t be used again. |
+| `send.allow.title` | Someone opened your link |
+| `send.allow.device` | It says it’s {device} (meta line; the label comes from their browser and can be faked, so it is never the title) |
+| `send.allow.body` | one: If they read out the same five symbols, allow them to receive 1 file. · other: If they read out the same five symbols, allow them to receive {n} files. · text: If they read out the same five symbols, allow them to receive your note. |
+| `send.allow.codeLabel` | Ask them which five symbols they see |
+| `send.allow.codeHint` | Allow only if all five match. If you can’t check, deny and send a new link. |
 | `send.allow.allow` | Allow |
 | `send.allow.deny` | Deny |
 | `send.connecting.title` | Connecting to {device} |
@@ -130,18 +173,19 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `send.sending.cancelNo` | Keep sending |
 | `files.title` | Files |
 | `files.doneCount` | {done} of {total} done |
+| `files.earlier` | one: 1 earlier · other: {n} earlier (first line of a windowed list, screens.md 5) |
 | `files.changed` | Changed while sending |
 | `files.unreadable` | Couldn’t be read |
 | `files.tooLargeForSink` | Too large for their browser |
 | `files.writeFailed` | Couldn’t be saved on their side |
 | `send.done.title` | Sent |
-| `send.done.lead` | {n} files, {size}, reached {device} in {elapsed}. |
+| `send.done.lead` | one: 1 file, {size}, reached {device} in {elapsed}. · other: {n} files, {size}, reached {device} in {elapsed}. |
 | `send.done.textLead` | Your note reached {device}. |
 | `send.done.more` | Send more |
-| `send.partial.title` | {done} of {total} files sent |
+| `send.partial.title` | {done} of {total} files sent (plural on {total}: `one` never occurs here, a single failed file is `failed`) |
 | `send.partial.lead.changed` | One file changed on this device while it was sending, so it was skipped. Send it again with a new link. |
-| `send.partial.lead.many` | {n} files were skipped. The list shows why. Send them again with a new link. |
-| `send.partial.retry` | Send the skipped files / Send the skipped file |
+| `send.partial.lead.many` | one: 1 file was skipped. The list shows why. Send it again with a new link. · other: {n} files were skipped. The list shows why. Send them again with a new link. |
+| `send.partial.retry` | one: Send the skipped file · other: Send the skipped files |
 | `send.partial.done` | Done |
 | `leave.confirm` | Leave BeamApp? The transfer will stop. (beforeunload, desktop only; browsers may show their own text) |
 
@@ -152,6 +196,7 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `recv.landing.title` | Someone is sending you files |
 | `recv.landing.lead` | They go straight from their device to this one. You’ll see what’s coming before anything is saved. |
 | `recv.landing.receive` | Receive |
+| `recv.landing.host` | Files sent to you through {host} (meta line under the lead; `{host}` = `location.host` in mono, inside `<bdi>`) |
 | `recv.fact.once.title` | This link works once |
 | `recv.fact.once.body` | After you open it, no one else can use it. |
 | `recv.fact.stored.title` | Nothing is stored online |
@@ -160,31 +205,32 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `recv.fact.checked.body` | What arrives is exactly what was sent, or you’re told it isn’t. |
 | `recv.claiming` | Opening… (button label while the claim request runs) |
 | `recv.wait.title` | Waiting for the sender to allow you |
-| `recv.wait.lead` | They’ll see the same five symbols as you. If you’re together, check they match. |
+| `recv.wait.lead` | The sender will ask which five symbols you see. Read them out exactly. |
+| `recv.wait.still` | Still waiting. Ask the sender to check their screen. (replaces the lead after 60 s in `waitingAllow`) |
 | `recv.wait.cancel` | Cancel |
 | `recv.wait.connectingLead` | Connecting to the sender… |
 | `beam.readyToSend` | Ready to send |
-| `recv.review.title` | {n} files, {size} / 1 file, {size} |
+| `recv.review.title` | one: 1 file, {size} · other: {n} files, {size} |
 | `recv.review.leadFolder` | Choose a folder and they’ll be saved there as they arrive. Folders keep their structure. |
 | `recv.review.leadDownload` | They’ll download through your browser as they arrive. |
 | `recv.review.leadZip` | They’ll download as one zip through your browser. |
 | `recv.review.saveFolder` | Save to a folder |
 | `recv.review.saveFile` | Save |
-| `recv.review.download` | Download / Download {n} files |
+| `recv.review.download` | one: Download · other: Download {n} files |
 | `recv.review.zip` | Download as zip |
 | `recv.review.decline` | Decline |
 | `recv.review.filesTitle` | Coming to you |
 | `recv.review.zipLarge` | This zip is over 4 GB. If it won’t open, use The Unarchiver (Mac) or 7-Zip (Windows). |
 | `recv.review.capNote` | This browser can save up to {size}. For more, open the link on a computer. |
-| `recv.receiving.title` | Receiving {n} files / Receiving 1 file |
+| `recv.receiving.title` | one: Receiving 1 file · other: Receiving {n} files · text: Receiving a note |
 | `recv.receiving.finalising` | Finalising… |
 | `recv.done.folder.title` | Saved |
-| `recv.done.folder.lead` | {n} files, {size}, are in the folder you chose. Every byte matched what was sent. |
+| `recv.done.folder.lead` | one: 1 file, {size}, is in the folder you chose. Every byte matched what was sent. · other: {n} files, {size}, are in the folder you chose. Every byte matched what was sent. |
 | `recv.done.folder.panel` | Saved to {folder} |
 | `recv.done.checked` | Checked after saving |
 | `recv.done.download.title` | Handed to your browser |
-| `recv.done.download.lead` | All {n} files arrived intact. {browser} is saving them, so check its downloads list to see them finish. |
-| `recv.done.download.zipLead` | All {n} files arrived intact. {browser} is saving them as one zip, so check its downloads list to see it finish. |
+| `recv.done.download.lead` | one: The file arrived intact. {browser} is saving it, so check its downloads list to see it finish. · other: All {n} files arrived intact. {browser} is saving them, so check its downloads list to see them finish. |
+| `recv.done.download.zipLead` | All {n} files arrived intact. {browser} is saving them as one zip, so check its downloads list to see it finish. (zip only happens for 2 or more entries) |
 | `recv.done.where.title` | Where to look |
 | `recv.done.where.safariIos` | Tap the arrow in Safari’s address bar, or open the Files app and go to Downloads. |
 | `recv.done.where.chrome` | Open Chrome’s menu and choose Downloads. |
@@ -192,6 +238,8 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `recv.done.zip.title` | Opening the zip |
 | `recv.done.zip.body` | Open it and it unpacks into a folder next to it. |
 | `recv.done.close` | Close |
+| `recv.closed.title` | You can close this tab |
+| `recv.closed.lead` | Everything arrived. Nothing else will happen on this page. |
 | `recv.text.title` | A note for you |
 | `recv.text.lead` | It’s only on this screen. Copy it before you close the page. |
 | `recv.text.copy` | Copy text |
@@ -248,7 +296,7 @@ object column as an `ErrorPanel` (heading + sentence); otherwise the screen uses
 | `webrtc_unavailable` | S, R | This browser is blocking the connection BeamApp needs | A setting, a work policy or a privacy extension has turned off direct connections in this browser. | Copy link | — | What usually helps / Open the link in another browser, or turn off the blocker for this site, then reload. |
 | `in_app_browser` | R (and S) | Open this link in your browser | The browser inside this app can’t save files. Open the link in Safari or Chrome and it will work. | Copy link | Open in Chrome (Android only) | — (meta line: "In {app}, tap the three dots at the top right, then Open in browser." when the app is known) |
 | `too_large_for_browser` | R | This is too big for this browser | {browser} on this device can save up to {cap}, and this is {size}. Open the link on a computer, or ask the sender to split it. | Copy link | Decline | — |
-| `disk_full` | R | This device ran out of space | {n} files were saved. The unfinished one was removed so you don’t keep a broken copy. | Close | — | About {size} more is needed / Free up space, or choose a folder on another drive next time. Then ask the sender for a new link to get the rest. |
+| `disk_full` | R | This device ran out of space | one: 1 file was saved. · other: {n} files were saved. · zero (n = 0): Nothing was saved. Then, always: The unfinished one was removed so you don’t keep a broken copy. | Close | — | About {size} more is needed / Free up space, or choose a folder on another drive next time. Then ask the sender for a new link to get the rest. |
 | `permission_denied` | R | BeamApp can’t save there | The browser didn’t allow saving to that folder. | Choose a folder | Download instead | — |
 | `folder_blocked` | R | Choose a different folder | Chrome doesn’t let websites save straight into {folder}. Make a new folder inside it, or pick another one. | Choose a folder | Download as zip | — |
 | `peer_left` | S, R | The other device left | S: They closed the page or lost their connection, so sending stopped. What already arrived is safe on their side. R: The sender closed their page or lost their connection. Finished files are saved; the unfinished one was removed. | S: Send again; R: Close | — | — |
@@ -262,8 +310,13 @@ object column as an `ErrorPanel` (heading + sentence); otherwise the screen uses
 | `unexpected` | S, R | Something on this page broke | Nothing was sent past this point. Reload the page to start again. If it keeps happening, tell the owner of this BeamApp. | Reload | — | — |
 
 Picker cancelled is not an error: the flow stays on the review screen. Connection drops that resume on their
-own never show an error; the stage sub-text reads "Reconnecting…" (`stage.reconnecting`) until it recovers
-or the 2-minute resume window ends (then `peer_left`).
+own never show an error screen: the BeamLine stage label reads "Reconnecting…" (`stage.reconnecting`) and the
+`banner.reconnecting` banner shows until it recovers or the 2-minute resume window ends (then `peer_left`).
+
+`in_app_browser` and `webrtc_unavailable`: Copy link copies the **full** link including `#key`, rebuilt from
+memory (`origin + /r/<id>#<key>`), and the address bar is restored to the full link on that screen so the app's
+own "Open in browser" carries the key (the screen makes no network call). Without this the link that opens in
+the real browser has no key and lands on `link_invalid`.
 
 | Key | String |
 |---|---|

@@ -148,11 +148,14 @@ func serve(path string) error {
 	case <-ctx.Done():
 	}
 	log.Info("draining", "event", "drain")
-	drainCtx, cancel := context.WithTimeout(context.Background(), time.Duration(spec.P.Server.DrainMs)*time.Millisecond)
+	drainCtx, cancel := context.WithTimeout(context.Background(), cfg.DrainTimeout())
 	defer cancel()
-	hub.Drain(drainCtx)
+	hub.Drain(drainCtx) // returns early once every signalling socket has gone (server.md 4)
 	_ = msrv.Close()
-	return srv.Shutdown(drainCtx)
+	// Fresh, short context: drainCtx may already be spent, and only plain HTTP requests remain.
+	shutCtx, cancelShut := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancelShut()
+	return srv.Shutdown(shutCtx)
 }
 
 func passwd(path string) error {

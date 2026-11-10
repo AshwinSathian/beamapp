@@ -49,12 +49,16 @@
   --b-fs-stage: clamp(2.25rem, 1.607rem + 3.214vw, 4.5rem); /* 36 -> 72: the screen's one statement */
   --b-fs-title: clamp(1.5rem, 1.357rem + 0.714vw, 2rem); /* 24 -> 32: dialog and panel titles */
   --b-fs-lead: clamp(1.125rem, 1.071rem + 0.268vw, 1.3125rem); /* 18 -> 21: the sentence under the stage */
-  --b-fs-body: 1rem; /* 16 */
+  --b-fs-body: 1rem; /* 16 on phones, 18 from 960px (ChatterMeter running text): body, dialog body, messages */
+  --b-fs-ui: 1rem; /* 16 at every width: buttons, fields, file rows (controls stay compact) */
+  --b-fs-panel: 1.25rem; /* 20: panel titles and the wordmark */
   --b-fs-small: 0.875rem; /* 14: labels, list meta */
   --b-fs-meta: 0.8125rem; /* 13: the floor for any word */
   --b-fs-figure-xl: clamp(2.5rem, 1.857rem + 3.214vw, 4.75rem); /* 40 -> 76: live percent */
   --b-fs-figure: 1.0625rem; /* 17: speed, sizes, time left */
   --b-fs-code: 1rem; /* 16: the link, codes */
+  --b-fs-emoji: clamp(1.5rem, 7vw, 2rem); /* 24 -> 32: five-symbol code tiles, shrink to fit 320px */
+  --b-fs-emoji-sm: 1.5rem; /* 24: compact code tiles */
 
   --b-lh-stage: 0.98;
   --b-lh-title: 1.08;
@@ -69,6 +73,7 @@
   --b-weight-strong: 600;
   --b-weight-body: 400;
   --b-weight-figure: 500;
+  --b-weight-figure-xl: 600; /* the live percent */
 
   /* ---------- Space (4px base) ---------- */
   --b-space-1: 4px;
@@ -95,7 +100,12 @@
   --b-node: 14px; /* device dot diameter at each end of the beam */
   --b-touch: 44px; /* minimum control height on coarse pointers */
   --b-control: 48px; /* standard control height */
-  --b-control-sm: 36px; /* compact controls on fine pointers only */
+  --b-control-sm: 36px; /* compact controls on fine pointers only (inset copy button, segmented control) */
+  --b-dot: 8px; /* path tag dot */
+  --b-icon-sm: 14px; /* badges */
+  --b-icon-md: 16px; /* field errors */
+  --b-icon: 20px; /* default: buttons, rows, banners, toasts, error panels */
+  --b-icon-lg: 28px; /* drop zone disc */
 
   /* ---------- Motion (from the ChatterMeter landing language) ---------- */
   --b-dur-instant: 90ms;
@@ -103,6 +113,8 @@
   --b-dur-base: 240ms;
   --b-dur-reveal: 480ms;
   --b-dur-beam: 720ms; /* the beam drawing across on arrival */
+  --b-dur-loop: 1600ms; /* one waiting cycle: the glint, or the reduced-motion node pulse (not zeroed) */
+  --b-dur-toast: 2400ms; /* how long a toast stays */
   --b-ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --b-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --b-ease-linear: linear;
@@ -113,6 +125,12 @@
   --b-z-header: 10;
   --b-z-toast: 40;
   --b-z-dialog: 50;
+}
+
+@media (min-width: 960px) {
+  :root {
+    --b-fs-body: 1.125rem; /* 18 */
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

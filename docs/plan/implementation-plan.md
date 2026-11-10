@@ -46,12 +46,15 @@ test (in a new test file, since existing ones are protected).
    loopback in < 10 s); SCR-SENDER checks the virtualised list.
 4. **Two tabs of the same receiver open the link at once**: exactly one claim wins, the other shows
    `already_claimed`. Owner: E2E-CORE adds `claim-race.spec.ts`.
-5. **The server restarts while two peers are mid-handshake** (before the data channel exists): both sides show
-   `host_offline` or recover via a fresh `join`; no hang. Owner: NET-SIGNAL adds `signalling.restart.test.ts`.
+5. **The server restarts while two peers are mid-handshake**: both surface `host_offline` (`session_lost`)
+   within the rejoin schedule; no hang. Owner: NET-SIGNAL (`signalling.restart.test.ts`, already written).
 
 ---
 
-## Milestone M0: spike (throwaway; the owner reviews results before M1)
+## Milestone M0: spike (throwaway; owner task)
+
+M0 needs the owner (devices, a TURN key, UDP blocking). M1 tasks do not wait for it, except SEC-TT; if an M0
+gate fails, the owner decides whether to pause M1 and change the spec.
 
 - [ ] **M0-SPIKE** Measure the open questions in docs/testing.md section 4
 
@@ -155,8 +158,9 @@ test (in a new test file, since existing ones are protected).
   `isFinal = chunkIdx === totalChunks - 1`), uses it in the AAD, then concatenates header and ciphertext.
   `openData` order: `decodeFrame` → index and final-flag checks (`bad_chunk`, `bad_final`) → decrypt (map
   `OperationError` to `auth_failed`) → plaintext length check. Control JSON: `JSON.stringify` of an object built
-  with `type` first then table order (the vectors are byte-exact). Cache imported `CryptoKey`s per raw key in a
-  `Map` keyed by the key bytes' base64; never by reference.
+  with `type` first then table order (the vectors are byte-exact). Import AES keys with `importKey('raw', …)`; cache
+  `CryptoKey`s per session in a `Map` keyed by the key's `Uint8Array` object, cleared at session end (engine.md 1).
+  Check the `bad_chunk` range before `bad_final`.
 - [ ] Step 3: PASS including `negative.json`. Step 4: Commit `engine: AEAD for data, control, signalling (ENG-AEAD)`.
 
 - [ ] **ENG-NAMES** Path sanitiser and allocator
@@ -186,13 +190,16 @@ test (in a new test file, since existing ones are protected).
 
 - [ ] Step 1: `make test-task T=ENG-TRANSFER` → fails. Read engine.md 3–6 twice; this is the lossless core.
 - [ ] Step 2: Write `transfer.manyfiles.test.ts`: 2,000 files of 1 KiB over `testing/transfer.ts`, assert all
-  delivered byte-equal and the run finishes in < 10 s of real time.
+  delivered byte-equal and the run finishes in < 10 s of real time. Add it to ENG-TRANSFER's `tests.web`.
 - [ ] Step 3: Implement the receiver first: a single promise chain processes frames strictly in order;
   compare `(fileIdx, chunkIdx)` with `position` before decrypting; advance only after `write` resolves; final
   chunk → size check → `close` → next file. Then the sender: in-flight queue of `(fileIdx, chunkIdx)`, window
   from `accept.window`, `bufferedAmount` gate with `onDrain`, `stat()` at `c % sourceRecheckChunks == 0`, after
   any `attach`, and before the final chunk; `epoch` increments on every `attach` after the first; `ack` pops the
-  queue up to the position. Never `await` inside the receiver's frame handler outside the chain.
+  queue up to the position. Never `await` inside the receiver's frame handler outside the chain. Offer order is
+  open, text, manifest. The final ack is `ack{fileIdx: fileCount, next: 0}`. A reconnect before accept repeats the
+  offer (engine.md 6). `attach(channel, ks)` replaces keys and resets epoch and seqs. A receiver `abort()`
+  rejection or a write failure sends `fileFailed{write_failed}` then `cancel{error}`.
 - [ ] Step 4: `make test-task T=ENG-TRANSFER` → PASS; `make test-property FC_RUNS=1000` → PASS.
 - [ ] Step 5: Commit `engine: sender and receiver (ENG-TRANSFER)`.
 
@@ -203,7 +210,8 @@ test (in a new test file, since existing ones are protected).
 **Files:** Modify `server/internal/config/*.go`. Test: package `server/internal/config`.
 - [ ] Step 1: `make test-task T=SRV-CONFIG` → fails. Step 2: Implement `Load` (JSON, defaults, loopback-only
   listen unless dev, origin rules, file-mode check unless dev, TURN token file read) and `SetOwnerHash` (temp file
-  in the same dir, `fsync`, `chmod 0600`, `chown` to the original uid/gid, `rename`). Step 3: PASS.
+  in the same dir, `fsync`, `chmod 0600`, `chown` to the original uid/gid, `rename`). `Config.DrainTimeout()` returns `drainMs` only when dev and > 0, otherwise
+  `spec.P.Server.DrainMs`. Step 3: PASS.
   Step 4: Commit `server: config (SRV-CONFIG)`.
 
 - [ ] **SRV-SLOTS** Slot store and state machine
@@ -224,7 +232,7 @@ test (in a new test file, since existing ones are protected).
 - [ ] **SRV-AUTH** Passphrase, sessions, invites, guards, throttle
 
 **Files:** Modify `server/internal/auth/*.go`. Test: package `server/internal/auth`. Depends: SRV-RATE.
-- [ ] Step 1: fails. Step 2: `go get golang.org/x/crypto@v0.58.0`. PHC format per server.md 6 / the e2e fixture
+- [ ] Step 1: fails. Step 2: `go get golang.org/x/crypto@v0.58.0`. PHC format per server.md 5 / the e2e fixture
   (known-answer test). Sessions and invites in maps guarded by a mutex; invite tokens stored as SHA-256.
   `SameOriginGuard(allowed ...string)`. Throttle: per-IP failures, global hourly counter → delay, never refuse
   globally. Step 3: PASS. Step 4: Commit `server: auth (SRV-AUTH)`.
@@ -246,7 +254,10 @@ package. Depends: SRV-SLOTS.
   channel of capacity `queuePerSlot`; every write under a `writeTimeoutMs` context; `SetReadLimit`;
   ping/pong timers; resume tokens single-use and bound to (slot, role); forward `d` untouched. Add
   `FuzzEnvelope` over the JSON envelope parser if the test file does not already have one (new file
-  `fuzz_test.go`). Step 3: PASS with `-race`; `make fuzz`. Step 4: Commit `server: signalling hub (SRV-SIGNAL)`.
+  `fuzz_test.go`). `Drain` sets `draining` before waiting, returns early when no connections remain, and leaves
+  no goroutines; `Draining()` stays true. Enforce the join/rejoin rate limit (own limiter, close 4008), the
+  12,288-byte `d` limit (`too_large`, 1008), and replace a live socket on a valid rejoin (old socket closed 1000
+  'replaced', no peer notice). Step 3: PASS with `-race`; `make fuzz`. Step 4: Commit `server: signalling hub (SRV-SIGNAL)`.
 
 - [ ] **SRV-WEB** Static files and security headers
 
@@ -261,15 +272,19 @@ package. Depends: SRV-SLOTS.
 Depends: SRV-AUTH, SRV-SLOTS, SRV-TURN, SRV-SIGNAL, SRV-WEB, SRV-CONFIG.
 - [ ] Step 1: fails. Step 2: `http.ServeMux` method patterns (`POST /api/slots`), `http.MaxBytesReader` with
   `MaxBody`, guard and rate limiter middleware, every status and error code in server.md 2 and 6, JSON helper
-  that sets `Content-Type: application/json` and `Cache-Control: no-store`. Step 3: PASS. Step 4: Commit
+  that sets `Content-Type: application/json` and `Cache-Control: no-store`. 503 `capacity` while
+  `Hub.Draining()`; `ErrDailyCap` and `ErrDisabled` → 503 `relay_disabled`; per-route limiters exactly as the
+  server.md 2 table. Step 3: PASS. Step 4: Commit
   `server: HTTP API (SRV-HTTP)`.
 
 - [ ] **SRV-MAIN** Binary wiring and smoke
 
 **Files:** Modify `server/cmd/beamapp/main.go`. Create `server/cmd/beamapp/main_test.go`. Depends: SRV-HTTP.
-- [ ] Step 1: Write `main_test.go`: build the binary into a temp dir, run `serve -config` with a temp dev config
-  on a random free loopback port, poll `/healthz` until 200 (≤ 5 s), send SIGTERM, assert exit 0 within
-  `drainMs + 1 s`. Also `version` prints a non-empty line.
+- [ ] Step 1: Write `main_test.go` (already owned by SRV-MAIN in tasks.json): build the binary into a temp dir;
+  write a temp dev config (`dev: true`, a random free loopback port, `origin: http://127.0.0.1:<port>`,
+  `drainMs: 500`, `turn.enabled: false`); run `serve -config`; poll `/healthz` until 200 (≤ 5 s, using
+  `testutil.Eventually`); send SIGTERM and assert exit 0 within `drainMs + 6 s` (drain plus the 5 s shutdown
+  context); assert `version` prints a non-empty line.
 - [ ] Step 2: Make it pass (the wiring exists; fix what the test reveals). Step 3: `make build` produces
   `bin/beamapp`. Step 4: Commit `server: main wiring and smoke test (SRV-MAIN)`.
 
@@ -296,7 +311,8 @@ header. Feature tests before user-agent tests (sinks.md 1).
 
 **Files:** Modify `web/src/app/router.ts`. Test: `web/src/app/router.test.ts`. Depends: ENG-BYTES.
 Notes: read `location.hash` once, decode with `b64uDecode`, then `history.replaceState(null, '', pathname)` before
-returning; no network call may happen before the strip (the test asserts call order).
+returning; no network call may happen before the strip (the test asserts call order). Also `receiveUrl` and
+`restoreLink` (file header).
 
 - [ ] **FLOW-ERRORS** Error classification
 
@@ -316,7 +332,8 @@ effect runner; it is covered by e2e, not unit tests.
 **Files:** Modify `web/src/flows/receiver.ts`, `web/src/flows/receiver.svelte.ts`. Test: `web/src/flows/receiver.test.ts`.
 Depends: FLOW-ERRORS.
 Notes: as FLOW-SENDER. `pickDestination` is an effect the wrapper must run synchronously inside the Save click
-handler (sinks.md 2); the reducer only emits it.
+handler (sinks.md 2); the reducer only emits it. Initial checks include `webrtc_unavailable`; the wrapper runs
+`initialReceiverEffects` once at mount (`restoreLink` → `router.restoreLink`).
 
 - [ ] **NET-API** Typed HTTP client
 
@@ -326,12 +343,12 @@ the file header; no retries.
 
 - [ ] **NET-SIGNAL** Signalling client with rejoin and replay guard
 
-**Files:** Modify `web/src/net/signalling.ts`. Tests: `web/src/net/signalling.test.ts`; Create
-`web/src/net/signalling.restart.test.ts` (Review Focus 5). Depends: NET-API, ENG-AEAD.
+**Files:** Modify `web/src/net/signalling.ts`. Tests: `web/src/net/signalling.test.ts`,
+`web/src/net/signalling.restart.test.ts` (Review Focus 5; already written). Depends: NET-API, ENG-AEAD.
 Notes: backoff 250, 500, 1000, 2000, 4000 ms on the injected clock; queue sends while disconnected and flush in
-order; resume tokens are single use. The new test: server closes with 1012 while two peers are mid-handshake;
-assert each client either rejoins and completes the hello/confirm exchange or surfaces `host_offline` within
-`resumeTokenTtlMs` on the fake clock, never hangs.
+order; resume tokens are single use. After a server restart the client must surface `host_offline` via
+`onClosed(4004,'session_lost')` (signalling.ts header); `openSealedSig` is the only way sealed signalling is opened.
+SeqGuard resets when a new key schedule is installed (engine.md 6).
 
 - [ ] **NET-PEER** Peer connection, TURN fallback, path tag
 
@@ -357,19 +374,22 @@ reads `File` slices for the sender (Files are cloneable into workers).
 `web/src/sinks/fsa.diskfull.test.ts` (Review Focus 2). Depends: ENG-NAMES.
 Notes: one writable per file, `createWritable()` without `keepExistingData`, writes `{type:'write', position, data}`.
 The new test: a fake handle throws `QuotaExceededError` on the third write; assert `SinkError('disk_full')`, the
-partial entry is removed, and no further writes happen.
+partial entry is removed, and no further writes happen. Add the file to SINK-FSA's `tests.web` in tasks.json.
+Never open an existing file: probe without create and take the first free " (n)" name (fsa.ts header); abort
+removes only entries this sink created.
 
 - [ ] **SINK-SW** Service-worker stream sink and worker core
 
 **Files:** Modify `web/src/sinks/swstream.ts`, `web/src/sw/streams.ts`, `web/src/sw/sw.ts`. Tests:
 `web/src/sinks/swstream.test.ts`, `web/src/sw/streams.test.ts`. Depends: ENG-NAMES.
 Notes: response headers exactly sinks.md 3; `sw.ts` stays a thin shell over `streams.ts`; never `skipWaiting()`
-while a stream is open.
+while a stream is open. Whole-buffer chunks are transferred; subarray views are copied before transfer.
 
 - [ ] **SINK-ZIP** Streamed zip for folders
 
 **Files:** Modify `web/src/sinks/zip.ts`. Test: `web/src/sinks/zip.test.ts`. Depends: SINK-SW.
-Notes: `client-zip` loaded with dynamic `import()`; store only; explicit directory entries.
+Notes: `client-zip` loaded with dynamic `import()`; store only; explicit directory entries. Entry abort before any
+byte drops the entry; after bytes it aborts the archive and rejects with `write_failed`.
 
 - [ ] **SINK-BLOB** Capped Blob fallback
 
@@ -381,8 +401,8 @@ with a `code`.
 ### UI — read docs/design/* and open design/prototype/index.html first
 
 The design system is complete and binding. Each UI task builds components into `web/src/ui/` and adds them to
-the dev-only gallery at `/__gallery` (`web/src/ui/gallery/Gallery.svelte`, mounted by the router only when
-`import.meta.env.DEV`), showing every state listed in `docs/design/components.md`. The `ui-reviewer` agent
+the test-build gallery at `/?gallery` (`web/src/ui/gallery/Gallery.svelte`, mounted by `App.svelte` only when
+`import.meta.env.VITE_BEAM_TEST === '1'`; `npm run build:test`), showing every state listed in `docs/design/components.md`. The `ui-reviewer` agent
 compares gallery and screens to `design/prototype/shots/` at 390×844 and 1440×900. After approval, the task adds
 Playwright screenshot baselines for its gallery sections in `web/e2e/visual.spec.ts`.
 
@@ -396,7 +416,8 @@ Depends: APP-ROUTER.
   prototype CSS (`design/prototype/proto.css`) for exact values.
 - [ ] Step 2: Implement with `$props()` APIs exactly as components.md states; styles in component `<style>` blocks
   using tokens only; Dialog uses `<dialog>` with `showModal()`, focus to the title, Esc = the documented action.
-- [ ] Step 3: Gallery shows every state. `make dev`, open `/__gallery`, compare with the prototype.
+- [ ] Step 3: Gallery shows every state. `npm run build:test` + the server (or `VITE_BEAM_TEST=1 npx vite`), open
+  `/?gallery`, compare with the prototype.
 - [ ] Step 4: `make verify`; dispatch `ui-reviewer`; on PASS add screenshot baselines; commit
   `ui: foundation components (UI-FOUNDATION)`.
 
@@ -412,7 +433,7 @@ Depends: UI-FOUNDATION.
 
 **Files:** Create the matching `.svelte` files and `web/src/ui/format.ts` (sizes, durations, speeds exactly as
 copy.md formats them) with `web/src/ui/format.test.ts`. Depends: UI-FOUNDATION.
-- [ ] Step 1: Write `format.test.ts` from copy.md's number formats (bytes: 1 decimal from KB up, binary or
+- [ ] Step 1: Write `format.test.ts` (add it to UI-FILES's `tests.web`) from copy.md's number formats (bytes: 1 decimal from KB up, binary or
   decimal exactly as copy.md says; ETA `m:ss` / `h:mm:ss`).
 - [ ] Steps as UI-FOUNDATION. DropZone collects `webkitGetAsEntry()` for every item synchronously in the drop
   handler before any `await` (DataTransferItems die after the first await), then walks directories with
@@ -428,7 +449,7 @@ copy.md formats them) with `web/src/ui/format.test.ts`. Depends: UI-FOUNDATION.
 - [ ] **UI-MISC** ErrorPanel, Notice layout, TextMessage, TextComposer, Segmented control, EmptyState, LoginForm
 
 **Files:** Create the matching `.svelte` files and `web/src/ui/errors.ts` mapping every `ErrorCode` to its copy and
-recovery action from copy.md, with `web/src/ui/errors.test.ts` asserting every code has an entry. Depends:
+recovery action from copy.md, with `web/src/ui/errors.test.ts` asserting every code has an entry (add it to UI-MISC's `tests.web`). Depends:
 UI-FOUNDATION. Commit `ui: errors, notices, text, login (UI-MISC)`.
 
 - [ ] **SCR-SENDER** Sender screens wired to the sender flow
@@ -461,7 +482,8 @@ Commit `ui: owner screens and app shell (SCR-OWNER)`.
 using `web/e2e/fixtures.ts`. Depends: SCR-SENDER, SCR-RECEIVER, SCR-OWNER, SRV-MAIN.
 - [ ] Step 1: Write each spec with the assertions testing.md lists (SHA-256 equality of every file, zero enforced
   CSP violations via the `csp` fixture, accessible names from copy.md). Test hooks needed for scenarios 8 and 9
-  are exposed only in dev builds as `window.__beamTest` (documented in the spec file header).
+  are exposed only in test builds (`VITE_BEAM_TEST=1`) as `window.__beamTest` (documented in the spec file header).
+  Scenario 9 uses `startServer()` from fixtures.ts (its own restartable server), not the shared webServer.
 - [ ] Step 2: `make e2e` → all pass on Chromium and Firefox. Run `PROJECT=webkit make e2e` on the Mac and record
   the result in the commit message.
 - [ ] Step 3: Commit `e2e: core scenarios (E2E-CORE)`.

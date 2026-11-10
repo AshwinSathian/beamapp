@@ -19,7 +19,7 @@ export default defineConfig({
     outDir: '../server/internal/web/dist',
     emptyOutDir: true,
     assetsInlineLimit: 0, // no data: URIs for scripts; CSP stays 'self' only
-    sourcemap: true,
+    sourcemap: false, // no public .map files; dev server has maps
     rollupOptions: {
       input: { app: 'index.html', sw: 'src/sw/sw.ts' },
       output: {

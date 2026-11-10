@@ -1,4 +1,5 @@
 // End-to-end engine runner over the loopback harness. Used by sender/receiver unit tests and property tests.
+import { SinkError } from '../errors';
 import { ReceiverEngine } from '../receiver';
 import { SenderEngine } from '../sender';
 import type { ManifestAssembler } from '../manifest';
@@ -14,7 +15,7 @@ import {
   type MemorySinkOptions,
   type MemorySourceOptions,
 } from './loopback';
-import { vectorKeySchedule } from './vectors';
+import { otherKeySchedule, vectorKeySchedule } from './vectors';
 
 export interface TransferSetup {
   files: Uint8Array[];
@@ -22,6 +23,8 @@ export interface TransferSetup {
   text?: string;
   sourceOpts?: (MemorySourceOptions | undefined)[];
   sinkOpts?: MemorySinkOptions;
+  /** openSink rejects with SinkError('too_large_for_sink') for these fileIdx (engine.md 4). */
+  refuseSinks?: number[];
   /** Fault plan per connection attempt; attempt k uses plans[k] (default: no faults). */
   plans?: FaultPlan[];
   verify?: boolean;
@@ -29,6 +32,11 @@ export interface TransferSetup {
   respond?: 'accept' | 'decline' | 'none';
   maxReconnects?: number;
   timeoutMs?: number;
+  /**
+   * Connection attempts (0-based) that follow a re-run handshake: both engines get attach(channel, newKs) with a
+   * fresh key schedule (engine.md 6). Attempt 0 always uses the vector key schedule.
+   */
+  newKeysOnAttempt?: number[];
   /** Called after each DATA frame is delivered to the receiver (n = count so far, across connections). */
   onData?: (n: number, sender: SenderEngine, receiver: ReceiverEngine) => void;
 }
@@ -51,7 +59,10 @@ export interface TransferResult {
   receiverErrors: Error[];
   nonceReuse: string[];
   nonceUses: number;
-  /** Max of (DATA frames delivered to the receiver) - (chunks written to sinks) over the run. */
+  /**
+   * Max number of distinct DATA frames delivered at or above the receiver's position and not yet written, over
+   * the run. Resends below the position (dropped by rule 1) are not backlog.
+   */
   maxBacklog: number;
   /** Epoch field of every DATA frame delivered to the receiver, in order. */
   deliveredEpochs: number[];
@@ -90,6 +101,11 @@ async function run(
   let receiverDone = false;
   let delivered = 0;
   let maxBacklog = 0;
+  const pending = new Set<string>();
+  const below = (f: number, c: number) => {
+    const p = receiver.position;
+    return f < p.fileIdx || (f === p.fileIdx && c < p.next);
+  };
   const deliveredEpochs: number[] = [];
   const written = () => sinks.reduce((a, k) => a + (k?.writes.length ?? 0), 0);
 
@@ -110,7 +126,10 @@ async function run(
   const receiver = new ReceiverEngine({
     ks,
     clock,
-    openSink: async (f) => (sinks[f.i] = new MemoryFileSink(s.sinkOpts ?? {})),
+    openSink: async (f) => {
+      if (s.refuseSinks?.includes(f.i)) throw new SinkError('too_large_for_sink');
+      return (sinks[f.i] = new MemoryFileSink(s.sinkOpts ?? {}));
+    },
     events: {
       onManifest: (m) => {
         r.manifest = m;
@@ -136,15 +155,28 @@ async function run(
     pair.b.onFrame((f) => {
       if (f[1] === 1) {
         delivered++;
-        deliveredEpochs.push(Buffer.from(f.buffer, f.byteOffset, f.byteLength).readUInt32BE(8));
-        maxBacklog = Math.max(maxBacklog, delivered - written());
+        const b = Buffer.from(f.buffer, f.byteOffset, f.byteLength);
+        deliveredEpochs.push(b.readUInt32BE(8));
+        const fi = b.readUInt32BE(4);
+        const ci = Number(b.readBigUInt64BE(12));
+        for (const k of pending) {
+          const [pf, pc] = k.split(':').map(Number) as [number, number];
+          if (below(pf, pc)) pending.delete(k);
+        }
+        if (!below(fi, ci)) pending.add(`${fi}:${ci}`);
+        maxBacklog = Math.max(maxBacklog, pending.size);
         s.onData?.(delivered, sender, receiver);
       }
     });
     pair.a.onClose(() => {
       if (!(senderDone && receiverDone) && attempt < (s.maxReconnects ?? 3)) void connect(attempt + 1);
     });
-    await Promise.all([sender.attach(pair.a), receiver.attach(pair.b)]);
+    if (s.newKeysOnAttempt?.includes(attempt)) {
+      const ks2 = otherKeySchedule();
+      await Promise.all([sender.attach(pair.a, ks2), receiver.attach(pair.b, ks2)]);
+    } else {
+      await Promise.all([sender.attach(pair.a), receiver.attach(pair.b)]);
+    }
   };
 
   await connect(0);
@@ -153,6 +185,8 @@ async function run(
       senderDone,
       receiverDone,
       written(),
+      delivered,
+      receiver.position,
       r.texts.length,
       r.senderErrors.length,
       r.receiverErrors.length,

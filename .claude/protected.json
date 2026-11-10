@@ -1,0 +1,27 @@
+{
+  "$comment": "Paths that define correctness. Edits are blocked by scripts/guard-protected.py (Edit/Write tools) and detected by scripts/gate.py (any tool, via git diff against the contract-baseline tag). The owner or the planning model moves the tag after an approved spec change: git tag -f contract-baseline. Globs use fnmatch, matched case-insensitively against repo-relative paths.",
+  "globs": [
+    "docs/spec/*",
+    "docs/adr/*",
+    "docs/design/*",
+    "docs/testing.md",
+    "docs/plan/tasks-baseline.json",
+    "design/*",
+    "spec/*",
+    "testdata/*",
+    "tools/vectors/*",
+    "CLAUDE.md",
+    "AGENTS.md",
+    "Makefile",
+    "scripts/*",
+    ".github/*",
+    ".claude/*",
+    "web/vitest.config.ts",
+    "web/eslint.config.js",
+    "web/playwright.config.ts",
+    "web/.size-limit.json",
+    "web/tsconfig.json",
+    "web/e2e/fixtures.ts"
+  ],
+  "contractTestsFile": ".claude/contract-tests.txt"
+}

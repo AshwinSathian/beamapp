@@ -32,6 +32,7 @@ export default ts.config(
           message: 'CSP blocks style attributes. Use a class or a style: directive (security.md 4).',
         },
       ],
+      'no-undef': 'off', // TypeScript and svelte-check resolve globals (typescript-eslint guidance)
       'no-bitwise': 'error',
       'no-console': ['error', { allow: ['error'] }],
       'no-eval': 'error',

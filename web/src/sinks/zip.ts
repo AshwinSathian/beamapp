@@ -8,8 +8,12 @@
 //     in openEntry order (the engine opens files sequentially).
 //   addDir(segments): an entry named segments.join('/') + '/' (keeps empty folders).
 //   finish(): ends the entry list and resolves when `out` is closed. abort(): aborts `out`.
-//   A FileSink returned by openEntry rejects writes after its own abort; aborting an entry aborts the archive
-//   (a zip cannot drop a half-written member), surfacing SinkError('write_failed') to later calls.
+//   Per-file failure (engine.md 4, fileFailed): an entry's abort() BEFORE any byte was written to it drops the
+//   entry (no member, no directory record) and the archive continues with the next entry; it resolves.
+//   abort() AFTER bytes were written cannot drop a half-written member: it aborts the whole archive (`out.abort()`)
+//   and REJECTS with SinkError('write_failed'), which ends the transfer; later calls on the ZipSink and its
+//   entries reject with SinkError('write_failed') too. A FileSink returned by openEntry rejects writes after its
+//   own abort.
 //
 //   zipFilename(d): `BeamApp yyyy-mm-dd hh.mm.zip` in local time, zero-padded.
 //   needsZip64Warning(totalBytes): totalBytes > sink.zip64WarnBytes.

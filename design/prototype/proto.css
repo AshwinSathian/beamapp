@@ -36,7 +36,7 @@
   text-decoration: none;
   font-family: var(--b-font-display);
   font-weight: var(--b-weight-display);
-  font-size: 1.25rem;
+  font-size: var(--b-fs-panel);
   letter-spacing: var(--b-track-title);
   min-height: var(--b-touch);
 }
@@ -72,6 +72,7 @@
 
 .c-beamline__who {
   display: grid;
+  flex: 1 1 0;
   min-width: 0;
 }
 
@@ -96,7 +97,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 24ch;
+  max-width: min(24ch, 100%);
 }
 
 .c-beamline__state {
@@ -105,7 +106,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 28ch;
+  max-width: min(28ch, 100%);
 }
 
 .c-beamline__nfrom {
@@ -123,31 +124,6 @@
   align-items: center;
   gap: var(--b-space-4);
   min-height: 20px;
-}
-
-.c-node {
-  order: 2;
-}
-
-.c-beamline__who {
-  display: grid;
-  min-width: 0;
-}
-
-.c-beamline__name {
-  font-size: var(--b-fs-small);
-  font-weight: var(--b-weight-strong);
-  color: var(--b-text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 22ch;
-}
-
-.c-beamline__state {
-  font-size: var(--b-fs-meta);
-  color: var(--b-text-3);
-  white-space: nowrap;
 }
 
 .c-node {
@@ -183,6 +159,12 @@
   --track-w: 100%;
 }
 
+/* RTL: mirror the whole track (fill, glint, draw) so the beam always leaves the sender's side. */
+[dir='rtl'] .c-track,
+[dir='rtl'] .c-filerow__bar {
+  scale: -1 1;
+}
+
 .c-track::before {
   /* the empty track */
   content: '';
@@ -212,10 +194,10 @@
 .c-track__glint {
   position: absolute;
   inset-inline-start: 0;
-  width: 18%;
+  width: 12%;
   height: var(--b-beam-track);
   border-radius: var(--b-radius-pill);
-  background: var(--b-beam);
+  background: var(--b-text-3); /* neutral: amber on the track means bytes moved */
 }
 
 .c-track--error::before {
@@ -233,8 +215,8 @@
 
 .c-pathtag::before {
   content: '';
-  width: 8px;
-  height: 8px;
+  width: var(--b-dot);
+  height: var(--b-dot);
   border-radius: 50%;
   background: var(--b-beam);
 }
@@ -270,6 +252,19 @@
   align-self: start;
 }
 
+/* Desktop composition: the BeamLine is the spine at the top; the stage and its object share one centre line and
+   the pair sits optically centred in the remaining height (no empty bottom 40%). */
+@media (min-width: 960px) {
+  .c-shell > main.c-main {
+    align-content: center;
+    align-items: center;
+    padding-bottom: var(--b-space-20);
+  }
+  .c-main > * {
+    align-self: center;
+  }
+}
+
 .c-stage {
   display: grid;
   gap: var(--b-space-5);
@@ -301,11 +296,23 @@
   margin-top: var(--b-space-3);
 }
 
-.c-figure-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--b-space-6);
-  flex-wrap: wrap;
+/* A ghost button that starts a row aligns its label, not its hover fill, with the text above. */
+.c-actions > .c-btn--ghost:first-child {
+  margin-inline-start: calc(-1 * var(--b-space-4));
+}
+
+/* Phones: one full-width action per row, primary first (thumb reach, no ragged wrapping). */
+@media (max-width: 599px) {
+  .c-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .c-actions > .c-btn {
+    width: 100%;
+  }
+  .c-actions > .c-btn--ghost:first-child {
+    margin-inline-start: 0;
+  }
 }
 
 /* ================= Buttons ================= */
@@ -318,7 +325,7 @@
   padding: 0 var(--b-space-6);
   border: 0;
   border-radius: var(--b-radius-pill);
-  font-size: var(--b-fs-body);
+  font-size: var(--b-fs-ui);
   font-weight: var(--b-weight-strong);
   line-height: 1;
   text-decoration: none;
@@ -331,9 +338,19 @@
 }
 
 .c-btn svg {
-  width: 20px;
-  height: 20px;
+  width: var(--b-icon);
+  height: var(--b-icon);
   flex: none;
+}
+
+/* Under 600px labels may wrap (200% zoom on a phone must not overflow). */
+@media (max-width: 599px) {
+  .c-btn {
+    white-space: normal;
+    line-height: var(--b-lh-tight);
+    padding-block: var(--b-space-2);
+    text-align: center;
+  }
 }
 
 @media (hover: hover) {
@@ -427,8 +444,8 @@
 }
 
 .c-iconbtn svg {
-  width: 20px;
-  height: 20px;
+  width: var(--b-icon);
+  height: var(--b-icon);
 }
 
 /* ================= Panel: the object column ================= */
@@ -454,10 +471,17 @@
   gap: var(--b-space-4);
 }
 
+.c-panel__size {
+  font-family: var(--b-font-figure);
+  font-size: var(--b-fs-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--b-text-3);
+}
+
 .c-panel__title {
   font-family: var(--b-font-display);
   font-weight: var(--b-weight-display);
-  font-size: 1.25rem;
+  font-size: var(--b-fs-panel);
   letter-spacing: var(--b-track-title);
 }
 
@@ -488,8 +512,8 @@
 }
 
 .c-drop__icon svg {
-  width: 28px;
-  height: 28px;
+  width: var(--b-icon-lg);
+  height: var(--b-icon-lg);
 }
 
 .c-drop__title {
@@ -542,8 +566,8 @@
 
 .c-filerow__icon {
   color: var(--b-text-3);
-  width: 20px;
-  height: 20px;
+  width: var(--b-icon);
+  height: var(--b-icon);
 }
 
 .c-filerow__text {
@@ -552,11 +576,28 @@
 }
 
 .c-filerow__name {
-  font-size: var(--b-fs-body);
+  display: flex;
+  min-width: 0;
+  font-size: var(--b-fs-ui);
   color: var(--b-text);
   white-space: nowrap;
+}
+
+/* The name splits at its last dot: the stem ellipsises, the extension always shows ("Apartment contract si….pdf").
+   No dot, a leading dot only, or an extension over 16 bytes: the whole name is the stem. */
+.c-fname {
+  display: flex;
+  min-width: 0;
+}
+
+.c-fname__stem {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.c-fname__ext {
+  flex: none;
 }
 
 .c-filerow__path {
@@ -605,13 +646,8 @@
   color: var(--b-danger);
 }
 
-.c-filerow--queued .c-filerow__text {
-  display: grid;
-  min-width: 0;
-}
-
-.c-filerow__name {
-  color: var(--b-text-2);
+.c-filerow--queued .c-filerow__name {
+  color: var(--b-text-3);
 }
 
 .c-filelist__more {
@@ -629,6 +665,7 @@
 
 .c-qr {
   justify-self: start;
+  max-width: 100%;
   padding: var(--b-space-4);
   border-radius: var(--b-radius-inner);
   background: var(--b-text); /* light tile: scanners need dark modules on light */
@@ -637,14 +674,14 @@
 }
 
 .c-qr svg {
-  width: 208px;
-  height: 208px;
+  width: min(208px, 100%);
+  height: auto;
+  aspect-ratio: 1;
 }
 
 @media (min-width: 960px) {
   .c-qr svg {
-    width: 232px;
-    height: 232px;
+    width: min(232px, 100%);
   }
 }
 
@@ -671,7 +708,7 @@
 }
 
 .c-copy .c-btn {
-  min-height: 40px;
+  min-height: var(--b-control-sm);
   padding: 0 var(--b-space-5);
 }
 
@@ -679,6 +716,16 @@
   .c-copy .c-btn {
     min-height: var(--b-touch);
   }
+}
+
+.c-host {
+  font-size: var(--b-fs-meta);
+  color: var(--b-text-3);
+}
+
+.c-host bdi {
+  font-family: var(--b-font-figure);
+  color: var(--b-text-2);
 }
 
 .c-linktext {
@@ -700,7 +747,8 @@
 
 /* ================= CodeEmoji (five symbols) ================= */
 .c-sas {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 64px));
   gap: var(--b-space-2);
   list-style: none;
   margin: 0;
@@ -709,27 +757,53 @@
 
 .c-sas li {
   display: grid;
+  gap: var(--b-space-1);
+  justify-items: center;
+  align-content: start;
+  min-width: 0;
+}
+
+.c-sas__glyph {
+  display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 100%;
+  aspect-ratio: 1;
   border-radius: var(--b-radius-inner);
   background: var(--b-surface-2);
-  font-size: 2rem;
+  font-size: var(--b-fs-emoji);
   line-height: 1;
 }
 
-.c-sas--sm li {
-  width: 44px;
-  height: 44px;
-  font-size: 1.5rem;
+/* The spoken name sits under every tile: emoji look different on each platform, the words do not. */
+.c-sas__name {
+  font-size: var(--b-fs-meta);
+  line-height: var(--b-lh-tight);
+  color: var(--b-text-2);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.c-sas--sm {
+  grid-template-columns: repeat(5, minmax(0, 52px));
+}
+
+.c-sas--sm .c-sas__glyph {
+  font-size: var(--b-fs-emoji-sm);
 }
 
 /* ================= Figures: progress and speed ================= */
 .c-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--b-space-4) var(--b-space-10);
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: start;
+  gap: var(--b-space-2) var(--b-space-6);
   margin: 0;
+}
+
+@media (min-width: 600px) {
+  .c-stats {
+    column-gap: var(--b-space-10);
+  }
 }
 
 .c-stats div {
@@ -744,6 +818,7 @@
 
 .c-stats dd {
   margin: 0;
+  white-space: nowrap;
   font-family: var(--b-font-figure);
   font-size: var(--b-fs-figure);
   font-weight: var(--b-weight-figure);
@@ -751,9 +826,19 @@
   color: var(--b-text);
 }
 
+/* Under 400px the progress figure takes its own row; speed and time left share the next (no wrapping digits). */
+@media (max-width: 399px) {
+  .c-stats {
+    grid-template-columns: repeat(2, auto);
+  }
+  .c-stats > div:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
 .c-percent {
   font-family: var(--b-font-figure);
-  font-weight: 600;
+  font-weight: var(--b-weight-figure-xl);
   font-size: var(--b-fs-figure-xl);
   line-height: 1;
   letter-spacing: -0.02em;
@@ -765,6 +850,13 @@
   font-size: 0.45em;
   color: var(--b-text-2);
   margin-inline-start: 0.05em;
+}
+
+/* "Finalising…" sits directly under the percent while the last file closes. */
+.c-percent__sub {
+  margin-top: calc(-1 * var(--b-space-3));
+  font-size: var(--b-fs-small);
+  color: var(--b-text-2);
 }
 
 /* ================= Badges ================= */
@@ -780,8 +872,8 @@
 }
 
 .c-badge svg {
-  width: 14px;
-  height: 14px;
+  width: var(--b-icon-sm);
+  height: var(--b-icon-sm);
 }
 
 .c-badge--positive {
@@ -816,9 +908,14 @@
   }
 }
 
+/* Reconnecting and other non-error warnings show on every pointer. */
+.c-banner--always {
+  display: grid;
+}
+
 .c-banner svg {
-  width: 20px;
-  height: 20px;
+  width: var(--b-icon);
+  height: var(--b-icon);
   color: var(--b-beam-text);
 }
 
@@ -863,7 +960,7 @@
   background: var(--b-surface-2);
   box-shadow: inset 0 0 0 1.5px var(--b-line-strong);
   color: var(--b-text);
-  font-size: var(--b-fs-body);
+  font-size: var(--b-fs-ui);
   transition: box-shadow var(--b-dur-fast) var(--b-ease-out);
 }
 
@@ -903,8 +1000,8 @@
 }
 
 .c-field__error svg {
-  width: 16px;
-  height: 16px;
+  width: var(--b-icon-md);
+  height: var(--b-icon-md);
 }
 
 /* ================= Tabs (Files | Text) ================= */
@@ -917,7 +1014,7 @@
 }
 
 .c-seg button {
-  min-height: 40px;
+  min-height: var(--b-control-sm);
   padding: 0 var(--b-space-5);
   border: 0;
   border-radius: var(--b-radius-pill);
@@ -932,40 +1029,69 @@
   color: var(--b-text);
 }
 
-/* ================= Dialog / Sheet ================= */
-.c-scrim {
-  overscroll-behavior: contain;
-  position: fixed;
-  inset: 0;
-  z-index: var(--b-z-dialog);
-  display: grid;
-  place-items: center;
-  padding: var(--b-margin);
-  background: var(--b-overlay);
-  animation: b-fade-in var(--b-dur-base) var(--b-ease-out) both;
-}
-
+/* ================= Dialog / Sheet: native <dialog>, opened with showModal() ================= */
 .c-dialog {
-  width: min(480px, 100%);
+  width: min(480px, calc(100% - 2 * var(--b-margin)));
+  max-width: none;
+  margin: auto;
+  border: 0;
   display: grid;
   gap: var(--b-space-5);
   padding: var(--b-space-8);
   border-radius: var(--b-radius);
   background: var(--b-surface-3);
+  color: var(--b-text);
   box-shadow: var(--b-shadow-float);
-  animation: b-dialog-in var(--b-dur-base) var(--b-ease-out) both;
+  overscroll-behavior: contain;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--b-dur-fast) var(--b-ease-out),
+    transform var(--b-dur-base) var(--b-ease-out),
+    overlay var(--b-dur-fast) allow-discrete,
+    display var(--b-dur-fast) allow-discrete;
+}
+
+.c-dialog:not([open]) {
+  display: none;
+  opacity: 0;
+}
+
+@starting-style {
+  .c-dialog[open] {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+.c-dialog::backdrop {
+  background: var(--b-overlay);
+  opacity: 1;
+  transition:
+    opacity var(--b-dur-base) var(--b-ease-out),
+    overlay var(--b-dur-fast) allow-discrete,
+    display var(--b-dur-fast) allow-discrete;
+}
+
+@starting-style {
+  .c-dialog[open]::backdrop {
+    opacity: 0;
+  }
 }
 
 @media (max-width: 599px) {
-  .c-scrim {
-    place-items: end stretch;
-    padding: 0;
-  }
   .c-dialog {
     width: 100%;
+    margin: auto 0 0;
     border-radius: var(--b-radius) var(--b-radius) 0 0;
     padding: var(--b-space-6) var(--b-margin) calc(var(--b-space-6) + env(safe-area-inset-bottom));
-    animation: b-sheet-in var(--b-dur-reveal) var(--b-ease-out) both;
+    transition-duration: var(--b-dur-fast), var(--b-dur-reveal), var(--b-dur-fast), var(--b-dur-fast);
+  }
+  @starting-style {
+    .c-dialog[open] {
+      opacity: 1;
+      transform: translateY(100%);
+    }
   }
 }
 
@@ -983,7 +1109,6 @@
 
 @media (max-width: 599px) {
   .c-dialog .c-actions {
-    display: grid;
     grid-template-columns: 1fr 1fr;
   }
 }
@@ -1010,8 +1135,8 @@
 }
 
 .c-toast svg {
-  width: 18px;
-  height: 18px;
+  width: var(--b-icon);
+  height: var(--b-icon);
   color: var(--b-positive);
 }
 
@@ -1033,8 +1158,8 @@
 }
 
 .c-error__head svg {
-  width: 22px;
-  height: 22px;
+  width: var(--b-icon);
+  height: var(--b-icon);
 }
 
 .c-error p {
@@ -1068,8 +1193,8 @@
 }
 
 .c-facts svg {
-  width: 20px;
-  height: 20px;
+  width: var(--b-icon);
+  height: var(--b-icon);
   margin-top: 2px;
   color: var(--b-beam-text);
 }
@@ -1114,16 +1239,6 @@
 .c-table td:last-child,
 .c-table th:last-child {
   text-align: end;
-}
-
-/* ================= Footer ================= */
-.c-footer {
-  max-width: calc(var(--b-content-max) + 2 * var(--b-margin));
-  width: 100%;
-  margin-inline: auto;
-  padding: var(--b-space-6) var(--b-margin) calc(var(--b-space-6) + env(safe-area-inset-bottom));
-  font-size: var(--b-fs-meta);
-  color: var(--b-text-3);
 }
 
 /* ================= Prototype-only helpers (not ported) ================= */

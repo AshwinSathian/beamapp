@@ -1,0 +1,192 @@
+{
+  "SETUP-PARAMS": {
+    "go": [
+      "beamapp/spec"
+    ]
+  },
+  "SETUP-VECTORS": {
+    "go": [
+      "beamapp/tools/vectors"
+    ]
+  },
+  "SETUP-HARNESS-ENGINE": {
+    "web": [
+      "src/engine/testing/loopback.test.ts"
+    ]
+  },
+  "SETUP-SERVER-INFRA": {
+    "go": [
+      "beamapp/server/internal/clock",
+      "beamapp/server/internal/metrics"
+    ]
+  },
+  "SETUP-HARNESS-WEB": {
+    "web": [
+      "src/net/testing/fakes.test.ts",
+      "src/sinks/testing/fakes.test.ts"
+    ]
+  },
+  "ENG-BYTES": {
+    "web": [
+      "src/engine/bytes.test.ts"
+    ]
+  },
+  "ENG-KDF": {
+    "web": [
+      "src/engine/kdf.test.ts"
+    ]
+  },
+  "ENG-HANDSHAKE": {
+    "web": [
+      "src/engine/handshake.test.ts"
+    ]
+  },
+  "ENG-FRAMES": {
+    "web": [
+      "src/engine/frames.test.ts"
+    ]
+  },
+  "ENG-MSG": {
+    "web": [
+      "src/engine/messages.test.ts"
+    ]
+  },
+  "ENG-AEAD": {
+    "web": [
+      "src/engine/aead.test.ts"
+    ]
+  },
+  "ENG-NAMES": {
+    "web": [
+      "src/engine/names.test.ts"
+    ]
+  },
+  "ENG-MANIFEST": {
+    "web": [
+      "src/engine/manifest.test.ts"
+    ]
+  },
+  "ENG-TRANSFER": {
+    "web": [
+      "src/engine/transfer.test.ts",
+      "tests/property/transfer.property.test.ts"
+    ]
+  },
+  "SRV-CONFIG": {
+    "go": [
+      "beamapp/server/internal/config"
+    ]
+  },
+  "SRV-SLOTS": {
+    "go": [
+      "beamapp/server/internal/slots"
+    ]
+  },
+  "SRV-RATE": {
+    "go": [
+      "beamapp/server/internal/ratelimit"
+    ]
+  },
+  "SRV-AUTH": {
+    "go": [
+      "beamapp/server/internal/auth"
+    ]
+  },
+  "SRV-TURN": {
+    "go": [
+      "beamapp/server/internal/turn"
+    ]
+  },
+  "SRV-SIGNAL": {
+    "go": [
+      "beamapp/server/internal/signal"
+    ]
+  },
+  "SRV-WEB": {
+    "go": [
+      "beamapp/server/internal/web"
+    ]
+  },
+  "SRV-HTTP": {
+    "go": [
+      "beamapp/server/internal/httpapi"
+    ]
+  },
+  "SRV-MAIN": {
+    "go": [
+      "beamapp/server/cmd/beamapp"
+    ]
+  },
+  "APP-ENV": {
+    "web": [
+      "src/app/env.test.ts"
+    ]
+  },
+  "APP-ROUTER": {
+    "web": [
+      "src/app/router.test.ts"
+    ]
+  },
+  "FLOW-ERRORS": {
+    "web": [
+      "src/flows/errors.test.ts"
+    ]
+  },
+  "FLOW-SENDER": {
+    "web": [
+      "src/flows/sender.test.ts"
+    ]
+  },
+  "FLOW-RECEIVER": {
+    "web": [
+      "src/flows/receiver.test.ts"
+    ]
+  },
+  "NET-API": {
+    "web": [
+      "src/net/api.test.ts"
+    ]
+  },
+  "NET-SIGNAL": {
+    "web": [
+      "src/net/signalling.test.ts",
+      "src/net/signalling.restart.test.ts"
+    ]
+  },
+  "NET-PEER": {
+    "web": [
+      "src/net/peer.test.ts"
+    ]
+  },
+  "WRK-CRYPTO": {
+    "web": [
+      "src/workers/rpc.test.ts"
+    ]
+  },
+  "SINK-SELECT": {
+    "web": [
+      "src/sinks/select.test.ts"
+    ]
+  },
+  "SINK-FSA": {
+    "web": [
+      "src/sinks/fsa.test.ts"
+    ]
+  },
+  "SINK-SW": {
+    "web": [
+      "src/sinks/swstream.test.ts",
+      "src/sw/streams.test.ts"
+    ]
+  },
+  "SINK-ZIP": {
+    "web": [
+      "src/sinks/zip.test.ts"
+    ]
+  },
+  "SINK-BLOB": {
+    "web": [
+      "src/sinks/blob.test.ts"
+    ]
+  }
+}

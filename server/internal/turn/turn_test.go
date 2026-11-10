@@ -64,10 +64,15 @@ const cfBody = `{"iceServers":[{"urls":["stun:stun.cloudflare.com:3478","stun:st
  "turns:turn.cloudflare.com:443?transport=tcp"],"username":"user123","credential":"cred456"},
  {"urls":["turn:turn.cloudflare.com:53?transport=tcp"],"username":"user123","credential":"cred456"}]}`
 
-func fake(t *testing.T, status int, body string, delay time.Duration) (*http.Client, *redirect) {
+// fake serves a canned upstream response. hang makes the handler wait until the client gives up, which
+// exercises deadlines without sleeping on wall time.
+func fake(t *testing.T, status int, body string, hang bool) (*http.Client, *redirect) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(delay)
+		if hang {
+			<-r.Context().Done()
+			return
+		}
 		w.WriteHeader(status)
 		_, _ = io.WriteString(w, body)
 	}))
@@ -79,7 +84,7 @@ func fake(t *testing.T, status int, body string, delay time.Duration) (*http.Cli
 
 func TestCloudflareMint(t *testing.T) {
 	defer testutil.Recover(t)
-	hc, rd := fake(t, 201, cfBody, 0)
+	hc, rd := fake(t, 201, cfBody, false)
 	m := NewCloudflare("key-1", "tok-xyz", hc)
 	servers, user, err := m.Mint(context.Background(), 6*time.Hour)
 	if err != nil {
@@ -130,16 +135,16 @@ func containsPort53(u string) bool {
 func TestCloudflareErrors(t *testing.T) {
 	defer testutil.Recover(t)
 	for _, st := range []int{200, 400, 401, 500} {
-		hc, _ := fake(t, st, cfBody, 0)
+		hc, _ := fake(t, st, cfBody, false)
 		if _, _, err := NewCloudflare("k", "t", hc).Mint(context.Background(), time.Hour); !errors.Is(err, ErrUpstream) {
 			t.Errorf("status %d: err %v, want ErrUpstream", st, err)
 		}
 	}
-	hc, _ := fake(t, 201, `{"iceServers":`, 0)
+	hc, _ := fake(t, 201, `{"iceServers":`, false)
 	if _, _, err := NewCloudflare("k", "t", hc).Mint(context.Background(), time.Hour); err == nil {
 		t.Error("malformed JSON accepted")
 	}
-	slow, _ := fake(t, 201, cfBody, 300*time.Millisecond)
+	slow, _ := fake(t, 201, cfBody, true)
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	start := time.Now()
@@ -153,14 +158,14 @@ func TestCloudflareErrors(t *testing.T) {
 
 func TestCloudflareRevoke(t *testing.T) {
 	defer testutil.Recover(t)
-	hc, rd := fake(t, 204, "", 0)
+	hc, rd := fake(t, 204, "", false)
 	if err := NewCloudflare("key-1", "tok", hc).Revoke(context.Background(), "user123"); err != nil {
 		t.Fatal(err)
 	}
 	if p := rd.seen[0].URL.Path; p != "/v1/turn/keys/key-1/credentials/user123/revoke" || rd.seen[0].Method != "POST" {
 		t.Fatalf("revoke %s %s", rd.seen[0].Method, p)
 	}
-	hc404, _ := fake(t, 404, "", 0)
+	hc404, _ := fake(t, 404, "", false)
 	if err := NewCloudflare("k", "t", hc404).Revoke(context.Background(), "u"); !errors.Is(err, ErrUpstream) {
 		t.Fatalf("404 revoke: %v", err)
 	}

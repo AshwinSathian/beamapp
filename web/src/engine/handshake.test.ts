@@ -94,7 +94,17 @@ describe('handshake', () => {
 
   it.each([
     ['wrong length', new Uint8Array(64).fill(4)],
-    ['compressed form', hex(hs.pkS).slice(0, 33)],
+    [
+      // A real SEC1 compressed point (0x02/0x03 by Y parity || X). WebCrypto may accept it; the spec does not.
+      'compressed form',
+      (() => {
+        const pk = hex(hs.pkS);
+        const out = new Uint8Array(33);
+        out[0] = pk[64]! % 2 ? 0x03 : 0x02;
+        out.set(pk.slice(1, 33), 1);
+        return out;
+      })(),
+    ],
     [
       'not on the curve',
       (() => {

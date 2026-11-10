@@ -41,10 +41,36 @@ describe('engine invariants', () => {
           expect(r.sinks[i]!.closed).toBe(true);
         });
         expect(r.fileDone).toEqual(sizes.map((_, i) => i));
+        if (sizes.length === 0) expect(r.texts).toEqual(['only text']);
         expect(r.nonceReuse).toEqual([]);
         expect(r.maxBacklog).toBeLessThanOrEqual(P.transfer.windowChunks);
       }),
       { numRuns: runs },
+    );
+  });
+
+  // engine.md 5: the window only bites when a file has more than windowChunks chunks and the sink is slow.
+  it('slow sink, more than windowChunks chunks: backlog never exceeds the window', async () => {
+    const W = P.transfer.windowChunks;
+    await fc.assert(
+      fc.asyncProperty(
+        fc.integer({ min: W + 1, max: W + 40 }),
+        fc.array(fc.boolean(), { minLength: 1, maxLength: 8 }),
+        async (chunks, pattern) => {
+          let k = 0;
+          const r = await runTransfer({
+            files: [patternBytes(chunks * C + 3, 5)],
+            sinkOpts: {
+              delay: () => new Promise((res) => (pattern[k++ % pattern.length] ? setTimeout(res, 0) : res())),
+            },
+            timeoutMs: 120_000,
+          });
+          expect(r.receiverDone).toBe(true);
+          expect(r.sinks[0]!.bytes()).toEqual(r.sources[0]!.original());
+          expect(r.maxBacklog).toBeLessThanOrEqual(W);
+        },
+      ),
+      { numRuns: Math.max(2, Math.floor(runs / 10)) },
     );
   });
 

@@ -1,5 +1,9 @@
 // Sink choice (sinks.md 1). chooseSink is pure; detectCapabilities reads the environment.
+import type { Clock } from '../engine/io';
 import type { Env } from '../app/env';
+
+/** Default detectCapabilities timeout for the service-worker ping (frontend.md 8). */
+export const SW_PING_TIMEOUT_MS = 1000;
 
 export type SinkKind = 'fsa-file' | 'fsa-dir' | 'sw-stream' | 'sw-zip' | 'blob' | 'refuse';
 export type RefuseReason = 'in_app_browser' | 'too_large_for_browser';
@@ -42,13 +46,15 @@ export function blobCap(ios: boolean): number {
 
 /**
  * fsa and inAppBrowser and ios from `env`; swStream = a controlling service worker exists AND `pingWorker()`
- * resolves true within 1000 ms (a rejection or timeout means false).
+ * resolves true within timeoutMs (default SW_PING_TIMEOUT_MS; a rejection or timeout means false).
  */
 export function detectCapabilities(d: {
   env: Env;
   hasController: boolean;
   pingWorker: () => Promise<boolean>;
   timeoutMs?: number;
+  /** Defaults to a real clock; the timeout uses clock.setTimeout. */
+  clock?: Clock;
 }): Promise<SinkCapabilities> {
   throw new Error('not implemented: SINK-SELECT');
 }

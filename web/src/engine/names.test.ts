@@ -31,6 +31,7 @@ describe('sanitizeSegment', () => {
   it.each([
     ['NFD to NFC', 'cafe\u0301.txt', 'caf\u00e9.txt'],
     ['C0 and C1 controls removed', 'a\u0000b\u001fc\u0085d\u009fe', 'abcde'],
+    ['DEL removed', 'a\u007fb', 'ab'],
     ['RLO removed', 'evil\u202etxt.exe', 'eviltxt.exe'],
     ['all bidi controls removed', '\u202aa\u202bb\u202cc\u202dd\u2066e\u2067f\u2068g\u2069h', 'abcdefgh'],
     ['forbidden characters', 'a<b>c:d"e|f?g*h', 'a_b_c_d_e_f_g_h'],
@@ -91,6 +92,13 @@ describe('PathAllocator', () => {
     expect(a.allocate(['Report.pdf'], 'file')).toEqual(['Report.pdf']);
     expect(a.allocate(['Report.pdf'], 'file')).toEqual(['Report (1).pdf']);
     expect(a.allocate(['Report.pdf'], 'file')).toEqual(['Report (2).pdf']);
+  });
+  it('skips a suffix that another file in the transfer already uses', () => {
+    const a = new PathAllocator();
+    expect(a.allocate(['Report (1).pdf'], 'file')).toEqual(['Report (1).pdf']);
+    expect(a.allocate(['Report.pdf'], 'file')).toEqual(['Report.pdf']);
+    expect(a.allocate(['Report.pdf'], 'file')).toEqual(['Report (2).pdf']);
+    expect(a.allocate(['report (2).PDF'], 'file')).toEqual(['report (2) (1).PDF']);
   });
   it('folds case and Unicode normalisation', () => {
     const a = new PathAllocator();

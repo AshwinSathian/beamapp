@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"beamapp/server/internal/testutil"
+	"beamapp/spec"
 )
 
 func write(t *testing.T, dir, name string, v any, mode os.FileMode) string {
@@ -142,5 +144,26 @@ func TestSetOwnerHash(t *testing.T) {
 	entries, _ := os.ReadDir(dir)
 	if len(entries) != 1 {
 		t.Fatalf("temp files left behind: %v", entries)
+	}
+}
+
+func TestDrainTimeout(t *testing.T) {
+	defer testutil.Recover(t)
+	prod := base()
+	prod["drainMs"] = 50
+	c, err := Load(write(t, t.TempDir(), "config.json", prod, 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Duration(spec.P.Server.DrainMs) * time.Millisecond; c.DrainTimeout() != want {
+		t.Fatalf("prod drain %v, want %v (drainMs is dev-only)", c.DrainTimeout(), want)
+	}
+	dev := map[string]any{"origin": "http://127.0.0.1:8792", "dev": true, "drainMs": 50, "turn": map[string]any{"enabled": false}}
+	c, err = Load(write(t, t.TempDir(), "config.json", dev, 0o644))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.DrainTimeout() != 50*time.Millisecond {
+		t.Fatalf("dev drain %v, want 50ms", c.DrainTimeout())
 	}
 }

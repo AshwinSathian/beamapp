@@ -141,3 +141,36 @@ describe('SwStreamSink', () => {
     expect(pings()).toBe(2);
   });
 });
+
+describe('SwStreamSink buffer ownership', () => {
+  async function opened() {
+    const w = wire(1 << 20);
+    const s = await SwStreamSink.open({
+      port: w.page,
+      id: 'own',
+      filename: 'f.bin',
+      sendOpen: w.sendOpen,
+      startDownload: w.startDownload,
+    });
+    return { w, s, body: w.response().arrayBuffer() };
+  }
+
+  it('a whole-buffer chunk is transferred (zero copy): the caller sees it detached', async () => {
+    const { s, body } = await opened();
+    const data = new Uint8Array([1, 2, 3]);
+    await s.write(0, data);
+    expect(data.byteLength).toBe(0);
+    await s.close();
+    expect(Array.from(new Uint8Array(await body))).toEqual([1, 2, 3]);
+  });
+
+  it('a view into a larger buffer is copied, never detaching the caller buffer', async () => {
+    const { s, body } = await opened();
+    const big = new Uint8Array([9, 1, 2, 3, 9]);
+    await s.write(0, big.subarray(1, 4));
+    expect(big.byteLength).toBe(5);
+    expect(Array.from(big)).toEqual([9, 1, 2, 3, 9]);
+    await s.close();
+    expect(Array.from(new Uint8Array(await body))).toEqual([1, 2, 3]);
+  });
+});

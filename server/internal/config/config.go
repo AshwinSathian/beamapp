@@ -1,7 +1,10 @@
 // Package config loads /usr/local/etc/beamapp/config.json (server.md 5).
 package config
 
-import "errors"
+import (
+	"errors"
+	"time"
+)
 
 // Defaults applied by Load when a field is empty.
 const (
@@ -29,6 +32,7 @@ type Config struct {
 	Turn          Turn   `json:"turn"`
 	MetricsListen string `json:"metricsListen"`
 	Dev           bool   `json:"dev"`
+	DrainMs       int64  `json:"drainMs"` // dev only: overrides server.drainMs (tests and the smoke test); ignored otherwise
 
 	TurnAPIToken string `json:"-"` // read from Turn.APITokenFile, whitespace trimmed
 }
@@ -37,6 +41,9 @@ type Config struct {
 // permission bit, a non-loopback listen address (unless Dev), a missing origin, an origin that is not https
 // (unless Dev and the host is localhost or 127.0.0.1), and turn.enabled without keyId and token.
 func Load(path string) (Config, error) { panic("not implemented: SRV-CONFIG") }
+
+// DrainTimeout is server.drainMs, or DrainMs when Dev is true and DrainMs > 0.
+func (c Config) DrainTimeout() time.Duration { panic("not implemented: SRV-CONFIG") }
 
 // SetOwnerHash replaces ownerHash in the file at path atomically (temp file in the same directory, fsync,
 // rename), keeping every other field, mode 0600 and the original file's owner and group (it is normally

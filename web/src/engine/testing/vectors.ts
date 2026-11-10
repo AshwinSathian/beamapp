@@ -41,3 +41,11 @@ export function vectorKeySchedule(): KeySchedule {
   for (const [k, v] of Object.entries(hs.keys as Record<string, string>)) keys[k] = hex(v);
   return { th: hex(hs.th), prk: hex(hs.prk), keys: keys as KeySchedule['keys'] };
 }
+
+/** A second, unrelated key schedule (every vector key xor 0x5a), for re-handshake tests (engine.md 6). */
+export function otherKeySchedule(): KeySchedule {
+  const ks = vectorKeySchedule();
+  const flip = (b: Uint8Array) => b.map((x) => x ^ 0x5a);
+  const keys = Object.fromEntries(Object.entries(ks.keys).map(([k, v]) => [k, flip(v)]));
+  return { th: flip(ks.th), prk: flip(ks.prk), keys: keys as KeySchedule['keys'] };
+}

@@ -1,6 +1,14 @@
 // Contract tests for router.ts (APP-ROUTER). Rules: router.ts header and frontend.md 2.
 import { describe, expect, it } from 'vitest';
-import { Router, parseRoute, readInitialRoute, type HistoryLike, type Route } from './router';
+import {
+  Router,
+  parseRoute,
+  readInitialRoute,
+  receiveUrl,
+  restoreLink,
+  type HistoryLike,
+  type Route,
+} from './router';
 
 const SLOT = 'AbCdEfGhIjKlMnOpQrSt_-'; // 22 base64url chars
 const K16 = 'AAECAwQFBgcICQoLDA0ODw'; // b64u of bytes 0..15
@@ -98,5 +106,21 @@ describe('Router', () => {
     loc.hash = `#${K16}`;
     pop();
     expect(seen).toEqual([{ name: 'receive', slotId: SLOT, kLink: null }]);
+  });
+});
+
+describe('restoring the link when this browser cannot receive', () => {
+  const key = Uint8Array.from({ length: 16 }, (_, i) => i);
+  it('receiveUrl builds origin + /r/<id># + b64u(key)', () => {
+    expect(receiveUrl('https://beam.example', SLOT, key)).toBe(`https://beam.example/r/${SLOT}#${K16}`);
+  });
+  it('restoreLink puts the fragment back with replaceState (no push)', () => {
+    const h = new FakeHistory();
+    restoreLink(h, SLOT, key);
+    expect(h.calls).toEqual([['replace', `/r/${SLOT}#${K16}`]]);
+  });
+  it('round trip: a restored URL parses back to the same key', () => {
+    const r = parseRoute(`/r/${SLOT}`, `#${K16}`);
+    expect(r.name === 'receive' && Array.from(r.kLink ?? [])).toEqual(Array.from(key));
   });
 });

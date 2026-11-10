@@ -19,8 +19,8 @@ export default defineConfig({
     acceptDownloads: true,
   },
   webServer: {
-    // Build the app into server/internal/web/dist, then run the server in dev mode with the e2e config.
-    command: `npm run build && cd .. && go run ./server/cmd/beamapp serve -config testdata/e2e/config.json`,
+    // Test build (VITE_BEAM_TEST=1: gallery at /?gallery and window.__beamTest hooks), then the server in dev mode.
+    command: `npm run build:test && cd .. && go run ./server/cmd/beamapp serve -config testdata/e2e/config.json`,
     url: `http://127.0.0.1:${PORT}/healthz`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

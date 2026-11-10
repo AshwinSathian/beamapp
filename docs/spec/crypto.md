@@ -65,7 +65,7 @@ confS = HMAC-SHA256( key = key("conf/s"), msg = TH )
 confR = HMAC-SHA256( key = key("conf/r"), msg = TH )
 ```
 
-Each side sends its own tag in a plain `confirm` signalling message (protocol.md 3.2) and compares the peer's
+Each side sends its own tag in a plain `confirm` signalling message (protocol.md 3.1) and compares the peer's
 tag with `ctEqual` (constant-time, length-checked). A mismatch aborts with `HandshakeError('confirm_failed')`
 and the UI shows the "link was altered or is not for this transfer" error. Nothing sealed is sent or accepted
 before both tags verify.
@@ -145,4 +145,6 @@ Allow prompt and the receiver's waiting screen. It does not protect against a le
 - Never log key material, nonces, `K_link`, plaintext, file names or paths.
 - Never call `encrypt` twice with the same `(key, nonce)`. The engine asserts this in debug builds with a
   per-key nonce set.
+- AES-GCM keys are imported with `importKey('raw', ...)` from the derived key bytes (engine.md 1 explains the
+  caching rule and why the test nonce spy depends on raw import).
 - All test vectors are in `testdata/vectors/*.json`. If a vector and this document disagree, stop and ask.

@@ -38,3 +38,16 @@ describe('portPair', () => {
     expect(got).toEqual([1, 2]);
   });
 });
+
+describe('portPair transfer semantics', () => {
+  it('a transferred ArrayBuffer is detached in the sender and intact in the receiver', async () => {
+    const [a, b] = portPair();
+    const got: unknown[] = [];
+    b.onmessage = (ev) => got.push(ev.data);
+    const buf = new Uint8Array([1, 2, 3]).buffer;
+    a.postMessage({ data: buf }, [buf]);
+    expect(buf.byteLength).toBe(0);
+    await tick();
+    expect(Array.from(new Uint8Array((got[0] as { data: ArrayBuffer }).data))).toEqual([1, 2, 3]);
+  });
+});
