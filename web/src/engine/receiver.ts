@@ -1,11 +1,15 @@
+import { clearAeadKeyCache, openCtrl, openData } from './aead';
+import { b64uDecode } from './bytes';
+import { ProtocolError, SinkError } from './errors';
+import { FrameType, decodeFrame } from './frames';
 import type { KeySchedule } from './handshake';
 import type { Channel, Clock, FileSink } from './io';
-import type { ManifestAssembler } from './manifest';
-import type { ManifestFileEntry } from './messages';
-
-const ni = (): never => {
-  throw new Error('not implemented: ENG-RECEIVER');
-};
+import { deriveFileKey } from './kdf';
+import { ManifestAssembler } from './manifest';
+import type { CtrlDone, CtrlManifest, FileFailReason, ManifestFileEntry } from './messages';
+import { PathAllocator, splitAndSanitize } from './names';
+import { P } from './params';
+import { Pipe, checkOpen, openMsg } from './pipe';
 
 export interface ReceiverEvents {
   onManifest(m: ManifestAssembler): void;
@@ -25,26 +29,401 @@ export interface ReceiverOptions {
   events: ReceiverEvents;
 }
 
+const CH = P.frame.chunkPlaintext;
+
 /** engine.md section 4 to 6. */
 export class ReceiverEngine {
+  private ks: KeySchedule;
+  private readonly o: ReceiverOptions;
+  private readonly pipe: Pipe;
+
+  // Lifecycle. `closing`: the user cancelled, later frames are dropped while earlier ones drain in order.
+  // `over`: failed, cancelled or declined. `finished`: done was accepted; only open and a repeated done remain.
+  private closing = false;
+  private over = false;
+  private finished = false;
+  private peerOpen = false;
+  private minSeq = 0n;
+  private inbox: Promise<void> = Promise.resolve();
+
+  private asm: ManifestAssembler | undefined; // first manifest, still arriving
+  private re: ManifestAssembler | undefined; // a repeat of it after a reconnect
+  private manifest: ManifestAssembler | undefined;
+  private files: readonly ManifestFileEntry[] = [];
+  private paths: string[][] = []; // by entry index i
+  private pathTooLong = new Set<number>();
+  private textSeen = false;
+  private accepted: { verify: boolean } | undefined;
+
+  private pos = { fileIdx: 0, next: 0 };
+  private sink: { f: number; s: FileSink; written: number } | undefined;
+  private failed = new Map<number, FileFailReason>();
+  private written = 0;
+  private sinceAck = 0;
+  private ackTimer: unknown;
+  private finalSent = false;
+  private keys = new Map<number, Promise<{ id: Uint8Array; key: Uint8Array }>>();
+
   constructor(o: ReceiverOptions) {
-    ni();
+    this.o = o;
+    this.ks = o.ks;
+    this.pipe = new Pipe(
+      2,
+      () => this.ks.keys['ctrl/r2s'],
+      (e) => void this.fatal(e),
+    );
   }
+
   /** First channel or a reconnect (engine.md 6). ks: the key schedule of a re-run handshake. */
   attach(channel: Channel, ks?: KeySchedule): Promise<void> {
-    return ni();
+    if (this.over) return Promise.resolve();
+    if (ks) {
+      // Q13: a replaced key schedule must not leave the old CryptoKeys cached. Position and sinks are kept.
+      this.ks = ks;
+      clearAeadKeyCache();
+      this.keys.clear();
+      this.minSeq = 0n;
+    }
+    const g = this.pipe.attach(channel, ks !== undefined);
+    this.peerOpen = false;
+    this.asm = undefined; // a partial manifest is assembled again from the repeated offer
+    this.re = undefined;
+    channel.onFrame((f) => {
+      if (this.closing || this.over) return;
+      this.inbox = this.inbox.then(() => this.step(f, g)).catch((e: unknown) => this.fatal(asError(e)));
+    });
+    channel.onClose(() => {
+      if (g === this.pipe.gen) this.pipe.dead = true;
+    });
+    this.pipe.ctrl(openMsg(this.ks));
+    return this.pipe.flushed();
   }
+
   /** User pressed Save and the sink layer is ready. verify: ask for BLAKE3 digests (sinks.md 6). */
   accept(opts?: { verify?: boolean }): void {
-    ni();
+    if (this.over || this.closing) return;
+    if (!this.manifest) throw new Error('accept before the manifest is complete');
+    if (this.files.length === 0) return; // nothing to accept: the final ack was sent with the manifest
+    this.accepted = { verify: opts?.verify === true };
+    this.sendAccept();
   }
+
   decline(): void {
-    ni();
+    if (this.over || this.closing || this.accepted) return;
+    this.pipe.ctrl({ type: 'decline' });
+    this.end();
   }
+
   cancel(): void {
-    ni();
+    if (this.over || this.closing || this.finished) return;
+    this.closing = true;
+    this.pipe.ctrl({ type: 'cancel', reason: 'user' });
+    // After the frames already received, so an open sink is aborted and no write is cut short.
+    this.inbox = this.inbox
+      .then(async () => {
+        await this.abortSink().catch(() => undefined);
+        this.end();
+      })
+      .catch(() => undefined);
   }
+
   get position(): { fileIdx: number; next: number } {
-    return ni();
+    return { ...this.pos };
+  }
+
+  // ---------- inbound, strictly one frame at a time ----------
+
+  private async step(frame: Uint8Array, g: number): Promise<void> {
+    if (this.stale(g)) return;
+    if (frame[1] === FrameType.DATA) return this.data(frame);
+    const { seq, msg } = await openCtrl(this.ks.keys['ctrl/s2r'], 1, frame, this.minSeq);
+    if (this.stale(g)) return;
+    this.minSeq = seq + 1n;
+    if (msg.type === 'open') {
+      if (this.peerOpen) throw new ProtocolError('bad_state');
+      checkOpen(this.ks, msg);
+      this.peerOpen = true;
+      return;
+    }
+    if (!this.peerOpen) throw new ProtocolError('bad_state');
+    if (this.finished && msg.type !== 'done') return;
+    switch (msg.type) {
+      case 'text':
+        if (!this.textSeen) {
+          this.textSeen = true;
+          this.o.events.onText(msg.body);
+        }
+        return;
+      case 'manifest':
+        // Q16: the assembler measures the rebuilt object, so bound the wire size too. Frames cap a plaintext at
+        // ctrlMaxPlaintext, so the parse above is already bounded; the type is only known after it.
+        if (decodeFrame(frame).header.ctLen - P.frame.tagLen > P.manifest.pageMaxBytes)
+          throw new ProtocolError('bad_manifest');
+        this.onManifestPage(msg);
+        return;
+      case 'resume':
+        if (!this.accepted || !this.manifest) throw new ProtocolError('bad_state');
+        this.pipe.ctrl({ type: 'position', fileIdx: this.pos.fileIdx, next: this.pos.next });
+        return;
+      case 'fileFailed':
+        return this.onSenderFailed(msg.fileIdx, msg.reason);
+      case 'cancel':
+        await this.abortSink().catch(() => undefined);
+        this.end();
+        this.o.events.onError(new ProtocolError('cancelled')); // reason is untrusted text: never surfaced
+        return;
+      case 'done':
+        this.onDone(msg);
+        return;
+      default:
+        throw new ProtocolError('unexpected_ctrl');
+    }
+  }
+
+  private onManifestPage(page: CtrlManifest): void {
+    if (this.manifest) {
+      // Repeat after a reconnect: must equal the accepted manifest; no second onManifest (engine.md 4).
+      const re = (this.re ??= new ManifestAssembler());
+      re.add(page);
+      if (!re.complete) return;
+      this.re = undefined;
+      const a = this.manifest.entries;
+      const b = re.entries;
+      if (a.length !== b.length || a.some((e, i) => JSON.stringify(e) !== JSON.stringify(b[i])))
+        throw new ProtocolError('bad_manifest');
+      if (this.accepted) this.sendAccept(); // our accept may have died with the old channel
+      return;
+    }
+    const asm = (this.asm ??= new ManifestAssembler());
+    asm.add(page);
+    if (!asm.complete) return;
+    this.asm = undefined;
+    // Q18: every path goes through the sanitiser before any sink sees it. The assembler already bounded names,
+    // paths and depth, which must happen before allocate (renamed-chain cost grows with name length).
+    const alloc = new PathAllocator();
+    for (const e of asm.entries) {
+      try {
+        this.paths[e.i] = alloc.allocate(splitAndSanitize(e.path), e.kind);
+      } catch (err) {
+        // sinks.md 5 rule 5: a file whose path cannot fit fails alone; anything else rejects the manifest.
+        if (err instanceof SinkError && err.code === 'path_too_long' && e.kind === 'file')
+          this.pathTooLong.add(e.i);
+        else throw err;
+      }
+    }
+    this.manifest = asm;
+    this.files = asm.files;
+    this.o.events.onManifest(asm);
+    this.maybeFinish(); // a session without files needs no accept (engine.md 4 rule 6)
+  }
+
+  private sendAccept(): void {
+    this.pipe.ctrl({
+      type: 'accept',
+      window: P.transfer.windowChunks,
+      verify: this.accepted?.verify === true,
+    });
+  }
+
+  private fileMaterial(f: number): Promise<{ id: Uint8Array; key: Uint8Array }> {
+    let m = this.keys.get(f);
+    if (!m) {
+      const id = b64uDecode((this.files[f] as ManifestFileEntry).id);
+      this.keys.set(f, (m = deriveFileKey(this.ks.keys['data/s2r'], id).then((key) => ({ id, key }))));
+    }
+    return m;
+  }
+
+  /** engine.md 4 rules 1 to 6 for one DATA frame. */
+  private async data(frame: Uint8Array): Promise<void> {
+    if (!this.peerOpen || !this.accepted || !this.manifest) throw new ProtocolError('bad_state');
+    if (this.finished) return;
+    const { header } = decodeFrame(frame);
+    const f = this.pos.fileIdx;
+    const c = header.chunkIdx;
+    // Rule 1: lower is a resend of something already written; higher is a gap.
+    if (header.fileIdx < f || (header.fileIdx === f && c < BigInt(this.pos.next))) return;
+    if (f >= this.files.length || header.fileIdx !== f || c !== BigInt(this.pos.next))
+      throw new ProtocolError('gap');
+    const entry = this.files[f] as ManifestFileEntry;
+    const { id, key } = await this.fileMaterial(f);
+    const { plaintext } = await openData({ fileKey: key, fileId: id, fileSize: entry.size, frame }); // rule 2
+
+    let sk = this.sink;
+    if (sk?.f !== f) {
+      // Lazily, when the first chunk is about to be written.
+      try {
+        if (this.pathTooLong.has(f)) throw new SinkError('too_large_for_sink');
+        sk = { f, s: await this.o.openSink(entry, this.paths[f] as string[]), written: 0 };
+      } catch (e) {
+        if (e instanceof SinkError && e.code === 'too_large_for_sink') {
+          this.refuse(f);
+          return;
+        }
+        return this.writeFailed(f, e);
+      }
+      this.sink = sk;
+    }
+    try {
+      await sk.s.write(Number(c) * CH, plaintext); // rule 3
+    } catch (e) {
+      return this.writeFailed(f, e);
+    }
+    if (this.isOver()) return;
+    sk.written += plaintext.length;
+    this.written += plaintext.length;
+
+    if (!header.isFinal) {
+      this.pos.next++; // rule 4: only after write resolved
+      this.noteProgress();
+      return;
+    }
+    if (sk.written !== entry.size) throw new ProtocolError('size_mismatch');
+    try {
+      await sk.s.close();
+    } catch (e) {
+      return this.writeFailed(f, e);
+    }
+    if (this.isOver()) return;
+    this.sink = undefined;
+    this.o.events.onFileDone(f);
+    this.advance();
+    this.sendAck();
+  }
+
+  /** Position moves to the next file that has not failed. */
+  private advance(): void {
+    let f = this.pos.fileIdx + 1;
+    while (f < this.files.length && this.failed.has(f)) f++;
+    this.pos = { fileIdx: f, next: 0 };
+  }
+
+  private noteProgress(): void {
+    if (++this.sinceAck >= P.transfer.ackEveryChunks) {
+      this.sendAck();
+      return;
+    }
+    this.ackTimer ??= this.o.clock.setTimeout(() => {
+      this.ackTimer = undefined;
+      if (!this.over && this.sinceAck > 0) this.sendAck();
+    }, P.transfer.ackEveryMs);
+  }
+
+  private sendAck(): void {
+    if (this.ackTimer !== undefined) this.o.clock.clearTimeout(this.ackTimer);
+    this.ackTimer = undefined;
+    this.sinceAck = 0;
+    this.pipe.ctrl({ type: 'ack', fileIdx: this.pos.fileIdx, next: this.pos.next });
+    if (this.pos.fileIdx >= this.files.length) this.finalSent = true;
+    this.o.events.onProgress(this.written, this.manifest?.totalBytes ?? 0);
+  }
+
+  /** Rule 6: the final ack is ack{fileCount, 0}. */
+  private maybeFinish(): void {
+    if (!this.finalSent && this.pos.fileIdx >= this.files.length) this.sendAck();
+  }
+
+  /** openSink refused the file: skip it and carry on. */
+  private refuse(f: number): void {
+    this.failed.set(f, 'too_large_for_sink');
+    this.pipe.ctrl({ type: 'fileFailed', fileIdx: f, reason: 'too_large_for_sink' });
+    this.o.events.onFileFailed(f, 'too_large_for_sink');
+    this.advance();
+    this.sendAck();
+  }
+
+  private async onSenderFailed(k: number, reason: FileFailReason): Promise<void> {
+    if (!this.accepted || (reason !== 'changed' && reason !== 'unreadable') || k >= this.files.length)
+      throw new ProtocolError('bad_message');
+    if (k < this.pos.fileIdx || this.failed.has(k)) return; // already passed, or a repeat
+    this.failed.set(k, reason);
+    this.o.events.onFileFailed(k, reason);
+    if (k !== this.pos.fileIdx) return; // a later file: skipped when position reaches it
+    try {
+      await this.abortSink();
+    } catch (e) {
+      return this.writeFailed(k, e); // a sink that cannot drop written bytes (sinks.md 7)
+    }
+    this.advance();
+    this.sendAck();
+  }
+
+  /** engine.md 4 rule 3: fileFailed{write_failed}, then cancel{error}; the session ends. */
+  private async writeFailed(f: number, cause: unknown): Promise<void> {
+    if (this.over) return;
+    this.over = true;
+    const err =
+      cause instanceof SinkError && cause.code === 'write_failed'
+        ? cause
+        : new SinkError('write_failed', cause instanceof SinkError ? cause.code : undefined);
+    this.pipe.ctrl({ type: 'fileFailed', fileIdx: f, reason: 'write_failed' });
+    this.pipe.ctrl({ type: 'cancel', reason: 'error' });
+    if (!this.failed.has(f)) {
+      this.failed.set(f, 'write_failed');
+      this.o.events.onFileFailed(f, 'write_failed');
+    }
+    await this.abortSink().catch(() => undefined);
+    this.o.events.onError(err);
+    this.end();
+  }
+
+  private onDone(m: CtrlDone): void {
+    if (this.finished) return; // a repeat after a reconnect
+    if (!this.manifest || this.pos.fileIdx < this.files.length) throw new ProtocolError('premature_done');
+    let digests: { fileIdx: number; blake3: Uint8Array }[] | undefined;
+    if (m.digests && this.accepted?.verify) {
+      // Q11: bounded by the manifest, each file at most once.
+      if (m.digests.length > this.files.length) throw new ProtocolError('bad_message');
+      const seen = new Set<number>();
+      digests = m.digests.map((d) => {
+        if (d.fileIdx >= this.files.length || seen.has(d.fileIdx)) throw new ProtocolError('bad_message');
+        seen.add(d.fileIdx);
+        return { fileIdx: d.fileIdx, blake3: b64uDecode(d.blake3) };
+      });
+    }
+    this.finished = true;
+    this.clearAckTimer();
+    clearAeadKeyCache();
+    if (digests) this.o.events.onDone(digests);
+    else this.o.events.onDone();
+  }
+
+  // ---------- end of life ----------
+
+  /** Methods, not field reads: state changes across awaits, which flow analysis cannot see. */
+  private isOver(): boolean {
+    return this.over;
+  }
+
+  private stale(g: number): boolean {
+    return this.over || g !== this.pipe.gen;
+  }
+
+  private async abortSink(): Promise<void> {
+    const s = this.sink;
+    this.sink = undefined;
+    if (s) await s.s.abort();
+  }
+
+  private clearAckTimer(): void {
+    if (this.ackTimer !== undefined) this.o.clock.clearTimeout(this.ackTimer);
+    this.ackTimer = undefined;
+  }
+
+  private end(): void {
+    this.over = true;
+    this.clearAckTimer();
+    clearAeadKeyCache();
+  }
+
+  private async fatal(e: Error): Promise<void> {
+    if (this.over) return;
+    this.over = true;
+    this.pipe.ctrl({ type: 'cancel', reason: 'error' });
+    await this.abortSink().catch(() => undefined);
+    this.end();
+    this.o.events.onError(e);
   }
 }
+
+const asError = (e: unknown): Error => (e instanceof Error ? e : new Error('engine error'));

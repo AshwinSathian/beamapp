@@ -181,17 +181,17 @@ gate fails, the owner decides whether to pause M1 and change the spec.
   enforces page order, contiguous `i`, files-then-dirs order (engine.md 3 step 1), totals, depth, and throws
   `ProtocolError('bad_manifest')` on any violation. Step 3: PASS. Step 4: Commit `engine: manifest (ENG-MANIFEST)`.
 
-- [ ] **ENG-TRANSFER** SenderEngine and ReceiverEngine
+- [x] **ENG-TRANSFER** SenderEngine and ReceiverEngine
 
 **Files:** Modify `web/src/engine/sender.ts`, `web/src/engine/receiver.ts`. Tests:
 `web/src/engine/transfer.test.ts`, `web/tests/property/transfer.property.test.ts`; Create
 `web/src/engine/transfer.manyfiles.test.ts` (Review Focus 3). Depends: ENG-AEAD, ENG-HANDSHAKE, ENG-MANIFEST.
 **Interfaces:** engine.md 2–6 exactly (`io.ts` holds the IO interfaces).
 
-- [ ] Step 1: `make test-task T=ENG-TRANSFER` → fails. Read engine.md 3–6 twice; this is the lossless core.
-- [ ] Step 2: Write `transfer.manyfiles.test.ts`: 2,000 files of 1 KiB over `testing/transfer.ts`, assert all
+- [x] Step 1: `make test-task T=ENG-TRANSFER` → fails. Read engine.md 3–6 twice; this is the lossless core.
+- [x] Step 2: Write `transfer.manyfiles.test.ts`: 2,000 files of 1 KiB over `testing/transfer.ts`, assert all
   delivered byte-equal and the run finishes in < 10 s of real time. Add it to ENG-TRANSFER's `tests.web`.
-- [ ] Step 3: Implement the receiver first: a single promise chain processes frames strictly in order;
+- [x] Step 3: Implement the receiver first: a single promise chain processes frames strictly in order;
   compare `(fileIdx, chunkIdx)` with `position` before decrypting; advance only after `write` resolves; final
   chunk → size check → `close` → next file. Then the sender: in-flight queue of `(fileIdx, chunkIdx)`, window
   from `accept.window`, `bufferedAmount` gate with `onDrain`, `stat()` at `c % sourceRecheckChunks == 0`, after
@@ -201,7 +201,7 @@ gate fails, the owner decides whether to pause M1 and change the spec.
   offer (engine.md 6). `attach(channel, ks)` replaces keys and resets epoch and seqs. A receiver `abort()`
   rejection or a write failure sends `fileFailed{write_failed}` then `cancel{error}`.
 - [ ] Step 4: `make test-task T=ENG-TRANSFER` → PASS; `make test-property FC_RUNS=1000` → PASS.
-- [ ] Step 5: Commit `engine: sender and receiver (ENG-TRANSFER)`.
+- [x] Step 5: Commit `engine: sender and receiver (ENG-TRANSFER)`.
 
 ### Server (server/internal) — read docs/spec/server.md (all of it, including section 6) first
 

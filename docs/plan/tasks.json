@@ -209,6 +209,8 @@
         "go": [],
         "web": [
           "src/engine/transfer.test.ts",
+          "src/engine/transfer.manyfiles.test.ts",
+          "src/engine/transfer.hardening.test.ts",
           "tests/property/transfer.property.test.ts"
         ]
       }
