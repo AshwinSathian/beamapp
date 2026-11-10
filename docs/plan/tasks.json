@@ -155,7 +155,8 @@
       "tests": {
         "go": [],
         "web": [
-          "src/engine/aead.test.ts"
+          "src/engine/aead.test.ts",
+          "src/engine/aead.nonce.test.ts"
         ]
       }
     },

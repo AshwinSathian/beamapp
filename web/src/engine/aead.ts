@@ -22,7 +22,9 @@ let keyCache = new WeakMap<Uint8Array, CryptoKey>();
 export function clearAeadKeyCache(): void {
   keyCache = new WeakMap();
 }
+// Key arrays must be treated as immutable once passed in: the cache is keyed by array identity.
 async function aesKey(raw: Uint8Array): Promise<CryptoKey> {
+  if (raw.length !== 32) throw new RangeError('AES-256 key must be 32 bytes');
   let k = keyCache.get(raw);
   if (!k) {
     k = await crypto.subtle.importKey('raw', raw as BufferSource, 'AES-GCM', false, ['encrypt', 'decrypt']);
@@ -30,14 +32,27 @@ async function aesKey(raw: Uint8Array): Promise<CryptoKey> {
   }
   return k;
 }
-const gcmSeal = async (key: Uint8Array, iv: Uint8Array, aad: Uint8Array, pt: Uint8Array) =>
-  new Uint8Array(
+// crypto.md 10: debug-only per-key nonce set. import.meta.env.DEV is false in production builds (tree-shaken).
+// Keyed by CryptoKey, so it covers one key array; the same bytes in two arrays are not linked. Message carries no secrets.
+const usedNonces = new WeakMap<CryptoKey, Set<string>>();
+function assertFreshNonce(k: CryptoKey, iv: Uint8Array): void {
+  const id = b64uEncode(iv);
+  let seen = usedNonces.get(k);
+  if (!seen) usedNonces.set(k, (seen = new Set()));
+  if (seen.has(id)) throw new Error('AES-GCM nonce reuse under one key');
+  seen.add(id);
+}
+const gcmSeal = async (key: Uint8Array, iv: Uint8Array, aad: Uint8Array, pt: Uint8Array) => {
+  const k = await aesKey(key);
+  if (import.meta.env.DEV) assertFreshNonce(k, iv);
+  return new Uint8Array(
     await crypto.subtle.encrypt(
       { name: 'AES-GCM', iv: iv as BufferSource, additionalData: aad as BufferSource, tagLength: TAG * 8 },
-      await aesKey(key),
+      k,
       pt as BufferSource,
     ),
   );
+};
 async function gcmOpen(
   key: Uint8Array,
   iv: Uint8Array,
