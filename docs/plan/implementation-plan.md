@@ -391,7 +391,7 @@ while a stream is open. Whole-buffer chunks are transferred; subarray views are 
 Notes: `client-zip` loaded with dynamic `import()`; store only; explicit directory entries. Entry abort before any
 byte drops the entry; after bytes it aborts the archive and rejects with `write_failed`.
 
-- [ ] **SINK-BLOB** Capped Blob fallback
+- [x] **SINK-BLOB** Capped Blob fallback
 
 **Files:** Modify `web/src/sinks/blob.ts`. Test: `web/src/sinks/blob.test.ts`. Depends: SINK-SELECT.
 Notes: the cap check happens in the constructor (before `accept`), so it throws `SinkError('too_large_for_browser')`
