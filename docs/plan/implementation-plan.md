@@ -364,7 +364,7 @@ Notes: frames cross `postMessage` as transferred `ArrayBuffer`s (zero copy; neve
 view of a larger buffer). Raw keys never leave the worker; the main thread gets a session id. The worker also
 reads `File` slices for the sender (Files are cloneable into workers).
 
-- [ ] **SINK-SELECT** Sink choice and capability detection
+- [x] **SINK-SELECT** Sink choice and capability detection
 
 **Files:** Modify `web/src/sinks/select.ts`. Test: `web/src/sinks/select.test.ts`. Depends: APP-ENV.
 
