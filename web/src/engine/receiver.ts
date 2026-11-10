@@ -9,7 +9,16 @@ import { ManifestAssembler } from './manifest';
 import type { CtrlDone, CtrlManifest, FileFailReason, ManifestFileEntry } from './messages';
 import { PathAllocator, splitAndSanitize } from './names';
 import { P } from './params';
-import { CTRL_ALLOWANCE, Pipe, checkOpen, maxDigestFiles, openMsg } from './pipe';
+import {
+  CTRL_BYTE_BUDGET,
+  DATA_SLACK,
+  MIN_FRAME,
+  Pipe,
+  charge,
+  checkOpen,
+  maxDigestFiles,
+  openMsg,
+} from './pipe';
 
 export interface ReceiverEvents {
   onManifest(m: ManifestAssembler): void;
@@ -45,7 +54,8 @@ export class ReceiverEngine {
   private peerOpen = false;
   private minSeq = 0n;
   private inbox: Promise<void> = Promise.resolve();
-  private queued = 0; // frames of the current channel received and not yet processed (engine.md 5)
+  private queuedData = 0; // DATA frames of the current channel received and not yet processed (engine.md 5, Q21)
+  private queuedBytes = 0; // control frame bytes of the current channel received and not yet processed
 
   private asm: ManifestAssembler | undefined; // first manifest, still arriving
   private re: ManifestAssembler | undefined; // a repeat of it after a reconnect
@@ -64,24 +74,37 @@ export class ReceiverEngine {
   private ackTimer: unknown;
   private finalSent = false;
   private keys = new Map<number, Promise<{ id: Uint8Array; key: Uint8Array }>>();
+  private usedKeys: Uint8Array[]; // every data key this engine has run under: never come back to one (nonce reuse)
   private delivered = new Set<number>(); // files that completed rule 4
 
   constructor(o: ReceiverOptions) {
     this.o = o;
     this.ks = o.ks;
+    this.usedKeys = [o.ks.keys['data/s2r'].slice()];
     this.pipe = new Pipe(
       2,
       () => this.ks.keys['ctrl/r2s'],
-      (e) => void this.fatal(e),
+      (e) => {
+        this.fatal(e);
+      },
     );
   }
 
   /** First channel or a reconnect (engine.md 6). ks: the key schedule of a re-run handshake. */
   attach(channel: Channel, newKs?: KeySchedule): Promise<void> {
     if (this.over) return Promise.resolve();
+    if (this.closing) {
+      // The cancel{user} queued under the old channel is dropped by the Pipe: say it again, do not resume.
+      this.pipe.attach(channel, false);
+      this.pipe.ctrl({ type: 'cancel', reason: 'user' });
+      return this.pipe.flushed();
+    }
     // A key schedule equal to the current one is not new: resetting seq would reuse (key, nonce). Q-attach.
     const ks = newKs && !ctEqual(newKs.keys['data/s2r'], this.ks.keys['data/s2r']) ? newKs : undefined;
     if (ks) {
+      if (this.usedKeys.some((k) => ctEqual(k, ks.keys['data/s2r'])))
+        throw new RangeError('attach: key schedule reused');
+      this.usedKeys.push(ks.keys['data/s2r'].slice());
       // Q13: a replaced key schedule must not leave the old CryptoKeys cached. Position and sinks are kept.
       this.ks = ks;
       clearAeadKeyCache();
@@ -89,22 +112,33 @@ export class ReceiverEngine {
       this.minSeq = 0n;
     }
     const g = this.pipe.attach(channel, ks !== undefined);
-    this.queued = 0;
+    this.queuedData = 0;
+    this.queuedBytes = 0;
     this.peerOpen = false;
     this.asm = undefined; // a partial manifest is assembled again from the repeated offer
     this.re = undefined;
     channel.onFrame((f) => {
       if (this.closing || this.over || g !== this.pipe.gen) return;
-      // engine.md 5: the sender may not have more than the window (plus control frames) outstanding.
-      if (++this.queued > P.transfer.windowChunks + CTRL_ALLOWANCE) {
-        void this.fatal(new ProtocolError('bad_message'));
+      // engine.md 5, Q21: DATA frames against the window, control frames by bytes.
+      const isData = f[1] === FrameType.DATA;
+      const over =
+        f.length < MIN_FRAME ||
+        (isData
+          ? ++this.queuedData > P.transfer.windowChunks + DATA_SLACK
+          : (this.queuedBytes += charge(f)) > CTRL_BYTE_BUDGET);
+      if (over) {
+        this.fatal(new ProtocolError('bad_message'));
         return;
       }
       this.inbox = this.inbox
         .then(() => this.step(f, g))
-        .catch((e: unknown) => this.fatal(asError(e)))
+        .catch((e: unknown) => {
+          this.fatal(asError(e));
+        })
         .finally(() => {
-          if (g === this.pipe.gen) this.queued--;
+          if (g !== this.pipe.gen) return;
+          if (isData) this.queuedData--;
+          else this.queuedBytes -= charge(f);
         });
     });
     channel.onClose(() => {
@@ -279,7 +313,12 @@ export class ReceiverEngine {
       // Lazily, when the first chunk is about to be written.
       try {
         if (this.pathTooLong.has(f)) throw new SinkError('too_large_for_sink');
-        sk = { f, s: await this.o.openSink(entry, this.paths[f] as string[]), written: 0 };
+        const s = await this.o.openSink(entry, this.paths[f] as string[]);
+        if (this.isOver()) {
+          await s.abort().catch(() => undefined); // nobody owns it any more
+          return;
+        }
+        sk = { f, s, written: 0 };
       } catch (e) {
         if (e instanceof SinkError && e.code === 'too_large_for_sink') {
           this.refuse(f);
@@ -309,8 +348,8 @@ export class ReceiverEngine {
     } catch (e) {
       return this.writeFailed(f, e);
     }
+    this.sink = undefined; // closed: a cancel landing now must not abort it
     if (this.isOver()) return;
-    this.sink = undefined;
     this.delivered.add(f);
     this.o.events.onFileDone(f);
     this.advance();
@@ -444,13 +483,17 @@ export class ReceiverEngine {
     clearAeadKeyCache();
   }
 
-  private async fatal(e: Error): Promise<void> {
+  /** Stops at once, but aborts the sink behind the step in progress, which may still be opening or writing it. */
+  private fatal(e: Error): void {
     if (this.over) return;
     this.over = true;
     this.pipe.ctrl({ type: 'cancel', reason: 'error' });
-    await this.abortSink().catch(() => undefined);
-    this.end();
-    this.o.events.onError(e);
+    this.inbox = this.inbox
+      .then(() => this.abortSink().catch(() => undefined))
+      .then(() => {
+        this.end();
+        this.o.events.onError(e);
+      });
   }
 }
 

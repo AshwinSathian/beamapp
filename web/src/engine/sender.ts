@@ -8,7 +8,16 @@ import { deriveFileKey } from './kdf';
 import { ManifestAssembler, paginate } from './manifest';
 import type { CtrlAck, CtrlMessage, CtrlPosition, FileFailReason, ManifestEntry } from './messages';
 import { P } from './params';
-import { CTRL_ALLOWANCE, Pipe, before, checkOpen, maxDigestFiles, openMsg } from './pipe';
+import {
+  CTRL_BYTE_BUDGET,
+  MIN_FRAME,
+  Pipe,
+  charge,
+  before,
+  checkOpen,
+  maxDigestFiles,
+  openMsg,
+} from './pipe';
 
 export interface SenderEvents {
   onProgress(sentBytes: number, ackedBytes: number, totalBytes: number): void;
@@ -53,7 +62,8 @@ export class SenderEngine {
   private peerOpen = false;
   private minSeq = 0n;
   private inbox: Promise<void> = Promise.resolve();
-  private queued = 0; // receiver frames of the current channel not yet processed
+  private queuedBytes = 0; // receiver frame bytes of the current channel not yet processed (Q21)
+  private usedKeys: Uint8Array[]; // every data key this engine has run under: never come back to one
 
   private cur = { f: 0, c: 0 }; // next chunk to send
   private hi = { f: 0, c: 0 }; // highest position ever queued: no ack or position may pass it
@@ -71,6 +81,7 @@ export class SenderEngine {
 
   constructor(o: SenderOptions) {
     this.ks = o.ks;
+    this.usedKeys = [o.ks.keys['data/s2r'].slice()];
     this.files = o.files;
     this.events = o.events;
     if (o.paths.length !== o.files.length || o.files.some((f, k) => f.fileIdx !== k))
@@ -115,6 +126,9 @@ export class SenderEngine {
     // A key schedule equal to the current one is not new: resetting epoch and seq would reuse (key, nonce).
     const ks = newKs && !ctEqual(newKs.keys['data/s2r'], this.ks.keys['data/s2r']) ? newKs : undefined;
     if (ks) {
+      if (this.usedKeys.some((k) => ctEqual(k, ks.keys['data/s2r'])))
+        throw new RangeError('attach: key schedule reused');
+      this.usedKeys.push(ks.keys['data/s2r'].slice());
       // Q13: a replaced key schedule must not leave the old CryptoKeys cached.
       this.ks = ks;
       clearAeadKeyCache();
@@ -128,11 +142,11 @@ export class SenderEngine {
     this.inFlight = [];
     this.seals = [];
     this.awaitPos = false;
-    this.queued = 0;
+    this.queuedBytes = 0;
     channel.onFrame((f) => {
       if (this.over || g !== this.pipe.gen) return;
-      // The receiver's frames are acks and a few control messages; a flood is a protocol violation (engine.md 5).
-      if (++this.queued > CTRL_ALLOWANCE) {
+      // The receiver's frames are acks and a few control messages; a flood is a protocol violation (engine.md 5, Q21).
+      if (f.length < MIN_FRAME || (this.queuedBytes += charge(f)) > CTRL_BYTE_BUDGET) {
         this.fatal(new ProtocolError('bad_message'));
         return;
       }
@@ -142,7 +156,7 @@ export class SenderEngine {
           this.fatal(asError(e));
         })
         .finally(() => {
-          if (g === this.pipe.gen) this.queued--;
+          if (g === this.pipe.gen) this.queuedBytes -= charge(f);
         });
     });
     channel.onDrain(() => {
@@ -244,6 +258,7 @@ export class SenderEngine {
   }
 
   private onAck(m: CtrlAck): void {
+    if (this.awaitPos) return; // position supersedes any ack that was already in flight; it may be stale
     if (this.st === 'offering' && this.files.length > 0) throw new ProtocolError('bad_state');
     this.checkPos(m.fileIdx, m.next);
     this.lastAck = { f: m.fileIdx, n: m.next };

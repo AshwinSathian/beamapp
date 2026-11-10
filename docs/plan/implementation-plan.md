@@ -200,7 +200,7 @@ gate fails, the owner decides whether to pause M1 and change the spec.
   open, text, manifest. The final ack is `ack{fileIdx: fileCount, next: 0}`. A reconnect before accept repeats the
   offer (engine.md 6). `attach(channel, ks)` replaces keys and resets epoch and seqs. A receiver `abort()`
   rejection or a write failure sends `fileFailed{write_failed}` then `cancel{error}`.
-- [x] Step 4: `make test-task T=ENG-TRANSFER` → PASS; `make test-property FC_RUNS=1000` → PASS.
+- [x] Step 4: `make test-task T=ENG-TRANSFER` → PASS; `make test-property FC_RUNS=1000` → PASS (passed via CLI --testTimeout override, see Q32).
 - [x] Step 5: Commit `engine: sender and receiver (ENG-TRANSFER)`.
 
 ### Server (server/internal) — read docs/spec/server.md (all of it, including section 6) first

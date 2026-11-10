@@ -18,6 +18,18 @@ export const ENGINE_BUILD = 'beam-engine';
  */
 const CTRL_SLACK = 8;
 export const CTRL_ALLOWANCE = Math.ceil(P.manifest.maxEntries / P.manifest.pageMaxEntries) + CTRL_SLACK;
+/**
+ * Inbox bounds (Q21). Control frames are charged by byte length, so many small honest ones (fileFailed, ack, about
+ * 100 B) fit while hostile memory stays at CTRL_ALLOWANCE maximum-size frames. DATA frames are counted: the window
+ * plus DATA_SLACK, which exceeds the literal "never more than windowChunks buffered" of engine.md 5.
+ */
+export const CTRL_BYTE_BUDGET = CTRL_ALLOWANCE * P.frame.maxMessage;
+export const DATA_SLACK = 8;
+/** Every queued frame costs a promise-chain entry and a closure however small it is: charge at least this. */
+export const MIN_CHARGE = 256;
+/** No valid frame is shorter than a header plus a tag; anything less is rejected before it is queued. */
+export const MIN_FRAME = P.frame.headerLen + P.frame.tagLen;
+export const charge = (f: Uint8Array): number => Math.max(f.length, MIN_CHARGE);
 
 /**
  * Most files whose digests fit the single `done` control frame (engine.md 3 rule 4, Q-digest): frame budget minus
