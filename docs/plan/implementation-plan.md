@@ -113,20 +113,20 @@ gate fails, the owner decides whether to pause M1 and change the spec.
 - [x] Step 3: PASS; `make verify`.
 - [x] Step 4: Commit `engine: HMAC-based HKDF (ENG-KDF)`.
 
-- [ ] **ENG-HANDSHAKE** Ephemeral keys, transcript, key schedule, confirmation, emoji code
+- [x] **ENG-HANDSHAKE** Ephemeral keys, transcript, key schedule, confirmation, emoji code
 
 **Files:** Modify `web/src/engine/handshake.ts`. Test: `web/src/engine/handshake.test.ts`. Depends: ENG-KDF.
 **Interfaces:** engine.md 1 `handshake.ts`. Consumes `expandLabel`, `hkdfExtract`, `ctEqual`.
 
-- [ ] Step 1: `make test-task T=ENG-HANDSHAKE` → fails.
-- [ ] Step 2: Implement. `generateEphemeral`: `generateKey({name:'ECDH',namedCurve:'P-256'}, false, ['deriveBits'])`,
+- [x] Step 1: `make test-task T=ENG-HANDSHAKE` → fails.
+- [x] Step 2: Implement. `generateEphemeral`: `generateKey({name:'ECDH',namedCurve:'P-256'}, false, ['deriveBits'])`,
   export the public key `'raw'` (65 bytes). `importPeerPublic`: reject length ≠ 65 or first byte ≠ 0x04 before
   calling `importKey`, and map any import error to `HandshakeError('bad_public_key')`. `ecdh`: `deriveBits` 256.
   `transcriptHash`: SHA-256 over `utf8('beam/v1') || slotId || pkS || pkR`. `deriveKeySchedule`: PRK via
   `hkdfExtract(kLink, ikm)`, then every label in `LABELS` order. `verifyConfirm` uses `ctEqual`. `sasEmoji`
   imports `spec/emoji.json`.
-- [ ] Step 3: PASS (the vectors in `testdata/vectors/handshake.json` import fixed scalars as JWK).
-- [ ] Step 4: Commit `engine: handshake and key schedule (ENG-HANDSHAKE)`.
+- [x] Step 3: PASS (the vectors in `testdata/vectors/handshake.json` import fixed scalars as JWK).
+- [x] Step 4: Commit `engine: handshake and key schedule (ENG-HANDSHAKE)`.
 
 - [ ] **ENG-FRAMES** Frame header encode/decode and validation order
 
