@@ -214,10 +214,10 @@ gate fails, the owner decides whether to pause M1 and change the spec.
   `spec.P.Server.DrainMs`. Step 3: PASS.
   Step 4: Commit `server: config (SRV-CONFIG)`.
 
-- [ ] **SRV-SLOTS** Slot store and state machine
+- [x] **SRV-SLOTS** Slot store and state machine
 
 **Files:** Modify `server/internal/slots/*.go`. Test: package `server/internal/slots` (run with `-race`).
-- [ ] Step 1: fails. Step 2: One `sync.Mutex` per slot plus a store-level `RWMutex` for the map; `Claim` is a
+- [x] Step 1: fails. Step 2: One `sync.Mutex` per slot plus a store-level `RWMutex` for the map; `Claim` is a
   compare-and-swap under the slot mutex; token compare with `subtle.ConstantTimeCompare`; TTL bookkeeping with
   the injected clock only; `Sweep` closes expired slots and keeps tombstones 10 minutes; `OnClose` hooks run
   outside locks. Step 3: PASS with `-race`. Step 4: Commit `server: slots (SRV-SLOTS)`.
