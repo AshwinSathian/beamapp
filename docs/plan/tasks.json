@@ -191,7 +191,8 @@
       "tests": {
         "go": [],
         "web": [
-          "src/engine/manifest.test.ts"
+          "src/engine/manifest.test.ts",
+          "src/engine/manifest.hardening.test.ts"
         ]
       }
     },

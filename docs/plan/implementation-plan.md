@@ -172,11 +172,11 @@ gate fails, the owner decides whether to pause M1 and change the spec.
   point boundary; the 260 limit counts UTF-16 code units. Folding: `s.normalize('NFC').toLocaleLowerCase('und')`.
 - [x] Step 3: PASS. Step 4: Commit `engine: name sanitiser (ENG-NAMES)`.
 
-- [ ] **ENG-MANIFEST** Paging and assembly
+- [x] **ENG-MANIFEST** Paging and assembly
 
 **Files:** Modify `web/src/engine/manifest.ts`. Test: `web/src/engine/manifest.test.ts`. Depends: ENG-MSG.
 
-- [ ] Step 1: fails. Step 2: `paginate` fills a page until adding the next entry would exceed
+- [x] Step 1: fails. Step 2: `paginate` fills a page until adding the next entry would exceed
   `pageMaxEntries` or `pageMaxBytes` measured as `utf8(JSON.stringify(page)).length`. `ManifestAssembler.add`
   enforces page order, contiguous `i`, files-then-dirs order (engine.md 3 step 1), totals, depth, and throws
   `ProtocolError('bad_manifest')` on any violation. Step 3: PASS. Step 4: Commit `engine: manifest (ENG-MANIFEST)`.
