@@ -149,19 +149,19 @@ gate fails, the owner decides whether to pause M1 and change the spec.
   object). Unknown `type` → `unknown_ctrl`; anything else → `bad_message`. Limits from `P`.
 - [x] Step 3: PASS. Step 4: Commit `engine: message validation (ENG-MSG)`.
 
-- [ ] **ENG-AEAD** Data, control and signalling sealing
+- [x] **ENG-AEAD** Data, control and signalling sealing
 
 **Files:** Modify `web/src/engine/aead.ts`. Test: `web/src/engine/aead.test.ts`. Depends: ENG-FRAMES, ENG-KDF, ENG-MSG.
 
-- [ ] Step 1: `make test-task T=ENG-AEAD` → fails.
-- [ ] Step 2: Implement exactly crypto.md 5–7. `sealData` builds the header first (with `ctLen = len + 16` and
+- [x] Step 1: `make test-task T=ENG-AEAD` → fails.
+- [x] Step 2: Implement exactly crypto.md 5–7. `sealData` builds the header first (with `ctLen = len + 16` and
   `isFinal = chunkIdx === totalChunks - 1`), uses it in the AAD, then concatenates header and ciphertext.
   `openData` order: `decodeFrame` → index and final-flag checks (`bad_chunk`, `bad_final`) → decrypt (map
   `OperationError` to `auth_failed`) → plaintext length check. Control JSON: `JSON.stringify` of an object built
   with `type` first then table order (the vectors are byte-exact). Import AES keys with `importKey('raw', …)`; cache
   `CryptoKey`s per session in a `Map` keyed by the key's `Uint8Array` object, cleared at session end (engine.md 1).
   Check the `bad_chunk` range before `bad_final`.
-- [ ] Step 3: PASS including `negative.json`. Step 4: Commit `engine: AEAD for data, control, signalling (ENG-AEAD)`.
+- [x] Step 3: PASS including `negative.json`. Step 4: Commit `engine: AEAD for data, control, signalling (ENG-AEAD)`.
 
 - [ ] **ENG-NAMES** Path sanitiser and allocator
 

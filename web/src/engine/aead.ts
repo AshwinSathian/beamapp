@@ -1,21 +1,86 @@
-import type { FrameHeader } from './frames';
-import type { CtrlMessage, PlainSigMessage, SealedSigMessage } from './messages';
+import { b64uDecode, b64uEncode, concat, readU64be, u32be, u64be, utf8 } from './bytes';
+import { ProtocolError } from './errors';
+import { decodeFrame, encodeHeader, FrameType, type FrameHeader } from './frames';
+import {
+  parseCtrl,
+  parsePlainSig,
+  parseSealedSig,
+  type CtrlMessage,
+  type PlainSigMessage,
+  type SealedSigMessage,
+} from './messages';
+import { P } from './params';
 
-const ni = (): never => {
-  throw new Error('not implemented: ENG-AEAD');
-};
+const { chunkPlaintext: CHUNK, tagLen: TAG } = P.frame;
+const U32_MAX = 0xffffffff;
+const U64_MAX = 0xffffffffffffffffn;
 
 export type DirTag = 1 | 2;
 
+// crypto.md 10 / engine.md 1: CryptoKeys cached per key array; clearAeadKeyCache() at session end.
+let keyCache = new WeakMap<Uint8Array, CryptoKey>();
+export function clearAeadKeyCache(): void {
+  keyCache = new WeakMap();
+}
+async function aesKey(raw: Uint8Array): Promise<CryptoKey> {
+  let k = keyCache.get(raw);
+  if (!k) {
+    k = await crypto.subtle.importKey('raw', raw as BufferSource, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    keyCache.set(raw, k);
+  }
+  return k;
+}
+const gcmSeal = async (key: Uint8Array, iv: Uint8Array, aad: Uint8Array, pt: Uint8Array) =>
+  new Uint8Array(
+    await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv: iv as BufferSource, additionalData: aad as BufferSource, tagLength: TAG * 8 },
+      await aesKey(key),
+      pt as BufferSource,
+    ),
+  );
+async function gcmOpen(
+  key: Uint8Array,
+  iv: Uint8Array,
+  aad: Uint8Array,
+  ct: Uint8Array,
+): Promise<Uint8Array> {
+  try {
+    return new Uint8Array(
+      await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: iv as BufferSource, additionalData: aad as BufferSource, tagLength: TAG * 8 },
+        await aesKey(key),
+        ct as BufferSource,
+      ),
+    );
+  } catch {
+    throw new ProtocolError('auth_failed'); // WebCrypto verifies the tag in constant time
+  }
+}
+
+/** Defence in depth before encodeHeader (frames.ts does not range-check on encode). */
+function checkHeader(h: FrameHeader): void {
+  const u32 = (n: number) => Number.isInteger(n) && n >= 0 && n <= U32_MAX;
+  if (!u32(h.fileIdx) || !u32(h.epoch)) throw new RangeError('fileIdx/epoch must be u32');
+  if (h.chunkIdx < 0n || h.chunkIdx > U64_MAX) throw new RangeError('chunkIdx must be u64');
+  if (!u32(h.ctLen) || h.ctLen < TAG || h.ctLen > CHUNK + TAG) throw new RangeError('ctLen out of range');
+  if (h.type === FrameType.CTRL && (h.fileIdx !== 0 || h.epoch !== 0 || h.isFinal))
+    throw new RangeError('CTRL header must have fileIdx 0, epoch 0, isFinal false');
+}
+const header = (h: FrameHeader): Uint8Array => (checkHeader(h), encodeHeader(h));
+
+const AAD_DATA = utf8('beam/v1/data');
+const AAD_CTRL = utf8('beam/v1/ctrl');
+const AAD_SIG = utf8('beam/v1/sig');
+
 /** max(1, ceil(fileSize / frame.chunkPlaintext)). */
 export function totalChunks(fileSize: number): number {
-  return ni();
+  return Math.max(1, Math.ceil(fileSize / CHUNK));
 }
 export function dataNonce(epoch: number, chunkIdx: bigint | number): Uint8Array {
-  return ni();
+  return concat(u32be(epoch), u64be(chunkIdx));
 }
 export function seqNonce(dirTag: DirTag, seq: bigint): Uint8Array {
-  return ni();
+  return concat(u32be(dirTag), u64be(seq));
 }
 export function dataAad(
   headerBytes: Uint8Array,
@@ -23,8 +88,11 @@ export function dataAad(
   totalChunks: number,
   fileSize: number,
 ): Uint8Array {
-  return ni();
+  return concat(AAD_DATA, headerBytes, fileId, u64be(totalChunks), u64be(fileSize));
 }
+
+const expectedLen = (idx: number, total: number, size: number) =>
+  idx < total - 1 ? CHUNK : size - idx * CHUNK;
 
 export interface DataSealInput {
   fileKey: Uint8Array;
@@ -36,8 +104,28 @@ export interface DataSealInput {
   plaintext: Uint8Array;
 }
 /** Returns the whole frame (header || ciphertext || tag). isFinal is set when chunkIdx == totalChunks - 1. */
-export function sealData(i: DataSealInput): Promise<Uint8Array> {
-  return ni();
+export async function sealData(i: DataSealInput): Promise<Uint8Array> {
+  const total = totalChunks(i.fileSize);
+  if (!Number.isSafeInteger(i.chunkIdx) || i.chunkIdx < 0 || i.chunkIdx >= total)
+    throw new RangeError('chunkIdx outside [0, totalChunks)');
+  if (i.plaintext.length !== expectedLen(i.chunkIdx, total, i.fileSize))
+    throw new RangeError('plaintext length wrong for chunk');
+  // Header first: the exact bytes sent are the AAD (crypto.md 6).
+  const hdr = header({
+    type: FrameType.DATA,
+    isFinal: i.chunkIdx === total - 1,
+    fileIdx: i.fileIdx,
+    epoch: i.epoch,
+    chunkIdx: BigInt(i.chunkIdx),
+    ctLen: i.plaintext.length + TAG,
+  });
+  const ct = await gcmSeal(
+    i.fileKey,
+    dataNonce(i.epoch, i.chunkIdx),
+    dataAad(hdr, i.fileId, total, i.fileSize),
+    i.plaintext,
+  );
+  return concat(hdr, ct);
 }
 
 export interface DataOpenInput {
@@ -50,52 +138,94 @@ export interface DataOpenInput {
  * ProtocolError('auth_failed') on tag failure; ('bad_final') if isFinal != (chunkIdx == totalChunks-1);
  * ('bad_chunk') if chunkIdx >= totalChunks or the plaintext length is wrong for that index.
  */
-export function openData(i: DataOpenInput): Promise<{ header: FrameHeader; plaintext: Uint8Array }> {
-  return ni();
+export async function openData(i: DataOpenInput): Promise<{ header: FrameHeader; plaintext: Uint8Array }> {
+  const { header: h, headerBytes, ct } = decodeFrame(i.frame);
+  if (h.type !== FrameType.DATA) throw new ProtocolError('bad_type');
+  const total = totalChunks(i.fileSize);
+  if (h.chunkIdx >= BigInt(total)) throw new ProtocolError('bad_chunk');
+  const idx = Number(h.chunkIdx);
+  if (h.isFinal !== (idx === total - 1)) throw new ProtocolError('bad_final');
+  const plaintext = await gcmOpen(
+    i.fileKey,
+    dataNonce(h.epoch, h.chunkIdx),
+    dataAad(headerBytes, i.fileId, total, i.fileSize),
+    ct,
+  );
+  if (plaintext.length !== expectedLen(idx, total, i.fileSize)) throw new ProtocolError('bad_chunk');
+  return { header: h, plaintext };
 }
 
-export function sealCtrl(
+export async function sealCtrl(
   key: Uint8Array,
   dirTag: DirTag,
   seq: bigint,
   msg: CtrlMessage,
 ): Promise<Uint8Array> {
-  return ni();
+  const pt = utf8(JSON.stringify(msg));
+  if (pt.length > P.frame.ctrlMaxPlaintext) throw new RangeError('control message too large');
+  const hdr = header({
+    type: FrameType.CTRL,
+    isFinal: false,
+    fileIdx: 0,
+    epoch: 0,
+    chunkIdx: seq,
+    ctLen: pt.length + TAG,
+  });
+  return concat(hdr, await gcmSeal(key, seqNonce(dirTag, seq), concat(AAD_CTRL, hdr), pt));
 }
 /** ProtocolError('replay') if seq < minSeq. */
-export function openCtrl(
+export async function openCtrl(
   key: Uint8Array,
   dirTag: DirTag,
   frame: Uint8Array,
   minSeq: bigint,
 ): Promise<{ seq: bigint; msg: CtrlMessage }> {
-  return ni();
+  const { header: h, headerBytes, ct } = decodeFrame(frame);
+  if (h.type !== FrameType.CTRL) throw new ProtocolError('bad_type');
+  if (h.chunkIdx < minSeq) throw new ProtocolError('replay');
+  const pt = await gcmOpen(key, seqNonce(dirTag, h.chunkIdx), concat(AAD_CTRL, headerBytes), ct);
+  return { seq: h.chunkIdx, msg: parseCtrl(parseJson(pt)) };
+}
+
+function parseJson(b: Uint8Array): unknown {
+  try {
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(b));
+  } catch {
+    throw new ProtocolError('bad_message');
+  }
 }
 
 export function encodePlainSig(msg: PlainSigMessage): string {
-  return ni();
+  return b64uEncode(concat(new Uint8Array([0]), utf8(JSON.stringify(msg))));
 }
-export function sealSig(
+export async function sealSig(
   key: Uint8Array,
   slotId: Uint8Array,
   dirTag: DirTag,
   seq: bigint,
   msg: SealedSigMessage,
 ): Promise<string> {
-  return ni();
+  const aad = concat(AAD_SIG, slotId, u32be(dirTag), u64be(seq));
+  const ct = await gcmSeal(key, seqNonce(dirTag, seq), aad, utf8(JSON.stringify(msg)));
+  return b64uEncode(concat(new Uint8Array([1]), u64be(seq), ct));
 }
 /** ProtocolError('bad_kind') for a kind byte other than 0x00 or 0x01. */
 export function decodeSig(
   d: string,
 ): { kind: 0; msg: PlainSigMessage } | { kind: 1; seq: bigint; ct: Uint8Array } {
-  return ni();
+  const b = b64uDecode(d);
+  if (b[0] === 0) return { kind: 0, msg: parsePlainSig(parseJson(b.subarray(1))) };
+  if (b[0] !== 1) throw new ProtocolError('bad_kind');
+  if (b.length < 1 + 8 + TAG) throw new ProtocolError('bad_length');
+  return { kind: 1, seq: readU64be(b, 1), ct: b.subarray(9) };
 }
-export function openSig(
+export async function openSig(
   key: Uint8Array,
   slotId: Uint8Array,
   dirTag: DirTag,
   seq: bigint,
   ct: Uint8Array,
 ): Promise<SealedSigMessage> {
-  return ni();
+  const aad = concat(AAD_SIG, slotId, u32be(dirTag), u64be(seq));
+  return parseSealedSig(parseJson(await gcmOpen(key, seqNonce(dirTag, seq), aad, ct)));
 }
