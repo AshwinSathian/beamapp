@@ -17,7 +17,7 @@
 //   turn        403 (bad_token), 409 (not_paired) -> unexpected; 503 (relay_disabled) -> connect_failed_relay_off;
 //               429 (slot_cap) -> connect_failed_relay_off (429 with any other code stays rate_limited)
 //   invites     401 -> session_expired; 404 -> unexpected
-import type { ErrorCode } from '../flows/errors';
+import { AppError, type ErrorCode } from '../flows/errors';
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -64,7 +64,79 @@ export interface Api {
 
 /** `origin` defaults to '' (relative URLs, same origin). Paths: server.md section 2. */
 export function createApi(o: { fetch: FetchLike; origin?: string }): Api {
-  throw new Error('not implemented: NET-API');
+  const origin = o.origin ?? '';
+  async function call(
+    route: ApiRoute,
+    method: string,
+    path: string,
+    body?: unknown,
+    invite?: string,
+  ): Promise<Response> {
+    const headers: Record<string, string> = {};
+    if (body !== undefined) headers['content-type'] = 'application/json';
+    if (invite) headers.authorization = `Invite ${invite}`;
+    let res: Response;
+    try {
+      res = await o.fetch(origin + path, {
+        method,
+        headers,
+        credentials: 'same-origin',
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+    } catch {
+      throw new AppError(mapApiError(route, 0, undefined));
+    }
+    if (!res.ok) throw await fail(route, res, !!invite);
+    return res;
+  }
+  async function fail(route: ApiRoute, res: Response, hasInvite: boolean): Promise<AppError> {
+    let code: string | undefined;
+    try {
+      const j = (await res.json()) as { error?: unknown };
+      if (typeof j.error === 'string') code = j.error;
+    } catch {
+      // non-JSON error body (proxy page): status alone decides
+    }
+    return new AppError(mapApiError(route, res.status, code, hasInvite));
+  }
+  const json = async <T>(r: Response): Promise<T> => (await r.json()) as T;
+
+  return {
+    async login(passphrase) {
+      await call('login', 'POST', '/api/login', { passphrase });
+    },
+    async logout() {
+      await call('logout', 'POST', '/api/logout');
+    },
+    async session() {
+      try {
+        await call('session', 'GET', '/api/session');
+        return true;
+      } catch (e) {
+        // 401 no_session is the normal signed-out answer, not an error (header table)
+        if (e instanceof AppError && e.code === 'session_expired') return false;
+        throw e;
+      }
+    },
+    async createSlot(opt) {
+      return json(await call('createSlot', 'POST', '/api/slots', undefined, opt?.invite));
+    },
+    async claim(slotId) {
+      return json(await call('claim', 'POST', `/api/slots/${encodeURIComponent(slotId)}/claim`));
+    },
+    async turn(t) {
+      return json(await call('turn', 'POST', '/api/turn', t));
+    },
+    async createInvite(label) {
+      return json(await call('createInvite', 'POST', '/api/invites', { label }));
+    },
+    async listInvites() {
+      return json(await call('listInvites', 'GET', '/api/invites'));
+    },
+    async revokeInvite(id) {
+      await call('revokeInvite', 'DELETE', `/api/invites/${encodeURIComponent(id)}`);
+    },
+  };
 }
 
 /**
@@ -77,5 +149,37 @@ export function mapApiError(
   serverCode: string | undefined,
   hasInvite = false,
 ): ErrorCode {
-  throw new Error('not implemented: NET-API');
+  const c = serverCode;
+  if (status === 429)
+    return route === 'turn' && c === 'slot_cap' ? 'connect_failed_relay_off' : 'rate_limited';
+  if (status === 503) {
+    if (route === 'turn' && c === 'relay_disabled') return 'connect_failed_relay_off';
+    if (route === 'createSlot' && c === 'capacity') return 'rate_limited';
+  }
+  if (
+    status === 0 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    (status >= 520 && status <= 530)
+  ) {
+    return 'host_offline';
+  }
+  if (status === 401) {
+    if (route === 'login') return 'login_failed';
+    if (route === 'createSlot' && hasInvite) return 'link_invalid';
+    if (route === 'session') return 'session_expired';
+    if (route === 'claim' || route === 'turn') return 'unexpected';
+    return 'session_expired';
+  }
+  if (route === 'createSlot' && status === 403) {
+    if (c === 'invite_used') return 'already_claimed';
+    if (c === 'invite_expired') return 'slot_expired';
+  }
+  if (route === 'claim') {
+    if (status === 404 && c === 'slot_not_found') return 'slot_not_found';
+    if (status === 409 && c === 'already_claimed') return 'already_claimed';
+    if (status === 410 && c === 'slot_expired') return 'slot_expired';
+  }
+  return 'unexpected';
 }

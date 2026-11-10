@@ -335,7 +335,7 @@ Notes: as FLOW-SENDER. `pickDestination` is an effect the wrapper must run synch
 handler (sinks.md 2); the reducer only emits it. Initial checks include `webrtc_unavailable`; the wrapper runs
 `initialReceiverEffects` once at mount (`restoreLink` → `router.restoreLink`).
 
-- [ ] **NET-API** Typed HTTP client
+- [x] **NET-API** Typed HTTP client
 
 **Files:** Modify `web/src/net/api.ts`. Test: `web/src/net/api.test.ts`. Depends: FLOW-ERRORS.
 Notes: `fetch` is injected; every route sends `credentials: 'same-origin'` and JSON; status → `ErrorCode` table in
