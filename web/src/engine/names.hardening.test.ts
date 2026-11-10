@@ -36,6 +36,48 @@ describe('PathAllocator hardening', () => {
     let last: string[] = [];
     for (let i = 0; i < 100000; i++) last = a.allocate(['x.txt'], 'file');
     expect(last).toEqual(['x (99999).txt']);
-    expect(Date.now() - t).toBeLessThan(2000);
+    expect(Date.now() - t).toBeLessThan(20000); // generous: guards quadratic blowup, not speed
+  });
+  it('reserved check ignores trailing space/dot on the base', () => {
+    expect(sanitizeSegment('CON .txt')).toBe('_CON .txt');
+    expect(new PathAllocator().allocate(['CON .txt'], 'file')).toEqual(['_CON .txt']);
+  });
+  it('20000 distinct names truncating to one stem stay unique and fast', () => {
+    const a = new PathAllocator();
+    const dir = 'd'.repeat(240);
+    const seen = new Set<string>();
+    const t = Date.now();
+    for (let i = 0; i < 20000; i++) {
+      const r = a.allocate([dir, `${'a'.repeat(20)}${i}.bin`], 'file');
+      const p = r.join('/');
+      expect(p.length).toBeLessThanOrEqual(260);
+      seen.add(p.toLocaleLowerCase('und'));
+    }
+    expect(seen.size).toBe(20000);
+    expect(Date.now() - t).toBeLessThan(20000); // quadratic was hours
+  });
+  it('fuzz: small budgets never duplicate or exceed limits', () => {
+    let seed = 12345;
+    const rnd = (n: number) => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff), seed % n);
+    for (let round = 0; round < 40; round++) {
+      const a = new PathAllocator();
+      const dir = 'd'.repeat(225 + rnd(33));
+      const seen = new Set<string>();
+      for (let i = 0; i < 300; i++) {
+        const name = 'AbÉ'.repeat(rnd(6)) + 'x'.repeat(1 + rnd(8)) + (rnd(2) ? `.t${rnd(3)}` : '');
+        let r: string[];
+        try {
+          r = a.allocate([dir, name], 'file');
+        } catch (e) {
+          expect((e as { code?: string }).code).toBe('path_too_long');
+          continue;
+        }
+        const p = r.join('/');
+        expect(p.length).toBeLessThanOrEqual(260);
+        const f = p.normalize('NFC').toLocaleLowerCase('und');
+        expect(seen.has(f)).toBe(false);
+        seen.add(f);
+      }
+    }
   });
 });

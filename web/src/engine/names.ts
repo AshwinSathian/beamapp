@@ -39,7 +39,7 @@ function build(base: string, suffix: string, ext: string, maxBytes: number, maxU
     let c = fit(base, suffix, ext, maxBytes - pre, maxUnits - pre);
     if (c !== null && !suffix && !ext) c = c.replace(TRAIL, '') || null;
     if (c === null) return null;
-    if (pre === 0 && RESERVED.test(c.split('.')[0] as string)) continue; // refit with room for '_'
+    if (pre === 0 && RESERVED.test((c.split('.')[0] as string).replace(TRAIL, ''))) continue; // refit with room for '_'
     return pre ? '_' + c : c;
   }
   return null;
@@ -77,7 +77,7 @@ interface Node {
   name: string;
   isDir: boolean;
   kids: Map<string, Node>;
-  next: Map<string, number>; // per folded name: first suffix not yet tried
+  next: Map<string, number>; // per truncated stem+ext+digit width: first suffix not yet tried
 }
 const fold = (s: string) => s.normalize('NFC').toLocaleLowerCase('und');
 
@@ -106,15 +106,31 @@ export class PathAllocator {
 
     const prefix = out.length ? out.join('/').length + 1 : 0;
     const [base, ext] = splitExt(last);
-    const key = fold(last);
-    for (let n = dir.next.get(key) ?? 0; ; n++) {
-      const cand = build(base, n ? ` (${n})` : '', ext, P.manifest.maxNameBytes, MAX_PATH_UNITS - prefix);
-      if (cand === null) throw new SinkError('path_too_long');
-      if (!dir.kids.has(fold(cand))) {
-        dir.kids.set(fold(cand), { name: cand, isDir: kind === 'dir', kids: new Map(), next: new Map() });
-        dir.next.set(key, n + 1);
-        return [...out, cand];
+    const budget = (suffix: string) =>
+      build(base, suffix, ext, P.manifest.maxNameBytes, MAX_PATH_UNITS - prefix);
+    const take = (cand: string) => {
+      dir.kids.set(fold(cand), { name: cand, isDir: kind === 'dir', kids: new Map(), next: new Map() });
+      return [...out, cand];
+    };
+    const plain = budget('');
+    if (plain === null) throw new SinkError('path_too_long');
+    if (!dir.kids.has(fold(plain))) return take(plain);
+    // The counter is keyed by the truncated stem + ext + digit width (what actually yields the candidate), so distinct
+    // originals that truncate to the same stem share it. Uniqueness never depends on it: kids.has stays authoritative.
+    for (let d = 1; ; d++) {
+      const probe = budget(` (${'0'.repeat(d)})`);
+      if (probe === null) throw new SinkError('path_too_long');
+      const key = fold(probe);
+      const end = 10 ** d;
+      for (let n = Math.max(dir.next.get(key) ?? 0, end / 10); n < end; n++) {
+        const cand = budget(` (${n})`);
+        if (cand === null) throw new SinkError('path_too_long');
+        if (!dir.kids.has(fold(cand))) {
+          dir.next.set(key, n + 1);
+          return take(cand);
+        }
       }
+      dir.next.set(key, end);
     }
   }
 }
