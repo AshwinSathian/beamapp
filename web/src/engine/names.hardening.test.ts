@@ -1,6 +1,6 @@
 // ENG-NAMES hardening (security review round 2). Spec: docs/spec/sinks.md section 5.
 import { describe, expect, it } from 'vitest';
-import { PathAllocator, sanitizeSegment } from './names';
+import { MAX_PATH_UNITS, PathAllocator, sanitizeSegment } from './names';
 
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
@@ -36,7 +36,7 @@ describe('PathAllocator hardening', () => {
     let last: string[] = [];
     for (let i = 0; i < 100000; i++) last = a.allocate(['x.txt'], 'file');
     expect(last).toEqual(['x (99999).txt']);
-    expect(Date.now() - t).toBeLessThan(20000); // generous: guards quadratic blowup, not speed
+    expect(Date.now() - t).toBeLessThan(10000); // generous: guards quadratic blowup, not speed
   });
   it('reserved check ignores trailing space/dot on the base', () => {
     expect(sanitizeSegment('CON .txt')).toBe('_CON .txt');
@@ -79,5 +79,41 @@ describe('PathAllocator hardening', () => {
         seen.add(f);
       }
     }
+  });
+});
+
+describe('PathAllocator state and budget', () => {
+  const code = (f: () => unknown) => {
+    try {
+      f();
+    } catch (e) {
+      return (e as { code?: string }).code;
+    }
+  };
+  const long = ['a'.repeat(200), 'b'.repeat(200)];
+  it('a failed file leaves no parents behind', () => {
+    const a = new PathAllocator();
+    expect(code(() => a.allocate([...long, 'f'], 'file'))).toBe('path_too_long');
+    // deepest dir segment is truncated to fit (rule 5), never a 401-unit path
+    expect(a.allocate(long, 'dir').join('/').length).toBeLessThanOrEqual(MAX_PATH_UNITS);
+    expect(a.allocate(['a'.repeat(200)], 'dir')).toEqual(['a'.repeat(200)]);
+  });
+  it('existing dir entry is budget-checked', () => {
+    const a = new PathAllocator();
+    const p = a.allocate(['a'.repeat(200), 'b'.repeat(20), 'f'], 'file');
+    expect(p.join('/').length).toBeLessThanOrEqual(MAX_PATH_UNITS);
+    expect(a.allocate(['a'.repeat(200), 'b'.repeat(20)], 'dir').join('/').length).toBeLessThanOrEqual(
+      MAX_PATH_UNITS,
+    );
+  });
+  it('children follow a renamed directory', () => {
+    const a = new PathAllocator();
+    expect(a.allocate(['x'], 'file')).toEqual(['x']);
+    expect(a.allocate(['X'], 'dir')).toEqual(['X (1)']);
+    expect(a.allocate(['X', 'y'], 'file')).toEqual(['X (1)', 'y']);
+    expect(a.allocate(['x'], 'dir')).toEqual(['X (1)']);
+  });
+  it('empty segment list is bad_path', () => {
+    expect(code(() => new PathAllocator().allocate([], 'file'))).toBe('bad_path');
   });
 });

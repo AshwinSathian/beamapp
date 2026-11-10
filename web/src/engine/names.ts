@@ -3,8 +3,8 @@ import { SinkError } from './errors';
 import { P } from './params';
 
 // sinks.md 5 rules 3 and 5; not in params.json.
-const MAX_EXT_BYTES = 16;
-const MAX_PATH_UNITS = 260;
+export const MAX_EXT_BYTES = 16;
+export const MAX_PATH_UNITS = 260;
 
 const enc = new TextEncoder();
 const byteLen = (s: string) => enc.encode(s).length;
@@ -77,60 +77,81 @@ interface Node {
   name: string;
   isDir: boolean;
   kids: Map<string, Node>;
+  alias: Map<string, Node>; // folded original dir segment -> renamed dir node, so children follow the rename
   next: Map<string, number>; // per truncated stem+ext+digit width: first suffix not yet tried
 }
 const fold = (s: string) => s.normalize('NFC').toLocaleLowerCase('und');
+const mk = (name: string, isDir: boolean): Node => ({
+  name,
+  isDir,
+  kids: new Map(),
+  alias: new Map(),
+  next: new Map(),
+});
 
 /** sinks.md 5 rules 4-5. One per transfer. */
 export class PathAllocator {
-  private root: Node = { name: '', isDir: true, kids: new Map(), next: new Map() };
+  private root = mk('', true);
 
+  /** Nothing is committed unless the whole path fits, so a failed call leaves no state. */
   allocate(segments: string[], kind: 'file' | 'dir'): string[] {
+    if (segments.length === 0) throw new SinkError('bad_path');
+    const pending: Array<() => void> = [];
     let dir = this.root;
     const out: string[] = [];
-    for (const seg of segments.slice(0, -1)) {
-      let n = dir.kids.get(fold(seg));
-      if (!n) {
-        n = { name: seg, isDir: true, kids: new Map(), next: new Map() };
-        dir.kids.set(fold(seg), n);
-      } else if (!n.isDir) {
-        throw new SinkError('bad_path'); // a file already owns this folded name
+    segments.forEach((raw, i) => {
+      const isLast = i === segments.length - 1;
+      const asDir = !isLast || kind === 'dir';
+      const seg = raw.normalize('NFC');
+      const key = fold(seg);
+      const hit = asDir ? (dir.alias.get(key) ?? dir.kids.get(key)) : undefined;
+      const prefix = out.length ? out.join('/').length + 1 : 0;
+      if (hit?.isDir) {
+        if (prefix + hit.name.length > MAX_PATH_UNITS) throw new SinkError('path_too_long');
+        out.push(hit.name);
+        dir = hit;
+        return;
       }
-      out.push(n.name);
-      dir = n;
-    }
-    const last = (segments[segments.length - 1] as string).normalize('NFC');
-    const existing = dir.kids.get(fold(last));
-    // An explicit dir entry for a directory already created as a parent is the same directory.
-    if (kind === 'dir' && existing?.isDir) return [...out, existing.name];
-
-    const prefix = out.length ? out.join('/').length + 1 : 0;
-    const [base, ext] = splitExt(last);
-    const budget = (suffix: string) =>
-      build(base, suffix, ext, P.manifest.maxNameBytes, MAX_PATH_UNITS - prefix);
-    const take = (cand: string) => {
-      dir.kids.set(fold(cand), { name: cand, isDir: kind === 'dir', kids: new Map(), next: new Map() });
-      return [...out, cand];
-    };
-    const plain = budget('');
-    if (plain === null) throw new SinkError('path_too_long');
-    if (!dir.kids.has(fold(plain))) return take(plain);
-    // The counter is keyed by the truncated stem + ext + digit width (what actually yields the candidate), so distinct
-    // originals that truncate to the same stem share it. Uniqueness never depends on it: kids.has stays authoritative.
-    for (let d = 1; ; d++) {
-      const probe = budget(` (${'0'.repeat(d)})`);
-      if (probe === null) throw new SinkError('path_too_long');
-      const key = fold(probe);
-      const end = 10 ** d;
-      for (let n = Math.max(dir.next.get(key) ?? 0, end / 10); n < end; n++) {
-        const cand = budget(` (${n})`);
-        if (cand === null) throw new SinkError('path_too_long');
-        if (!dir.kids.has(fold(cand))) {
-          dir.next.set(key, n + 1);
-          return take(cand);
+      const [base, ext] = splitExt(seg);
+      const budget = (suffix: string) =>
+        build(base, suffix, ext, P.manifest.maxNameBytes, MAX_PATH_UNITS - prefix);
+      const parent = dir;
+      const node = mk('', asDir);
+      const take = (cand: string) => {
+        node.name = cand;
+        pending.push(() => {
+          parent.kids.set(fold(cand), node);
+          if (asDir && fold(cand) !== key) parent.alias.set(key, node);
+        });
+        out.push(cand);
+        dir = node;
+      };
+      const plain = budget('');
+      if (plain === null) throw new SinkError('path_too_long');
+      if (!parent.kids.has(fold(plain))) {
+        take(plain);
+        return;
+      }
+      // The counter is keyed by the truncated stem + ext + digit width (what actually yields the candidate), so distinct
+      // originals that truncate to the same stem share it. Uniqueness never depends on it: kids.has stays authoritative.
+      for (let d = 1; ; d++) {
+        const probe = budget(` (${'0'.repeat(d)})`);
+        if (probe === null) throw new SinkError('path_too_long');
+        const k = fold(probe);
+        const end = 10 ** d;
+        for (let n = Math.max(parent.next.get(k) ?? 0, end / 10); n < end; n++) {
+          const cand = budget(` (${n})`);
+          if (cand === null) throw new SinkError('path_too_long');
+          if (!parent.kids.has(fold(cand))) {
+            parent.next.set(k, n + 1);
+            take(cand);
+            return;
+          }
         }
+        parent.next.set(k, end);
       }
-      dir.next.set(key, end);
-    }
+    });
+    for (const f of pending) f();
+    return out;
   }
 }
