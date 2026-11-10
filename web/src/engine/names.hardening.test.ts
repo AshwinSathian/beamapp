@@ -128,10 +128,10 @@ describe('PathAllocator state and budget', () => {
     expect(b.allocate(['X (1)', 'a'], 'file')).toEqual(['X (1)', 'a']);
     expect(b.allocate(['X'], 'dir')).toEqual(['X (2)']);
   });
-  it('a failed call does not advance numbering', () => {
+  it('a rejected call commits no state', () => {
     const a = new PathAllocator();
     expect(a.allocate(['r.pdf'], 'file')).toEqual(['r.pdf']);
-    expect(code(() => a.allocate(['r.pdf', 'q'.repeat(250), 'z'.repeat(250)], 'file'))).toBeDefined();
+    expect(code(() => a.allocate(['r.pdf', 'q'.repeat(250), 'z'.repeat(250)], 'file'))).toBe('bad_path');
     expect(a.allocate(['r.pdf'], 'file')).toEqual(['r (1).pdf']);
   });
   it('children of a renamed parent share one directory', () => {
@@ -171,5 +171,11 @@ describe('PathAllocator state and budget', () => {
   });
   it('empty segment list is bad_path', () => {
     expect(code(() => new PathAllocator().allocate([], 'file'))).toBe('bad_path');
+  });
+  it.each(['', '.', '..', 'a/b', 'a\\b', 'C:x'])('allocate rejects raw segment %j', (seg) => {
+    expect(code(() => new PathAllocator().allocate([seg], 'file'))).toBe('bad_path');
+  });
+  it('drive prefix is rejected only on the first segment', () => {
+    expect(code(() => new PathAllocator().allocate(['ok', 'C:x'], 'file'))).not.toBe('bad_path');
   });
 });

@@ -81,7 +81,7 @@ export function splitAndSanitize(path: string): string[] {
 interface Node {
   name: string;
   isDir: boolean;
-  renamed?: true; // dir created under a collision-renamed name: reachable only through the alias map
+  renamed?: true; // dir whose allocated name differs from its original key: reachable only through the alias map
   kids: Map<string, Node>;
   alias: Map<string, Node>; // folded original dir segment -> renamed dir node, so children follow the rename
   next: Map<string, number>; // per truncated stem+ext+digit width: first suffix not yet tried
@@ -106,6 +106,17 @@ export class PathAllocator {
     let dir = this.root;
     const out: string[] = [];
     segments.forEach((raw, i) => {
+      // Input is already split/sanitised (splitAndSanitize). sanitizeSegment(raw) === raw is not enforced: allocate
+      // itself handles reserved names and NFD input (names.test.ts:108, names.hardening.test.ts 'con').
+      if (
+        raw === '' ||
+        raw === '.' ||
+        raw === '..' ||
+        /[/\\]/.test(raw) ||
+        (i === 0 && /^[A-Za-z]:/.test(raw))
+      ) {
+        throw new SinkError('bad_path');
+      }
       const isLast = i === segments.length - 1;
       const asDir = !isLast || kind === 'dir';
       const seg = raw.normalize('NFC');
@@ -126,7 +137,7 @@ export class PathAllocator {
       const plain = budget('');
       if (plain === null) throw new SinkError('path_too_long');
       const node = mk('', asDir);
-      // sinks.md 5 rule 4: only the last segment is deduped; a parent segment may not land on a file.
+      // sinks.md 5 rule 4: a parent segment may not land on a file (Q14); parents colliding with a renamed dir are deduped (Q15).
       if (!isLast && parent.kids.get(fold(plain)) && !parent.kids.get(fold(plain))?.isDir) {
         throw new SinkError('bad_path');
       }
