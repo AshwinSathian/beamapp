@@ -1,18 +1,106 @@
-const ni = (): never => {
-  throw new Error('not implemented: ENG-NAMES');
-};
+// sinks.md 5. Pure: no DOM.
+import { SinkError } from './errors';
+import { P } from './params';
+
+// sinks.md 5 rules 3 and 5; not in params.json.
+const MAX_EXT_BYTES = 16;
+const MAX_PATH_UNITS = 260;
+
+const enc = new TextEncoder();
+const byteLen = (s: string) => enc.encode(s).length;
+// eslint-disable-next-line no-control-regex
+const STRIP = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/g;
+const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+
+/** Split at the last dot (not a leading one): [base, ext incl. dot]. */
+function splitExt(name: string): [string, string] {
+  const i = name.lastIndexOf('.');
+  return i > 0 ? [name.slice(0, i), name.slice(i)] : [name, ''];
+}
+
+/** Drop code points from the end of base until base+suffix+ext fits both budgets; null if base would be empty. */
+function fit(base: string, suffix: string, ext: string, maxBytes: number, maxUnits: number): string | null {
+  const cps = Array.from(base);
+  const fixed = suffix + ext;
+  let bytes = byteLen(base) + byteLen(fixed);
+  let units = base.length + fixed.length;
+  while (cps.length > 0 && (bytes > maxBytes || units > maxUnits)) {
+    const c = cps.pop() as string;
+    bytes -= byteLen(c);
+    units -= c.length;
+  }
+  return cps.length > 0 ? cps.join('') + suffix + ext : null;
+}
 
 /** sinks.md 5 rule 2-3 for one segment. Never returns '' (empty becomes '_'). */
 export function sanitizeSegment(seg: string): string {
-  return ni();
+  let s = seg
+    .normalize('NFC')
+    .replace(STRIP, '')
+    .replace(/[<>:"|?*]/g, '_')
+    .replace(/[. ]+$/, '');
+  if (RESERVED.test(s.split('.')[0] as string)) s = '_' + s;
+  if (s === '') return '_';
+  if (byteLen(s) <= P.manifest.maxNameBytes) return s;
+  let [base, ext] = splitExt(s);
+  if (byteLen(ext) - 1 > MAX_EXT_BYTES) [base, ext] = [s, ''];
+  const out = fit(base, '', ext, P.manifest.maxNameBytes, Infinity);
+  // Truncation may expose a trailing dot or space; strip again (rule 2 intent).
+  return out === null ? '_' : ext ? out : out.replace(/[. ]+$/, '') || '_';
 }
+
 /** sinks.md 5 rule 1 then sanitizeSegment per segment. SinkError('bad_path') on '', '/x', '..', '.', '\\', 'C:'. */
 export function splitAndSanitize(path: string): string[] {
-  return ni();
+  const segs = path.split('/');
+  // '' covers empty path, leading '/', and 'a//b'.
+  if (
+    segs.some((s) => s === '' || s === '.' || s === '..' || s.includes('\\')) ||
+    /^[A-Za-z]:/.test(segs[0] as string)
+  ) {
+    throw new SinkError('bad_path');
+  }
+  return segs.map(sanitizeSegment);
 }
+
+interface Node {
+  name: string;
+  isDir: boolean;
+  kids: Map<string, Node>;
+}
+const fold = (s: string) => s.normalize('NFC').toLocaleLowerCase('und');
+
 /** sinks.md 5 rules 4-5. One per transfer. */
 export class PathAllocator {
+  private root: Node = { name: '', isDir: true, kids: new Map() };
+
   allocate(segments: string[], kind: 'file' | 'dir'): string[] {
-    return ni();
+    let dir = this.root;
+    const out: string[] = [];
+    for (const seg of segments.slice(0, -1)) {
+      let n = dir.kids.get(fold(seg));
+      if (!n) {
+        n = { name: seg, isDir: true, kids: new Map() };
+        dir.kids.set(fold(seg), n);
+      } else if (!n.isDir) {
+        throw new SinkError('bad_path'); // a file already owns this folded name
+      }
+      out.push(n.name);
+      dir = n;
+    }
+    const last = (segments[segments.length - 1] as string).normalize('NFC');
+    const existing = dir.kids.get(fold(last));
+    // An explicit dir entry for a directory already created as a parent is the same directory.
+    if (kind === 'dir' && existing?.isDir) return [...out, existing.name];
+
+    const prefix = out.length ? out.join('/').length + 1 : 0;
+    const [base, ext] = splitExt(last);
+    for (let n = 0; ; n++) {
+      const cand = fit(base, n ? ` (${n})` : '', ext, P.manifest.maxNameBytes, MAX_PATH_UNITS - prefix);
+      if (cand === null) throw new SinkError('path_too_long');
+      if (!dir.kids.has(fold(cand))) {
+        dir.kids.set(fold(cand), { name: cand, isDir: kind === 'dir', kids: new Map() });
+        return [...out, cand];
+      }
+    }
   }
 }

@@ -163,14 +163,14 @@ gate fails, the owner decides whether to pause M1 and change the spec.
   Check the `bad_chunk` range before `bad_final`.
 - [x] Step 3: PASS including `negative.json`. Step 4: Commit `engine: AEAD for data, control, signalling (ENG-AEAD)`.
 
-- [ ] **ENG-NAMES** Path sanitiser and allocator
+- [x] **ENG-NAMES** Path sanitiser and allocator
 
 **Files:** Modify `web/src/engine/names.ts`. Test: `web/src/engine/names.test.ts`. Depends: ENG-BYTES.
 
-- [ ] Step 1: `make test-task T=ENG-NAMES` → fails. Read the rule list at the top of the test file and sinks.md 5.
-- [ ] Step 2: Implement in the rule order of sinks.md 5. Truncation counts UTF-8 bytes and steps back to a code
+- [x] Step 1: `make test-task T=ENG-NAMES` → fails. Read the rule list at the top of the test file and sinks.md 5.
+- [x] Step 2: Implement in the rule order of sinks.md 5. Truncation counts UTF-8 bytes and steps back to a code
   point boundary; the 260 limit counts UTF-16 code units. Folding: `s.normalize('NFC').toLocaleLowerCase('und')`.
-- [ ] Step 3: PASS. Step 4: Commit `engine: name sanitiser (ENG-NAMES)`.
+- [x] Step 3: PASS. Step 4: Commit `engine: name sanitiser (ENG-NAMES)`.
 
 - [ ] **ENG-MANIFEST** Paging and assembly
 
