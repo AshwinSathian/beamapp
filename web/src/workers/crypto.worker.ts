@@ -20,6 +20,7 @@ import type { Channel, Clock, FileSink, SourceFile } from '../engine/io';
 import { paginate } from '../engine/manifest';
 import { FILE_FAIL_REASONS, type FileFailReason, type SealedSigMessage } from '../engine/messages';
 import { ReceiverEngine } from '../engine/receiver';
+import { P } from '../engine/params';
 import { SenderEngine } from '../engine/sender';
 import { AppError } from '../flows/errors';
 import {
@@ -57,6 +58,17 @@ function ownBuffer(b: Uint8Array): ArrayBuffer {
 type Rpc = RpcPeer<WorkerMethods, MainMethods, WorkerEvents, MainEvents>;
 
 /** Data-channel plumbing: the real channel is on the main thread, frames cross as transferred ArrayBuffers. */
+/** Seq rule of signalling.ts SeqGuard: check strictly-greater before open, commit only after a successful open. */
+class Guard {
+  private last = -1n;
+  check(seq: bigint): void {
+    if (seq <= this.last) throw new ProtocolError('replay');
+  }
+  commit(seq: bigint): void {
+    if (seq > this.last) this.last = seq;
+  }
+}
+
 class PortChannel implements Channel {
   private reported = 0;
   private since = 0;
@@ -94,6 +106,8 @@ class PortChannel implements Channel {
   buffered(bytes: number): void {
     this.reported = bytes;
     this.since = 0;
+    // io.ts: onDrain fires when bufferedAmount falls to the resume threshold or below.
+    if (bytes <= P.transfer.sendResumeBufferedBytes) this.drain?.();
   }
   drained(): void {
     this.drain?.();
@@ -120,9 +134,8 @@ class FileSource implements SourceFile {
     return Promise.resolve({ size: this.f.size, lastModified: this.f.lastModified });
   }
   async read(offset: number, length: number): Promise<Uint8Array> {
-    const b = new Uint8Array(await this.f.slice(offset, offset + length).arrayBuffer());
-    if (b.length !== length) throw new Error('short read');
-    return b;
+    // A length mismatch is left to the engine, which marks the file `changed` (sender.ts).
+    return new Uint8Array(await this.f.slice(offset, offset + length).arrayBuffer());
   }
 }
 
@@ -133,19 +146,28 @@ const failReason = (r: string): FileFailReason =>
 export function createWorkerHost(port: RpcPort): void {
   const rpc: Rpc = new RpcPeer<WorkerMethods, MainMethods, WorkerEvents, MainEvents>(port, {
     init: async (p) => {
+      live();
       if (p.kLink.length !== 16 || p.slotId.length !== 16) throw new RangeError('bad link or slot length');
-      s.kLink?.fill(0); // a replaced schedule is retired when the engine switches (attach)
+      s.kLink?.fill(0);
+      // A schedule no engine uses is retired now; one an engine still uses is retired when it switches (attach).
+      if (s.ks && s.ks !== s.attachedKs) {
+        retire(s.ks);
+        clearAeadKeyCache(); // Q13
+      }
+      const eph = await generateEphemeral();
+      live();
+      s.gen++;
+      s.guard = new Guard(); // a re-handshake restarts seq from 0 with a NEW guard
       Object.assign(s, {
         role: p.role,
         kLink: p.kLink.slice(),
         slotId: p.slotId.slice(),
         proto: p.proto,
-        eph: await generateEphemeral(),
+        eph,
         peerPk: undefined,
         ks: undefined,
         confirmed: false,
         sigSeq: 0n,
-        lastSeq: -1n,
       } satisfies Partial<State>);
       // Byte copies were taken above; the caller's arrays can be dropped.
       return {
@@ -159,6 +181,7 @@ export function createWorkerHost(port: RpcPort): void {
     },
 
     peerHello: async ({ d }) => {
+      live();
       if (!s.eph || !s.role || s.ks) throw new ProtocolError('bad_state');
       const f = decodeSig(d);
       if (f.kind !== 0 || f.msg.type !== 'hello') throw new ProtocolError('bad_kind');
@@ -180,13 +203,24 @@ export function createWorkerHost(port: RpcPort): void {
     },
 
     peerConfirm: async ({ d }) => {
+      live();
       if (!s.ks || !s.role) throw new ProtocolError('bad_state');
-      const f = decodeSig(d);
-      if (f.kind !== 0 || f.msg.type !== 'confirm') throw new ProtocolError('bad_kind');
+      const ks = s.ks;
       const peer: Role = s.role === 's' ? 'r' : 's';
-      // verifyConfirm compares with ctEqual (crypto.md 4).
-      if (!(await verifyConfirm(s.ks, peer, b64uDecode(f.msg.tag))))
-        throw new HandshakeError('confirm_failed');
+      try {
+        const f = decodeSig(d);
+        if (f.kind !== 0 || f.msg.type !== 'confirm') throw new ProtocolError('bad_kind');
+        // verifyConfirm compares with ctEqual (crypto.md 4).
+        if (!(await verifyConfirm(ks, peer, b64uDecode(f.msg.tag))))
+          throw new HandshakeError('confirm_failed');
+      } catch (e) {
+        // A failed confirm is terminal: no retry against the same keys (crypto.md 4).
+        s.engine?.cancel();
+        endSession();
+        throw e;
+      }
+      live();
+      if (s.ks !== ks) throw new ProtocolError('bad_state'); // re-initialised while verifying
       s.confirmed = true;
       s.eph = undefined; // the private key is no longer needed
       attach();
@@ -200,16 +234,21 @@ export function createWorkerHost(port: RpcPort): void {
       return { d: await sealSig(ks.keys[role === 's' ? 'sig/s2r' : 'sig/r2s'], slotId, dir, seq, msg) };
     },
 
+    // Behaves exactly like signalling.ts openSealedSig + SeqGuard (frontend.md 7); see Q48 for the follow-up switch.
     openSig: ({ d }) => {
       const { ks, role, slotId } = sealed();
-      // Serialised so check -> open -> commit is atomic per message (signalling.ts SeqGuard rule).
+      const { guard, gen } = s; // captured per call: a later init cannot make this commit into its schedule
+      // Serialised so check -> open -> commit is atomic per message.
       const run = s.openChain.then(async (): Promise<{ msg: SealedSigMessage }> => {
+        stale(gen);
+        if (b64uDecode(d)[0] !== 1) throw new ProtocolError('bad_kind'); // kind byte first
         const f = decodeSig(d);
         if (f.kind !== 1) throw new ProtocolError('bad_kind');
-        if (f.seq <= s.lastSeq) throw new ProtocolError('replay');
+        guard.check(f.seq);
         const dir = role === 's' ? 2 : 1;
         const msg = await openSig(ks.keys[role === 's' ? 'sig/r2s' : 'sig/s2r'], slotId, dir, f.seq, f.ct);
-        s.lastSeq = f.seq;
+        stale(gen); // never hand out a message once the session ended or was re-initialised
+        guard.commit(f.seq);
         return { msg };
       });
       s.openChain = run.then(
@@ -336,7 +375,9 @@ export function createWorkerHost(port: RpcPort): void {
     ks: KeySchedule | undefined;
     confirmed: boolean;
     sigSeq: bigint;
-    lastSeq: bigint;
+    guard: Guard;
+    gen: number;
+    ended: boolean;
     openChain: Promise<void>;
     engine: SenderEngine | ReceiverEngine | undefined;
     channel: PortChannel | undefined;
@@ -353,7 +394,9 @@ export function createWorkerHost(port: RpcPort): void {
     ks: undefined,
     confirmed: false,
     sigSeq: 0n,
-    lastSeq: -1n,
+    guard: new Guard(),
+    gen: 0,
+    ended: false,
     openChain: Promise.resolve(),
     engine: undefined,
     channel: undefined,
@@ -363,8 +406,17 @@ export function createWorkerHost(port: RpcPort): void {
 
   /** Sealed traffic and engines need a confirmed key schedule (crypto.md 4). */
   function sealed(): { ks: KeySchedule; role: Role; slotId: Uint8Array } {
+    live();
     if (!s.confirmed || !s.ks || !s.role || !s.slotId) throw new ProtocolError('bad_state');
     return { ks: s.ks, role: s.role, slotId: s.slotId };
+  }
+
+  /** One worker = one session: after done, error or cancel every method refuses (bad_state). */
+  function live(): void {
+    if (s.ended) throw new ProtocolError('bad_state');
+  }
+  function stale(gen: number): void {
+    if (s.ended || gen !== s.gen) throw new ProtocolError('bad_state');
   }
 
   /** Attach the engine to the open channel; a re-run handshake's confirmed schedule is passed as newKs (engine.md 6). */
@@ -375,7 +427,11 @@ export function createWorkerHost(port: RpcPort): void {
     const old = s.attachedKs;
     s.attachedTo = channel;
     s.attachedKs = ks;
-    engine.attach(channel, ks).catch(fail);
+    try {
+      engine.attach(channel, ks).catch(fail);
+    } catch (e) {
+      fail(e); // a synchronous throw (key schedule reused) is a failure, not an unhandled exception
+    }
     if (old && old !== ks) {
       retire(old);
       clearAeadKeyCache(); // Q13
@@ -383,17 +439,33 @@ export function createWorkerHost(port: RpcPort): void {
   }
 
   function fail(e: unknown): void {
+    if (s.ended) return;
     rpc.emit('error', toWireError(e));
     endSession();
   }
 
-  /** Q13: drop every cached CryptoKey and wipe the raw keys (after the engine's last frame). */
+  /**
+   * Q13: terminal. State is cleared BEFORE the keys are retired, so nothing can use a key that is about to be
+   * zero-filled; the engine keeps its own references for a last frame (a cancel). The channel is not closed here:
+   * the pipe still needs it to send that frame, and the main thread closes the RTCDataChannel.
+   */
   function endSession(): void {
-    clearAeadKeyCache();
-    if (s.ks) retire(s.ks);
-    if (s.attachedKs && s.attachedKs !== s.ks) retire(s.attachedKs);
+    if (s.ended) return;
+    const { ks, attachedKs } = s;
+    s.ended = true;
+    s.confirmed = false;
+    s.ks = undefined;
+    s.attachedKs = undefined;
+    s.engine = undefined;
+    s.channel = undefined;
+    s.attachedTo = undefined;
     s.eph = undefined;
+    s.peerPk = undefined;
     s.kLink?.fill(0);
+    s.kLink = undefined;
+    clearAeadKeyCache();
+    if (ks) retire(ks);
+    if (attachedKs && attachedKs !== ks) retire(attachedKs);
   }
 
   function retire(ks: KeySchedule): void {
@@ -403,10 +475,10 @@ export function createWorkerHost(port: RpcPort): void {
   }
 
   rpc.on('frameIn', ({ frame }) => {
-    s.channel?.in(frame);
+    if (frame instanceof ArrayBuffer) s.channel?.in(frame);
   });
   rpc.on('buffered', ({ bytes }) => {
-    s.channel?.buffered(bytes);
+    if (Number.isSafeInteger(bytes) && bytes >= 0) s.channel?.buffered(bytes);
   });
   rpc.on('drain', () => {
     s.channel?.drained();
@@ -423,7 +495,8 @@ class MainSink implements FileSink {
     private readonly fileIdx: number,
   ) {}
   async write(offset: number, data: Uint8Array): Promise<void> {
-    const buf = ownBuffer(data);
+    // A COPY is transferred: the engine owns `data` after write resolves and still reads its length (frontend.md 7).
+    const buf = data.slice().buffer;
     await this.rpc.call('sinkWrite', { fileIdx: this.fileIdx, offset, data: buf }, [buf]);
   }
   async close(): Promise<void> {

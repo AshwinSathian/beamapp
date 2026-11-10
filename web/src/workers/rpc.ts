@@ -11,6 +11,13 @@
 // the same class with the same code ('other' -> AppError('unexpected')). A request for an unknown method answers
 // kind 'protocol', code 'unknown_method'. Messages that do not
 // match the wire format are ignored. A response for an unknown id is ignored.
+//
+// Obligations of the main-thread side (task NET-PEER), because the worker cannot enforce them:
+//   - drop `frameOut` events that arrive after the data channel closed, until `channelOpened` resolves for the next one;
+//   - emit `buffered` after every send (the worker's bufferedAmount is the last report plus bytes sent since);
+//   - emit `drain` when the channel's bufferedamountlow fires, and `channelClosed` on close;
+//   - close the RTCDataChannel on the worker's `done` / `error` events and treat the worker as finished: one worker
+//     serves one session, every method then rejects `bad_state`.
 import { HandshakeError, ProtocolError, SinkError } from '../engine/errors';
 import { AppError, isErrorCode } from '../flows/errors';
 import type { CtrlManifest, FileFailReason, SealedSigMessage } from '../engine/messages';
@@ -40,6 +47,46 @@ export type Handlers<M extends MethodMap> = {
 
 type ErrKind = 'protocol' | 'handshake' | 'sink' | 'app' | 'other';
 const KINDS: readonly string[] = ['protocol', 'handshake', 'sink', 'app', 'other'];
+// Codes the engine and worker throw; anything else on the wire is untrusted and becomes AppError('unexpected').
+const PROTOCOL_CODES = [
+  'auth_failed',
+  'bad_chunk',
+  'bad_ctrl_header',
+  'bad_final',
+  'bad_flags',
+  'bad_kind',
+  'bad_length',
+  'bad_manifest',
+  'bad_message',
+  'bad_state',
+  'bad_type',
+  'bad_version',
+  'cancelled',
+  'commit_mismatch',
+  'declined',
+  'gap',
+  'premature_done',
+  'replay',
+  'short_frame',
+  'size_mismatch',
+  'too_large',
+  'unexpected_ctrl',
+  'unknown_ctrl',
+  'unknown_method',
+];
+const HANDSHAKE_CODES = ['bad_public_key', 'confirm_failed'];
+const SINK_CODES = [
+  'bad_offset',
+  'bad_path',
+  'cancelled',
+  'disk_full',
+  'path_too_long',
+  'permission',
+  'size_mismatch',
+  'too_large_for_browser',
+  'too_large_for_sink',
+  'write_failed',
+];
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
 
 /** Serialises by class, never the message (it may hold a file name or path). Also used for the worker `error` event. */
@@ -53,13 +100,14 @@ export function toWireError(e: unknown): { kind: ErrKind; code: string } {
 
 /** Rebuilds the same class. The wire is untrusted: an app code outside the catalog becomes 'unexpected'. */
 export function fromWireError(err: { kind: string; code: string }): Error {
+  const has = (list: readonly string[]): boolean => list.includes(err.code);
   switch (err.kind) {
     case 'protocol':
-      return new ProtocolError(err.code);
+      return has(PROTOCOL_CODES) ? new ProtocolError(err.code) : new AppError('unexpected');
     case 'handshake':
-      return new HandshakeError(err.code);
+      return has(HANDSHAKE_CODES) ? new HandshakeError(err.code) : new AppError('unexpected');
     case 'sink':
-      return new SinkError(err.code);
+      return has(SINK_CODES) ? new SinkError(err.code) : new AppError('unexpected');
     case 'app':
       return new AppError(isErrorCode(err.code) ? err.code : 'unexpected');
     default:
@@ -127,8 +175,20 @@ export class RpcPeer<
       const h = this.#handlers[m] as (p: unknown) => Promise<unknown>;
       this.#port.postMessage({ k: 'res', id, ok: true, v: await h(p) } satisfies RpcWire);
     } catch (e) {
-      this.#port.postMessage({ k: 'res', id, ok: false, err: toWireError(e) } satisfies RpcWire);
+      try {
+        this.#port.postMessage({ k: 'res', id, ok: false, err: toWireError(e) } satisfies RpcWire);
+      } catch {
+        // port gone; the caller's pending call is rejected by its own close()
+      }
     }
+  }
+
+  /** Rejects every pending call and stops listening (the other side is gone). */
+  close(): void {
+    this.#port.onmessage = null;
+    const pending = [...this.#pending.values()];
+    this.#pending.clear();
+    for (const p of pending) p.reject(new AppError('unexpected'));
   }
 
   call<K extends keyof Remote & string>(

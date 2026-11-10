@@ -466,7 +466,8 @@
         "go": [],
         "web": [
           "src/workers/rpc.test.ts",
-          "src/workers/crypto.worker.test.ts"
+          "src/workers/crypto.worker.test.ts",
+          "src/workers/crypto.worker.session.test.ts"
         ]
       }
     },
