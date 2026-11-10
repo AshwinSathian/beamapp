@@ -83,7 +83,8 @@
       "tests": {
         "go": [],
         "web": [
-          "src/engine/bytes.test.ts"
+          "src/engine/bytes.test.ts",
+          "src/engine/bytes.hardening.test.ts"
         ]
       }
     },

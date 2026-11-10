@@ -32,11 +32,17 @@ export function u64be(n: bigint | number): Uint8Array {
 
 const view = (b: Uint8Array) => new DataView(b.buffer, b.byteOffset, b.byteLength);
 
+const checkOff = (off: number) => {
+  if (!Number.isSafeInteger(off) || off < 0) throw new RangeError('offset must be a safe integer >= 0');
+};
+
 export function readU32be(b: Uint8Array, off: number): number {
+  checkOff(off);
   return view(b).getUint32(off);
 }
 
 export function readU64be(b: Uint8Array, off: number): bigint {
+  checkOff(off);
   return view(b).getBigUint64(off);
 }
 
@@ -69,6 +75,7 @@ export function ctEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 export function randomBytes(n: number): Uint8Array {
+  if (!Number.isSafeInteger(n) || n < 0) throw new RangeError('n must be a safe integer >= 0');
   const out = new Uint8Array(n);
   for (let i = 0; i < n; i += 65536) crypto.getRandomValues(out.subarray(i, Math.min(i + 65536, n)));
   return out;
