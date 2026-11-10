@@ -1,0 +1,14 @@
+[
+  {
+    "name": "initial JS (product.md budget: 80 KB gzipped)",
+    "path": "../server/internal/web/dist/assets/app-*.js",
+    "gzip": true,
+    "limit": "80 KB"
+  },
+  {
+    "name": "initial CSS",
+    "path": "../server/internal/web/dist/assets/*.css",
+    "gzip": true,
+    "limit": "16 KB"
+  }
+]

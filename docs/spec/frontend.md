@@ -1,0 +1,142 @@
+# Frontend application
+
+Status: locked. Visual design, components, screens, motion and copy are specified in `docs/design/` and are
+binding: build to the prototype in `design/prototype/`. This document covers structure and behaviour.
+
+Stack: Svelte 5 (runes only), TypeScript strict, Vite 8. No router library, no state library, no CSS framework,
+no component library. Runtime dependencies are exactly those in `web/package.json` `dependencies`.
+
+## 1. Source layout
+
+```
+web/src/
+  main.ts                    mount App, register service worker
+  app/router.ts              tiny history router (section 2)
+  app/env.ts                 capability detection shared by UI and sinks
+  flows/sender.ts            pure reducer: SenderState x SenderEvent -> SenderState (+ effects list)
+  flows/receiver.ts          pure reducer for the receiver
+  flows/*.test.ts            reducer tests (every transition, every error)
+  flows/sender.svelte.ts     runes wrapper: $state around the reducer, runs effects
+  flows/receiver.svelte.ts
+  net/api.ts                 typed fetch wrappers for server.md 2 (no retries except where stated)
+  net/signalling.ts          SignallingClient (section 4)
+  net/peer.ts                PeerLink: RTCPeerConnection + data channel + TURN fallback (engine.md 7)
+  workers/crypto.worker.ts   hosts the engine and the key schedule
+  workers/rpc.ts             typed request/response + event messages between main thread and worker
+  sinks/                     sinks.md
+  sw/sw.ts                   service worker (sinks.md 3)
+  engine/                    engine.md (pure)
+  ui/                        Svelte components (docs/design/components.md) and screens (docs/design/screens.md)
+  styles/                    tokens.css, base.css, fonts.css, motion.css (owned by the design system)
+```
+
+## 2. Routes
+
+| Path | Screen | Notes |
+|---|---|---|
+| `/` | Owner: Send home. Visitor: "This BeamApp belongs to someone else. Open the link they sent you." with a small "Owner sign in" link | `GET /api/session` decides |
+| `/login` | Owner sign-in | passphrase field, no username |
+| `/r/<slotId>` with `#<K_link>` | Receive | fragment read once, then `history.replaceState(null, '', location.pathname)` before any network call |
+| `/i/<inviteToken>` | Guest send (M2) | invite token in path, redeemed on Create |
+| `/invites` | Owner invites (M2) | |
+| anything else | Not found | |
+
+The router is a single `$state` holding the current path, updated on `popstate` and by `navigate(path)`.
+No hash routing (the hash carries `K_link`).
+
+## 3. Flows
+
+The two flows are explicit state machines. The reducers are pure and fully unit-tested; the `.svelte.ts`
+wrappers only hold state and run effects (network, worker, sinks). Components read state and dispatch events;
+they never call the network or the worker directly.
+
+Sender states: `pick → creating → sharing → handshaking → allowPrompt → connecting → offering → sending →
+done | partial | failed | cancelled`. Receiver states: `landing → claiming → handshaking → waitingAllow →
+connecting → reviewing → choosingDestination → receiving → done | failed | declined | cancelled`.
+
+User-visible stages map onto these: **Waiting** (everything before `sending`/`receiving`), **Sending** or
+**Receiving**, **Done**. Sub-text under the stage names the internal step in plain words (docs/design/copy.md).
+
+Each failed state carries an `ErrorCode` from the catalog in `docs/design/copy.md`; the UI renders the matching
+ErrorPanel with its recovery action. No raw error message ever reaches the screen.
+
+## 4. Net layer contracts
+
+```ts
+export class SignallingClient {
+  constructor(o: { origin: string; slotId: string; role: 's' | 'r'; token: string; proto: number; build: string });
+  connect(): Promise<{ peerPresent: boolean }>;
+  send(d: string): void;
+  onMessage(cb: (d: string) => void): void;
+  onPeer(cb: (present: boolean) => void): void;
+  onClosed(cb: (code: number, reason: string) => void): void;   // after rejoin attempts are exhausted
+  markActive(): void;
+  bye(reason: 'done' | 'cancel' | 'error'): void;
+}
+// Reconnect: on unexpected close, rejoin with the resume token after 250 ms, 500 ms, 1 s, 2 s, 4 s (then give up
+// within resumeTokenTtlMs). Messages sent while disconnected are queued in order and flushed on rejoin.
+
+export class PeerLink {
+  constructor(o: { role: 's' | 'r'; sendSignal: (msg: SealedSigMessage) => void; fetchTurn: () => Promise<RTCIceServer[]> });
+  handleSignal(msg: SealedSigMessage): Promise<void>;     // sdp, ice, needRelay
+  start(): Promise<void>;                                   // sender: create DC + offer; receiver: wait
+  readonly channel: Promise<RTCDataChannel>;                // resolves when the DC opens (and again after rebuild, via onRebuilt)
+  onPath(cb: (p: 'direct' | 'relayed') => void): void;
+  onRebuilt(cb: (dc: RTCDataChannel) => void): void;      // new PC + DC after a hard failure
+  close(): void;
+}
+```
+
+## 5. Rules that bind every component
+
+- Colours, sizes, radii, durations and easings only through tokens (`var(--b-*)`). No hex, no raw `px` for
+  type, no ad-hoc durations.
+- No static `style="..."` attributes (CSP, security.md 4). Use classes or `style:prop={...}`.
+- No `{@html}`. No `console.*` except `console.error('<fixed message>')`.
+- Every interactive element has an accessible name; focus is visible; keyboard works for every flow;
+  focus moves to the new stage heading on stage change; progress announces at most every 10%.
+- Progress and speed update at most once per animation frame, with tabular numerals.
+- Filenames render inside `<bdi>`.
+- Anything heavier than 5 KB gzipped that the first screen does not need (QR generator, zip, BLAKE3, QR
+  scanner) is loaded with dynamic `import()` when first needed.
+
+## 6. Mobile
+
+- Screen Wake Lock requested when sending or receiving starts, re-requested on `visibilitychange` to visible,
+  released on done.
+- While sending or receiving on a phone, a full-width banner says "Keep this screen open until it's done."
+- Leaving the page mid-transfer triggers `beforeunload` confirmation on desktop only.
+- On iOS the picker uses `<input type=file multiple>` without `webkitdirectory`; the sender screen shows
+  "Choose from Files to send originals" (product.md lossless contract).
+
+## 7. Contract additions (locked after the contract-test pass)
+
+The header comments of these files are part of the specification and hold the exact wording; tests encode them.
+
+- **Flows** (`flows/sender.ts`, `flows/receiver.ts`): reducers are pure `(state, event) → { state, effects }`; an
+  illegal event returns the same state object and no effects. Terminal effects run in a fixed order
+  (`cancelTransfer`, `releaseWakeLock`, `bye`), except sender `deny` and receiver `decline`. `pickDestination` runs
+  synchronously inside the Save click. Receiver: `failed(link_invalid)` is checked before `failed(in_app_browser)`;
+  `pickerCancelled` and `folderBlocked` return to `reviewing` (the latter with a notice); a text-only session goes
+  `connecting → done`; read-back `verified` results are accepted after `done`. Phase names match
+  `docs/design/screens.md` section 1; user-visible stages are Waiting → Connecting → Sending/Receiving → Done.
+- **Error mapping** (`flows/errors.ts`): `HandshakeError → confirm_failed`; `ProtocolError('declined'|'cancelled')
+  → cancelled_by_peer`; other `ProtocolError → unexpected`; `SinkError`: `disk_full`, `folder_blocked`,
+  `too_large_for_browser` keep their code, `permission → permission_denied`, others `→ write_failed`.
+  `AppError(code)` carries an `ErrorCode`.
+- **HTTP to ErrorCode** (`net/api.ts` header): 502/503/504/520–530 and network failure → `host_offline`;
+  `createSlot` 503 `capacity` → `rate_limited`; `/api/turn` 429 `slot_cap` and 503 `relay_disabled` →
+  `connect_failed_relay_off`; `createSlot` 401 → `session_expired` (owner) or `link_invalid` (invite).
+- **Signalling client** (`net/signalling.ts` header): close/err codes map through `closeToErrorCode`; 4001, 4004 and
+  4009 are fatal (no retry); `bad_token` on rejoin makes the next attempt a full `join`; `onPeer` fires on every
+  successful rejoin but not on the first connect; `SeqGuard` enforces strictly increasing sealed `seq`.
+- **ICE policy** (`net/peer.ts` header, extends engine.md 7): the disconnected-over-5 s restart is sender-only and
+  independent of relay; `failed` during a relay restart waits; `failed` after a restart rebuilds (sender only);
+  the path tag reports its first value immediately, then debounces changes by 2 s.
+- **Worker RPC** (`workers/rpc.ts`): typed `WorkerMethods`, `MainMethods`, `MainEvents`, `WorkerEvents`; errors keep
+  their class and code across the boundary; unknown method → `ProtocolError('unknown_method')`; sink calls go from
+  the worker to the main thread.
+- **Router** (`app/router.ts`): trailing `/` ignored; slot ids and invite tokens must be 22 base64url characters
+  (else `notFound`); a fragment that does not decode to 16 bytes gives `kLink: null` → `link_invalid`; any hash is
+  stripped; `popstate` ignores the hash.
+- **Env** (`app/env.ts`): `inAppName` gives the display name used in the `in_app_browser` copy's `{app}` placeholder.

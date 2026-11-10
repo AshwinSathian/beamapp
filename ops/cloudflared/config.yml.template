@@ -1,0 +1,21 @@
+# /usr/local/etc/beamapp/cloudflared.yml  (owner _beamapp, mode 0600)
+# Dedicated tunnel for BeamApp. Create once (as the owner, not root):
+#   cloudflared tunnel create beamapp
+#   cloudflared tunnel route dns beamapp beam.ashwinsathian.com
+# then copy ~/.cloudflared/<TUNNEL_UUID>.json to /usr/local/etc/beamapp/ (0600, _beamapp) and fill in below.
+tunnel: <TUNNEL_UUID>
+credentials-file: /usr/local/etc/beamapp/<TUNNEL_UUID>.json
+
+retries: 5
+grace-period: 120s
+
+ingress:
+  - hostname: beam.ashwinsathian.com
+    service: http://127.0.0.1:8791
+    originRequest:
+      connectTimeout: 10s
+      tcpKeepAlive: 30s
+      keepAliveConnections: 10
+      httpHostHeader: beam.ashwinsathian.com
+      # WebSockets (/ws) are proxied automatically. No caching or buffering on this hostname.
+  - service: http_status:404

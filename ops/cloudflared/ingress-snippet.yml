@@ -1,0 +1,11 @@
+# Alternative (not the default): add BeamApp to an EXISTING tunnel instead of a dedicated one.
+# Not recommended: a restart of that tunnel for another app would drop BeamApp signalling sockets, and the
+# other tunnels on this Mac run as LaunchAgents (stop when logged out). See docs/ops/hosting.md.
+# Insert above the catch-all `- service: http_status:404` of the chosen config.yml:
+  - hostname: beam.ashwinsathian.com
+    service: http://127.0.0.1:8791
+    originRequest:
+      connectTimeout: 10s
+      tcpKeepAlive: 30s
+      keepAliveConnections: 10
+      httpHostHeader: beam.ashwinsathian.com

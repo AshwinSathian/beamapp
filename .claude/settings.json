@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(make help)",
+      "Bash(make test:*)",
+      "Bash(make test-go:*)",
+      "Bash(make test-web:*)",
+      "Bash(make test-property:*)",
+      "Bash(make test-task:*)",
+      "Bash(make lint:*)",
+      "Bash(make verify:*)",
+      "Bash(make build:*)",
+      "Bash(make size:*)",
+      "Bash(make e2e:*)",
+      "Bash(go test:*)",
+      "Bash(go vet:*)",
+      "Bash(go build:*)",
+      "Bash(gofmt:*)",
+      "Bash(npx vitest:*)",
+      "Bash(npx eslint:*)",
+      "Bash(npx prettier:*)",
+      "Bash(npx playwright test:*)",
+      "Bash(npm run:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(make gate:*)",
+      "Bash(go get golang.org/x/crypto@v0.58.0)",
+      "Bash(go get golang.org/x/time@v0.16.0)",
+      "Bash(go mod tidy)"
+    ],
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git clean:*)",
+      "Bash(git checkout -- :*)",
+      "Bash(sudo:*)",
+      "Bash(launchctl:*)",
+      "Bash(dscl:*)",
+      "Bash(pmset:*)",
+      "Bash(cloudflared:*)",
+      "Bash(ops/scripts/install.sh:*)",
+      "Bash(npm install:*)",
+      "Bash(make vectors:*)",
+      "Bash(go get github.com/*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/guard-protected.py\""
+          }
+        ]
+      }
+    ]
+  }
+}

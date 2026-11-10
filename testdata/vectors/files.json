@@ -1,0 +1,288 @@
+{
+  "chunkPlaintext": 65496,
+  "comment": "crypto.md 6 and protocol.md 4. Plaintext byte at offset o of file i is (o*31 + i*7) & 0xff.",
+  "dataKeyHex": "52ee62f8e5351e243270073aec1b9096e4c05a0d7c9040d6459460be97678b14",
+  "files": [
+    {
+      "chunks": [
+        {
+          "aadHex": "6265616d2f76312f6461746101010100000000000000000000000000000000000000001066e1e7c9a268f19c81976f300fe8dd5e00000000000000010000000000000000",
+          "chunkIdx": 0,
+          "epoch": 0,
+          "frameHex": "010101000000000000000000000000000000000000000010140f29255d2913d4155ad4d7b6b4cb2c",
+          "frameLen": 40,
+          "frameSha256": "6a2c026e3678dd96bbbb7fc41ed01d711a07d21c68b34b2f1062888e56da2bfb",
+          "headerHex": "010101000000000000000000000000000000000000000010",
+          "isFinal": true,
+          "nonceHex": "000000000000000000000000",
+          "plaintextLen": 0
+        },
+        {
+          "aadHex": "6265616d2f76312f6461746101010100000000000000000700000000000000000000001066e1e7c9a268f19c81976f300fe8dd5e00000000000000010000000000000000",
+          "chunkIdx": 0,
+          "epoch": 7,
+          "frameHex": "010101000000000000000007000000000000000000000010f0772891628a45550b08fe29cd18b298",
+          "frameLen": 40,
+          "frameSha256": "7838a67d2afdc2f0fafffd02de034d18f7a90d4506f4ec685a99b673897088fb",
+          "headerHex": "010101000000000000000007000000000000000000000010",
+          "isFinal": true,
+          "nonceHex": "000000070000000000000000",
+          "plaintextLen": 0
+        }
+      ],
+      "fileIdHex": "66e1e7c9a268f19c81976f300fe8dd5e",
+      "fileIdx": 0,
+      "fileKeyHex": "e71219fb0343f604287648f77d2f17177e4394971e07e3384db5efda12e2be39",
+      "size": 0,
+      "totalChunks": 1
+    },
+    {
+      "chunks": [
+        {
+          "aadHex": "6265616d2f76312f6461746101010100000000010000000000000000000000000000001174b8a5629e5fc05d1217a2a4631d888900000000000000010000000000000001",
+          "chunkIdx": 0,
+          "epoch": 0,
+          "frameHex": "010101000000000100000000000000000000000000000011e5f9aba4e13d56ee96d0b195f4659f8f5d",
+          "frameLen": 41,
+          "frameSha256": "dad822b95b92bc36e5b8c454e52dbeeaafd52337d682718b6a18ccd68a45bb84",
+          "headerHex": "010101000000000100000000000000000000000000000011",
+          "isFinal": true,
+          "nonceHex": "000000000000000000000000",
+          "plaintextLen": 1
+        },
+        {
+          "aadHex": "6265616d2f76312f6461746101010100000000010000000700000000000000000000001174b8a5629e5fc05d1217a2a4631d888900000000000000010000000000000001",
+          "chunkIdx": 0,
+          "epoch": 7,
+          "frameHex": "010101000000000100000007000000000000000000000011f80354c5c6da40122fb44bc08364b831d4",
+          "frameLen": 41,
+          "frameSha256": "6a893009fcf0cea00ab98931e4d47d4de93e552e6bcf4e034defbe3dfc379435",
+          "headerHex": "010101000000000100000007000000000000000000000011",
+          "isFinal": true,
+          "nonceHex": "000000070000000000000000",
+          "plaintextLen": 1
+        }
+      ],
+      "fileIdHex": "74b8a5629e5fc05d1217a2a4631d8889",
+      "fileIdx": 1,
+      "fileKeyHex": "69bc7f8bdae70b896ba0186f5d52ced6c4f94fd49a15e94983100a73d02840d7",
+      "size": 1,
+      "totalChunks": 1
+    },
+    {
+      "chunks": [
+        {
+          "aadHex": "6265616d2f76312f6461746101010100000000020000000000000000000000000000ffe78a8d2f1aba6f8c017284466ddfee52b20000000000000001000000000000ffd7",
+          "chunkIdx": 0,
+          "epoch": 0,
+          "frameLen": 65535,
+          "frameSha256": "7b921ef14d51ccd353c7e5b9ddc3dc2067d41bce43d4f981f8ebbfd7ef284dd1",
+          "headerHex": "01010100000000020000000000000000000000000000ffe7",
+          "isFinal": true,
+          "nonceHex": "000000000000000000000000",
+          "plaintextLen": 65495
+        },
+        {
+          "aadHex": "6265616d2f76312f6461746101010100000000020000000700000000000000000000ffe78a8d2f1aba6f8c017284466ddfee52b20000000000000001000000000000ffd7",
+          "chunkIdx": 0,
+          "epoch": 7,
+          "frameLen": 65535,
+          "frameSha256": "04484d55f439bc2c85d5851afe8af32830f124aae05dc270d3efa77599528a40",
+          "headerHex": "01010100000000020000000700000000000000000000ffe7",
+          "isFinal": true,
+          "nonceHex": "000000070000000000000000",
+          "plaintextLen": 65495
+        }
+      ],
+      "fileIdHex": "8a8d2f1aba6f8c017284466ddfee52b2",
+      "fileIdx": 2,
+      "fileKeyHex": "bb9df3daba9e495bf6f50718168c925a741c0d1679ceb5da7d02409fa3aac397",
+      "size": 65495,
+      "totalChunks": 1
+    },
+    {
+      "chunks": [
+        {
+          "aadHex": "6265616d2f76312f6461746101010100000000030000000000000000000000000000ffe87457b419a3aa4c03ab96258685127c820000000000000001000000000000ffd8",
+          "chunkIdx": 0,
+          "epoch": 0,
+          "frameLen": 65536,
+          "frameSha256": "693a70e17b704a3544282343342f1e903950e40e99a8c095e5b0df07f26e72f4",
+          "headerHex": "01010100000000030000000000000000000000000000ffe8",
+          "isFinal": true,
+          "nonceHex": "000000000000000000000000",
+          "plaintextLen": 65496
+        },
+        {
+          "aadHex": "6265616d2f76312f6461746101010100000000030000000700000000000000000000ffe87457b419a3aa4c03ab96258685127c820000000000000001000000000000ffd8",
+          "chunkIdx": 0,
+          "epoch": 7,
+          "frameLen": 65536,
+          "frameSha256": "274ffccaf972da328c76a0308ec6f41c7ee6dc61c147f0e51504adc66fcde19a",
+          "headerHex": "01010100000000030000000700000000000000000000ffe8",
+          "isFinal": true,
+          "nonceHex": "000000070000000000000000",
+          "plaintextLen": 65496
+        }
+      ],
+      "fileIdHex": "7457b419a3aa4c03ab96258685127c82",
+      "fileIdx": 3,
+      "fileKeyHex": "1dc46789d1106a3b467ae5d08fe727c395b6488a4baaa1ca28b77a3246b7108d",
+      "size": 65496,
+      "totalChunks": 1
+    },
+    {
+      "chunks": [
+        {
+          "aadHex": "6265616d2f76312f6461746101010000000000040000000000000000000000000000ffe8cffa7491965be7fc32d33638c34360ef0000000000000002000000000000ffd9",
+          "chunkIdx": 0,
+          "epoch": 0,
+          "frameLen": 65536,
+          "frameSha256": "18a96e8cd06a666a70148c6a1567391d1852d5b914d04ed8f07b69f3e49288a5",
+          "headerHex": "01010000000000040000000000000000000000000000ffe8",
+          "isFinal": false,
+          "nonceHex": "000000000000000000000000",
+          "plaintextLen": 65496
+        },
+        {
+          "aadHex": "6265616d2f76312f64617461010101000000000400000000000000000000000100000011cffa7491965be7fc32d33638c34360ef0000000000000002000000000000ffd9",
+          "chunkIdx": 1,
+          "epoch": 0,
+          "frameHex": "010101000000000400000000000000000000000100000011b5c614a33b24d582570d61a5ced7123a94",
+          "frameLen": 41,
+          "frameSha256": "2a36baad36d20b99b21e597662436977630052fc9e17bed740fa92f28acac653",
+          "headerHex": "010101000000000400000000000000000000000100000011",
+          "isFinal": true,
+          "nonceHex": "000000000000000000000001",
+          "plaintextLen": 1
+        },
+        {
+          "aadHex": "6265616d2f76312f64617461010101000000000400000007000000000000000100000011cffa7491965be7fc32d33638c34360ef0000000000000002000000000000ffd9",
+          "chunkIdx": 1,
+          "epoch": 7,
+          "frameHex": "010101000000000400000007000000000000000100000011e1d1874d7f9a8e5b86d95bb875dfc0bd53",
+          "frameLen": 41,
+          "frameSha256": "93e28b57e7d7d88a662dea8d54b8db18eeea31301815ac3161f6f87416398136",
+          "headerHex": "010101000000000400000007000000000000000100000011",
+          "isFinal": true,
+          "nonceHex": "000000070000000000000001",
+          "plaintextLen": 1
+        }
+      ],
+      "fileIdHex": "cffa7491965be7fc32d33638c34360ef",
+      "fileIdx": 4,
+      "fileKeyHex": "04bf780b34b7ba3ce14bb1d333d1b71a316324d5eeee780ce4f68c6e501ad937",
+      "size": 65497,
+      "totalChunks": 2
+    },
+    {
+      "chunks": [
+        {
+          "aadHex": "6265616d2f76312f6461746101010000000000050000000000000000000000000000ffe8ea21d8ed5edf3bfe22cb4f9fc756e14200000000000000040000000000030d40",
+          "chunkIdx": 0,
+          "epoch": 0,
+          "frameLen": 65536,
+          "frameSha256": "39006220bb409617abc258855a3ca75a9b9ed74cec1b3cea2e92f80f0f1546e2",
+          "headerHex": "01010000000000050000000000000000000000000000ffe8",
+          "isFinal": false,
+          "nonceHex": "000000000000000000000000",
+          "plaintextLen": 65496
+        },
+        {
+          "aadHex": "6265616d2f76312f6461746101010000000000050000000000000000000000010000ffe8ea21d8ed5edf3bfe22cb4f9fc756e14200000000000000040000000000030d40",
+          "chunkIdx": 1,
+          "epoch": 0,
+          "frameLen": 65536,
+          "frameSha256": "010523bb767defcc01dd34d6a05cb439508ee7a6c27890b3ee668794e9efbff8",
+          "headerHex": "01010000000000050000000000000000000000010000ffe8",
+          "isFinal": false,
+          "nonceHex": "000000000000000000000001",
+          "plaintextLen": 65496
+        },
+        {
+          "aadHex": "6265616d2f76312f6461746101010000000000050000000000000000000000020000ffe8ea21d8ed5edf3bfe22cb4f9fc756e14200000000000000040000000000030d40",
+          "chunkIdx": 2,
+          "epoch": 0,
+          "frameLen": 65536,
+          "frameSha256": "5fe36517ebeecb15af151f15b652b6c31bc46c09742e2513c6b45713079e8c9e",
+          "headerHex": "01010000000000050000000000000000000000020000ffe8",
+          "isFinal": false,
+          "nonceHex": "000000000000000000000002",
+          "plaintextLen": 65496
+        },
+        {
+          "aadHex": "6265616d2f76312f64617461010101000000000500000000000000000000000300000dc8ea21d8ed5edf3bfe22cb4f9fc756e14200000000000000040000000000030d40",
+          "chunkIdx": 3,
+          "epoch": 0,
+          "frameLen": 3552,
+          "frameSha256": "4d8899535a24ca177472d50cae91cdfc2fdaf8424c8b48abb3da4c6a8a4e43af",
+          "headerHex": "010101000000000500000000000000000000000300000dc8",
+          "isFinal": true,
+          "nonceHex": "000000000000000000000003",
+          "plaintextLen": 3512
+        },
+        {
+          "aadHex": "6265616d2f76312f64617461010101000000000500000007000000000000000300000dc8ea21d8ed5edf3bfe22cb4f9fc756e14200000000000000040000000000030d40",
+          "chunkIdx": 3,
+          "epoch": 7,
+          "frameLen": 3552,
+          "frameSha256": "c09c5d35e2048c84a3df7249ca14b292d1728a02720a3b6f4a8acecc93464541",
+          "headerHex": "010101000000000500000007000000000000000300000dc8",
+          "isFinal": true,
+          "nonceHex": "000000070000000000000003",
+          "plaintextLen": 3512
+        }
+      ],
+      "fileIdHex": "ea21d8ed5edf3bfe22cb4f9fc756e142",
+      "fileIdx": 5,
+      "fileKeyHex": "f45f587dd7e145aa5f383c8eb4cbae904e31b7a212070a5d05c404eb3ac10da4",
+      "size": 200000,
+      "totalChunks": 4
+    }
+  ],
+  "largeFile": {
+    "aadHex": "6265616d2f76312f646174610101010000000003000000020000000000012a3400008a305d5ead1a36c99a33480f0586cba48a240000000000012a35000000012a05f200",
+    "chunkIdx": 76340,
+    "epoch": 2,
+    "fileIdHex": "5d5ead1a36c99a33480f0586cba48a24",
+    "fileIdx": 3,
+    "headerHex": "0101010000000003000000020000000000012a3400008a30",
+    "nonceHex": "000000020000000000012a34",
+    "size": 5000000000,
+    "totalChunks": 76341
+  },
+  "totalChunksTable": [
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      1
+    ],
+    [
+      65495,
+      1
+    ],
+    [
+      65496,
+      1
+    ],
+    [
+      65497,
+      2
+    ],
+    [
+      130992,
+      2
+    ],
+    [
+      130993,
+      3
+    ],
+    [
+      9007199254740991,
+      137522890784
+    ]
+  ]
+}

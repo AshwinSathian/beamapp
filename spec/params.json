@@ -1,0 +1,85 @@
+{
+  "$comment": "Single source of truth for every protocol and limit value. Imported by web (TypeScript) and embedded by server (Go). Change a value here, never in code. docs/spec/parameters.md explains each one.",
+  "protocol": {
+    "version": 1,
+    "minAcceptedVersion": 1
+  },
+  "frame": {
+    "headerLen": 24,
+    "tagLen": 16,
+    "chunkPlaintext": 65496,
+    "maxMessage": 65536,
+    "ctrlMaxPlaintext": 65496
+  },
+  "transfer": {
+    "windowChunks": 256,
+    "ackEveryChunks": 16,
+    "ackEveryMs": 100,
+    "sendPauseBufferedBytes": 4194304,
+    "sendResumeBufferedBytes": 1048576,
+    "sourceRecheckChunks": 256,
+    "encryptInFlight": 4,
+    "etaWindowMs": 5000,
+    "turnFallbackAfterMs": 2500,
+    "textMaxBytes": 32768
+  },
+  "manifest": {
+    "pageMaxEntries": 200,
+    "pageMaxBytes": 49152,
+    "maxEntries": 100000,
+    "maxDepth": 32,
+    "maxNameBytes": 255,
+    "maxPathBytes": 1024,
+    "maxFileSize": 9007199254740991
+  },
+  "sink": {
+    "swHighWaterBytes": 4194304,
+    "swKeepAliveMs": 10000,
+    "blobMaxBytesDesktop": 1073741824,
+    "blobMaxBytesIOS": 314572800,
+    "zip64WarnBytes": 4294967295
+  },
+  "signalling": {
+    "maxMessageBytes": 16384,
+    "queuePerSlot": 32,
+    "pingMs": 25000,
+    "pongTimeoutMs": 10000,
+    "writeTimeoutMs": 15000,
+    "resumeTokenTtlMs": 120000
+  },
+  "slot": {
+    "createdTtlMs": 900000,
+    "waitingTtlMs": 900000,
+    "pairedIdleMs": 120000,
+    "hardCapMs": 14400000,
+    "janitorEveryMs": 30000,
+    "globalMax": 200,
+    "perIpMax": 5
+  },
+  "rate": {
+    "createPerMinPerIp": 10,
+    "claimJoinPerMinPerIp": 30,
+    "loginFailuresPer15MinPerIp": 5,
+    "loginGlobalPerHourBeforeDelay": 60,
+    "loginGlobalDelayMs": 10000,
+    "inviteRedeemPerHourPerIp": 5,
+    "turnPerMinPerIp": 10
+  },
+  "turn": {
+    "credentialTtlSec": 21600,
+    "maxMintsPerPeerPerSlot": 2,
+    "dailyMintCap": 200,
+    "billingAlertGbPerMonth": 800
+  },
+  "auth": {
+    "sessionTtlMs": 43200000,
+    "argon2MemoryKiB": 65536,
+    "argon2Time": 3,
+    "argon2Threads": 1,
+    "inviteTtlMs": 86400000
+  },
+  "server": {
+    "readHeaderTimeoutMs": 5000,
+    "drainMs": 120000
+  }
+}

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- BeamApp server. LaunchDaemon (not LaunchAgent): runs without a logged-in user, so it survives reboots
+     and logouts. Installed to /Library/LaunchDaemons by ops/scripts/install.sh (root:wheel, 0644).
+     No secrets in this file: /Library/LaunchDaemons is world-readable. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.beamapp.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/beamapp</string>
+    <string>serve</string>
+    <string>-config</string>
+    <string>/usr/local/etc/beamapp/config.json</string>
+  </array>
+  <key>UserName</key>
+  <string>_beamapp</string>
+  <key>GroupName</key>
+  <string>_beamapp</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <!-- SIGTERM drain is 120 s (params.server.drainMs); give it 130 s before SIGKILL. -->
+  <key>ExitTimeOut</key>
+  <integer>130</integer>
+  <key>ProcessType</key>
+  <string>Interactive</string>
+  <key>WorkingDirectory</key>
+  <string>/usr/local/etc/beamapp</string>
+  <key>StandardOutPath</key>
+  <string>/var/log/beamapp/server.log</string>
+  <key>StandardErrorPath</key>
+  <string>/var/log/beamapp/server.log</string>
+  <key>SoftResourceLimits</key>
+  <dict>
+    <key>NumberOfFiles</key>
+    <integer>4096</integer>
+  </dict>
+</dict>
+</plist>

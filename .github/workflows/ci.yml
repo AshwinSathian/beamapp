@@ -1,0 +1,68 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - run: go vet ./...
+      - run: test -z "$(gofmt -l server spec tools)"
+      - run: go test -race -count=1 ./...
+      - run: go test ./server/internal/signal -run='^$' -fuzz=Fuzz -fuzztime=30s
+
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: npm ci
+      - run: npx eslint . --max-warnings 0
+      - run: npx prettier --check .
+      - run: npm run typecheck
+      - run: npx vitest run --project unit
+      - run: npx vitest run --project property
+        env: { FC_RUNS: '200' }
+      - run: npm run build && npx size-limit
+
+  e2e:
+    needs: [go, web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.mod }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: web/package-lock.json }
+      - run: cd web && npm ci && npx playwright install --with-deps chromium firefox
+      - run: cd web && npx playwright test --project=chromium --project=firefox
+        env: { CI: '1' }
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: playwright-report, path: web/playwright-report }
+
+  # Safari/WebKit and the real-device rows run on the owner's Mac (docs/testing.md 3).
+  # Register it as a self-hosted runner with the label `mac` to enable this job.
+  e2e-mac:
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    needs: [go, web]
+    runs-on: [self-hosted, mac]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd web && npm ci && npx playwright test --project=webkit

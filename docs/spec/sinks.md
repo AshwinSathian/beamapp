@@ -1,0 +1,147 @@
+# Receiver sinks
+
+Status: locked. A sink turns decrypted chunks into a file on the receiver's device. The engine calls the
+`FileSink` interface (engine.md 2) with strictly increasing, contiguous offsets, one file at a time. Code lives
+in `web/src/sinks/`. No sink ever stages a copy in OPFS, and no sink silently buffers a whole file in memory.
+
+## 1. Choosing a sink
+
+`web/src/sinks/select.ts`:
+
+```ts
+export type SinkKind = 'fsa-file' | 'fsa-dir' | 'sw-stream' | 'sw-zip' | 'blob' | 'refuse';
+export interface SinkCapabilities { fsa: boolean; swStream: boolean; inAppBrowser: boolean; ios: boolean }
+export function detectCapabilities(): Promise<SinkCapabilities>;
+export function chooseSink(c: SinkCapabilities, m: { fileCount: number; hasDirs: boolean; totalBytes: number; maxFileBytes: number }): { kind: SinkKind; reason?: string };
+```
+
+Rules, first match wins:
+
+1. `inAppBrowser` → `refuse` (show "Open in your browser").
+2. `fsa` and one file and no dirs → `fsa-file` (`showSaveFilePicker`).
+3. `fsa` → `fsa-dir` (`showDirectoryPicker`). The receiver also sees a secondary "Download as .zip" button,
+   which switches to `sw-zip` when `swStream`.
+4. `swStream` and one file → `sw-stream`.
+5. `swStream` → `sw-zip`.
+6. `maxFileBytes <= blob cap` (`sink.blobMaxBytesIOS` on iOS, `sink.blobMaxBytesDesktop` elsewhere) → `blob`,
+   one file at a time.
+7. Otherwise `refuse` with "Too large for this browser. Open the link on a computer."
+
+The sender is told the receiver's sink kind and any cap before data flows (it is implicit in `accept` vs
+`decline`; the receiver UI explains). `detectCapabilities`:
+
+- `fsa`: `'showSaveFilePicker' in window && 'showDirectoryPicker' in window` and not iOS/Android.
+- `swStream`: `navigator.serviceWorker.controller !== null` after registration, and a round-trip ping to the
+  worker succeeds within 1 s.
+- `inAppBrowser`: feature tests first (no `serviceWorker`, downloads unsupported), then user-agent patterns for
+  WhatsApp, Instagram, Facebook, Messenger, Line, Snapchat, TikTok, WeChat, Telegram, Twitter/X, LinkedIn and
+  Android `; wv)` WebViews.
+- `ios`: `/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)`.
+
+## 2. File System Access sinks
+
+- The picker is called synchronously inside the Save button's click handler, before any `await`, because
+  transient user activation expires after about 5 s. Nothing else may run first.
+- `fsa-file`: `showSaveFilePicker({ suggestedName })` with the sanitised name.
+- `fsa-dir`: `showDirectoryPicker({ mode: 'readwrite', id: 'beamapp-receive' })`. If the browser rejects the
+  folder as sensitive (Downloads, Desktop, Documents roots in Chrome), show "Chrome can't save straight into
+  this folder. Choose or create a folder inside it." and re-open the picker on the next click.
+- One `FileSystemWritableFileStream` per file, opened with `createWritable()` (never `keepExistingData: true`,
+  which copies the whole file into a `.crswap` first). Writes use `{ type: 'write', position, data }`.
+- `close()` can take seconds on large files while Chrome scans them. The UI shows "Finalising…" for that file.
+- `abort()` calls `writable.abort()` and then `removeEntry` for the partial file.
+- Folders: create directories from the manifest (including empty ones) with `getDirectoryHandle(name, {create:true})`.
+- Errors: `QuotaExceededError` → `SinkError('disk_full')`; `NotAllowedError` → `SinkError('permission')`;
+  a `TypeError` on a name Chrome refuses (`.lnk`, `desktop.ini` and similar) → rename with a `_` prefix and
+  retry once.
+
+## 3. Service-worker stream sinks
+
+`web/src/sw/sw.ts` (served at `/sw.js`, scope `/`) and `web/src/sinks/swstream.ts`.
+
+Protocol between page and worker over a `MessageChannel`:
+
+| Page to worker | Worker to page |
+|---|---|
+| `{t:'open', id, filename, size?}` (size only for single files) | `{t:'ready', id}` |
+| `{t:'chunk', id, data}` (`data` is a transferred `ArrayBuffer`) | `{t:'credit', id, bytes}` when the stream pulls |
+| `{t:'end', id}` | `{t:'closed', id}` after the browser finished reading |
+| `{t:'error', id}` | `{t:'cancelled', id}` if the user cancelled the download |
+| `{t:'ping'}` every `sink.swKeepAliveMs` | `{t:'pong'}` |
+
+- The page opens a hidden iframe or navigates an anchor with `download` to `/_stream/<id>`, `id` = b64u of 16
+  random bytes, single use.
+- The worker answers with a `ReadableStream` with `highWaterMark: sink.swHighWaterBytes` (pull-based). The
+  page only sends chunks it has credit for, which back-pressures the engine through `FileSink.write`.
+- Response headers, fixed, never derived from the sender's file type:
+
+```
+Content-Type: application/octet-stream
+Content-Disposition: attachment; filename*=UTF-8''<percent-encoded sanitised name>
+X-Content-Type-Options: nosniff
+Content-Security-Policy: sandbox; default-src 'none'
+Cache-Control: no-store
+Content-Length: <size>        (single files only)
+```
+
+- A second request for the same id gets `410`. Range requests get `416`. Unknown ids get `404`.
+- On `{t:'error'}` the worker calls `controller.error()` so the browser marks the download failed instead of
+  leaving a truncated file that looks complete.
+- The worker never calls `skipWaiting()` while a stream is open. It answers `{t:'busy'}` queries from new
+  versions; `clients.claim()` only on first install.
+- If `navigator.serviceWorker.controller` is null (first visit before activation, hard reload, private mode
+  without workers), the page reloads once after registration; if still null, `swStream` is false.
+
+`sw-zip`: `client-zip`'s `downloadZip` fed by an async generator of `{ name, lastModified, input: ReadableStream }`
+per manifest file, plus directory entries (names ending in `/`) for empty folders, then piped into the same
+stream mechanism with filename `BeamApp <yyyy-mm-dd hh.mm>.zip`. Store only, no compression. When
+`totalBytes > sink.zip64WarnBytes`, the save screen warns: "This archive is larger than 4 GB. If your Mac's
+Archive Utility can't open it, use The Unarchiver or 7-Zip." and offers per-file downloads instead.
+
+## 4. Blob sink
+
+Last resort, single files at most the cap in `sink.blob*`. Chunks accumulate in an array of `Uint8Array`
+parts; `close()` builds a `Blob` and clicks an anchor with `download`; the object URL is revoked after 60 s.
+The cap is checked before `accept`, never discovered mid-transfer.
+
+## 5. Name sanitiser (`web/src/engine/names.ts`)
+
+Applied to every path from the manifest before any sink sees it.
+
+1. Split on `/`. Reject (`SinkError('bad_path')`) an empty path, a leading `/`, an empty segment (`a//b`), any
+   `..` or `.` segment, a segment containing `\`, a first segment like `C:`.
+2. Per segment: NFC normalise; remove C0/C1 control characters, DEL (U+007F) and the bidi controls U+202A–U+202E and
+   U+2066–U+2069; replace each of `< > : " | ? *` with `_`; strip trailing dots and spaces; if the
+   remaining base name (before the first `.`) case-insensitively equals `CON PRN AUX NUL COM1–COM9 LPT1–LPT9`,
+   prefix `_`; if empty, use `_`.
+3. Truncate each segment to 255 UTF-8 bytes without splitting a code point, keeping the extension (the text
+   after the last `.`) when it is at most 16 bytes.
+4. Parent directory segments are shared case-insensitively: the first spelling seen wins and later paths reuse
+   it. Only the last segment is deduped. `PathAllocator` dedupes per directory by the NFC + `toLocaleLowerCase('und')` form: the second `Report.pdf`
+   becomes `Report (1).pdf`, the third `Report (2).pdf`. A file and a directory with the same folded name also
+   collide.
+5. Full path (segments joined with `/`, measured in UTF-16 code units) longer than 260: truncate the deepest segment's base name further; if impossible,
+   `SinkError('path_too_long')` and the file fails with a clear message.
+
+Filenames are always rendered in the UI inside `<bdi>`.
+
+## 6. Read-back verification (optional, FSA only)
+
+When the receiver ticks "Verify after saving" (off by default; only offered on FSA sinks), the sender computes
+a BLAKE3 digest per file with `hash-wasm` while reading and sends them in `done`. After `close()`, the receiver
+re-reads each file through `getFile()` in 4 MiB slices, hashes it, and compares. The result is shown per file
+as "Verified" or "Didn't match. Send it again." This is the only place the word "Verified" appears.
+
+## 7. Contract additions (locked after the contract-test pass; file headers hold exact wording)
+
+- `chooseSink`: rule 4 (`sw-stream`) also requires no dirs (one file plus dirs → `sw-zip`); rule 6 (`blob`) applies
+  only to one file with no dirs; several files with neither FSA nor a service worker → `refuse` with
+  `too_large_for_browser`. `reason` is `'in_app_browser' | 'too_large_for_browser'`. `detectCapabilities` takes
+  injected `{ env, hasController, pingWorker, timeoutMs }`.
+- Every sink rejects a non-contiguous offset with `SinkError('bad_offset')`.
+- FSA: a second `TypeError` on the same name is `SinkError('bad_path')`; `SecurityError` maps to `permission`.
+- Service worker: non-GET requests to `/_stream/*` get 405; a `busy` reply answers version checks; each stream has
+  its own `MessagePort`, sent with `open`. Testable core in `sw/streams.ts`, thin shell in `sw/sw.ts`.
+- Blob: `SinkError('size_mismatch')` if the bytes written differ from the declared size at `close()`.
+- Zip: aborting any entry aborts the whole archive (`write_failed`); entry names join sanitised segments with `/`;
+  directory entries end with `/`.

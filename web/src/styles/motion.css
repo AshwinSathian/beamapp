@@ -1,0 +1,130 @@
+/* Motion language (docs/design/motion.md). Transform and opacity only. Every rule here has a reduced-motion
+   fallback: the duration tokens collapse to 0 in tokens.css, and loops stop at the bottom of this file. */
+
+/* ---------- Arrival: parts of a screen rise once, staggered. Set --i (0,1,2...) per element. ---------- */
+[data-reveal] {
+  animation: b-rise var(--b-dur-reveal) var(--b-ease-out) both;
+  animation-delay: calc(var(--i, 0) * var(--b-stagger));
+}
+
+@keyframes b-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--b-rise));
+  }
+}
+
+/* ---------- The beam draws across from the sender side when a screen arrives. ---------- */
+.b-beam-draw {
+  transform-origin: left center;
+  animation: b-beam-draw var(--b-dur-beam) var(--b-ease-out) both;
+}
+
+[dir='rtl'] .b-beam-draw {
+  transform-origin: right center;
+}
+
+@keyframes b-beam-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* ---------- Waiting: a short glint travels along the empty track (the spinner-free loading pattern). ---------- */
+.b-glint {
+  animation: b-glint 1600ms var(--b-ease-out) infinite;
+}
+
+@keyframes b-glint {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(calc(var(--track-w, 600px)));
+    opacity: 0;
+  }
+}
+
+/* ---------- Arrival pulse: the receiver node lands once when a transfer completes. ---------- */
+.b-arrive {
+  animation: b-arrive var(--b-dur-reveal) var(--b-ease-spring) both;
+}
+
+@keyframes b-arrive {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.8);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* ---------- Sheet and dialog ---------- */
+@keyframes b-sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes b-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+@keyframes b-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- Press and hover feedback, shared by every pressable control ---------- */
+.b-press {
+  transition:
+    transform var(--b-dur-instant) var(--b-ease-out),
+    background-color var(--b-dur-fast) var(--b-ease-out),
+    border-color var(--b-dur-fast) var(--b-ease-out),
+    color var(--b-dur-fast) var(--b-ease-out);
+}
+
+@media (hover: hover) {
+  .b-press:hover:not(:disabled) {
+    transform: translateY(-2px);
+  }
+}
+
+.b-press:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
+
+/* ---------- Reduced motion: no travel, no loops. Content is always visible. ---------- */
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal],
+  .b-beam-draw,
+  .b-arrive {
+    animation: none;
+  }
+
+  .b-glint {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .b-press,
+  .b-press:hover,
+  .b-press:active {
+    transform: none !important;
+  }
+}

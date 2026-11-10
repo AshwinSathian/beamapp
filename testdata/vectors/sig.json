@@ -1,0 +1,77 @@
+{
+  "badKind": [
+    "Ant9",
+    "_w"
+  ],
+  "comment": "crypto.md 5, protocol.md 3. d strings are exact. seq is a decimal string.",
+  "plain": [
+    {
+      "d": "AHsidHlwZSI6ImhlbGxvIiwicGsiOiJCRnlqZUlVYXozS29DbURyZnBqeG5WUElsTkdobjdjWUFGNXFQWmd5Y0pRQ3lQT0NHY0tvVFVHbWdYTjZzaW1DMWFQWWhjQ3FLSVdhdjIwRUlpSE1xMWsiLCJwcm90byI6MSwiYnVpbGQiOiJ0ZXN0LWJ1aWxkIn0",
+      "json": "{\"type\":\"hello\",\"pk\":\"BFyjeIUaz3KoCmDrfpjxnVPIlNGhn7cYAF5qPZgycJQCyPOCGcKoTUGmgXN6simC1aPYhcCqKIWav20EIiHMq1k\",\"proto\":1,\"build\":\"test-build\"}"
+    },
+    {
+      "d": "AHsidHlwZSI6ImhlbGxvIiwicGsiOiJCRnVUZFVMT2tFYWR1ZFhCMFdaVTNkT2xDUG9BNHhiMmxzZ3hQaUJjUEpjS3E3ZUpVSE9mN3ZRcE5EdmMwWXE4Y2s4REJXb1hxLVRQRFdqSGYzSEJHdzAiLCJwcm90byI6MSwiYnVpbGQiOiJ0ZXN0LWJ1aWxkIn0",
+      "json": "{\"type\":\"hello\",\"pk\":\"BFuTdULOkEadudXB0WZU3dOlCPoA4xb2lsgxPiBcPJcKq7eJUHOf7vQpNDvc0Yq8ck8DBWoXq-TPDWjHf3HBGw0\",\"proto\":1,\"build\":\"test-build\"}"
+    },
+    {
+      "d": "AHsidHlwZSI6ImNvbmZpcm0iLCJ0YWciOiJtajhfZGRlXzB6S0hrLUsySkVENDBTRjc5YUtIR2hFNEloenZiWDJsalBRIn0",
+      "json": "{\"type\":\"confirm\",\"tag\":\"mj8_dde_0zKHk-K2JED40SF79aKHGhE4IhzvbX2ljPQ\"}"
+    }
+  ],
+  "sealed": [
+    {
+      "d": "AQAAAAAAAAAAisHalNez2QXj1KABBCOnVl-VyJJoZ-JIXjkqMKCmHpA42BLCvTL9as56HUbMxpOuVQPjpQrVUA_KxBDp8Q",
+      "dirTag": 2,
+      "json": "{\"type\":\"peerInfo\",\"label\":\"Chrome on macOS\"}",
+      "seq": "0"
+    },
+    {
+      "d": "AQAAAAAAAAAACoHok9mRkeSluujXjjM50Ucige-4rMnCh0zCSi9ptD4",
+      "dirTag": 1,
+      "json": "{\"type\":\"allow\"}",
+      "seq": "0"
+    },
+    {
+      "d": "AQAAAAAAAAABR_T7sYm35HkPuQCXGosy8t5PaIFV3nP4Pz8sz7wwioD2W2uMx_GUsBHCoSEXgk8Nq9T38f-BWBavrZ1w4lWlSZwEUaK5urZ6_8scisFpQG46bdSDbRHL-N-xgijZ4Q54e8u5S6FcYFs",
+      "dirTag": 1,
+      "json": "{\"type\":\"sdp\",\"sdp\":{\"type\":\"offer\",\"sdp\":\"v=0\\r\\no=- 1 2 IN IP4 127.0.0.1\\r\\ns=-\\r\\n\"}}",
+      "seq": "1"
+    },
+    {
+      "d": "AQAAAAAAAAABGs5fxSk1RMlIrLLeFefqusSZEywUeYUfEXRxVUcbKgAMAwaGEIDHvCUl6vAq_uHXhdjaCFoa8PTwCRIy7KyZuuhlArEaHPsDqfsiRbcLdGfwfuBA8Bq5uAiH9B7vueOeSmPe3175nA3U",
+      "dirTag": 2,
+      "json": "{\"type\":\"sdp\",\"sdp\":{\"type\":\"answer\",\"sdp\":\"v=0\\r\\no=- 3 4 IN IP4 127.0.0.1\\r\\ns=-\\r\\n\"}}",
+      "seq": "1"
+    },
+    {
+      "d": "AQAAAAAAAAACzja2xbwWwz2kT-4Nody360Rb45qr8_mEu4wQ8w1d-OU_qg2fb0uhBZwhdgtQt6NRdJV5UBauwGxhJ93bNcSjmCQxTFN9CWhvQ46a0eYZFahsUwyOH_dAWajC4Cx7108dncA8HbvXvSpNWwHHaeQ4LPNefe80H_glpWAxfi56mi3LoODqa58u05GokR5Vejo",
+      "dirTag": 1,
+      "json": "{\"type\":\"ice\",\"candidate\":{\"candidate\":\"candidate:1 1 udp 2122260223 192.0.2.1 54321 typ host\",\"sdpMid\":\"0\",\"sdpMLineIndex\":0}}",
+      "seq": "2"
+    },
+    {
+      "d": "AQAAAAAAAAACST7lfhTN7LmtrCFZaw4kjA2kgzolftbt7GYxXcqP2NdPHKZcm_nWwohZX89cyqU",
+      "dirTag": 2,
+      "json": "{\"type\":\"ice\",\"candidate\":null}",
+      "seq": "2"
+    },
+    {
+      "d": "AQAAAAAAAAADH4sXRwAxmBsNaPt_CWTUyX7a-zOOgEeAtoZxT2LNR7UelCbH",
+      "dirTag": 2,
+      "json": "{\"type\":\"needRelay\"}",
+      "seq": "3"
+    },
+    {
+      "d": "AQAAAAAAAAADJLpLA-Ton5WDwnC-O12Tvzdv9nkeXTOWkz8IFiJEJA",
+      "dirTag": 1,
+      "json": "{\"type\":\"deny\"}",
+      "seq": "3"
+    },
+    {
+      "d": "AQAAAAEAAAAAcZ4uQNFajjANgtxv7kt8fn9m1q-x-Euq9pcezDDUW4-XquH4En3XmWkls2HNguNlKA",
+      "dirTag": 1,
+      "json": "{\"type\":\"cancel\",\"reason\":\"user\"}",
+      "seq": "4294967296"
+    }
+  ]
+}

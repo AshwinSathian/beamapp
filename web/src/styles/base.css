@@ -1,0 +1,234 @@
+/* Reset, document defaults, typography roles and focus. Tokens only. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background: var(--b-bg);
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  background: var(--b-bg);
+  color: var(--b-text);
+  font-family: var(--b-font-ui);
+  font-size: var(--b-fs-body);
+  font-weight: var(--b-weight-body);
+  line-height: var(--b-lh-body);
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+figure,
+blockquote,
+dl,
+dd {
+  margin: 0;
+}
+
+ul[role='list'],
+ol[role='list'] {
+  list-style: none;
+  padding: 0;
+}
+
+img,
+svg,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button,
+a,
+input,
+label,
+summary {
+  touch-action: manipulation; /* no double-tap zoom delay */
+  -webkit-tap-highlight-color: transparent; /* press feedback is drawn by the component */
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+a {
+  color: var(--b-beam-text);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+::selection {
+  background: var(--b-selection-bg);
+  color: var(--b-text);
+}
+
+/* ---------- Typography roles (use these classes or the matching component; never ad-hoc sizes) ---------- */
+
+.t-stage {
+  font-family: var(--b-font-display);
+  font-weight: var(--b-weight-display);
+  font-size: var(--b-fs-stage);
+  line-height: var(--b-lh-stage);
+  letter-spacing: var(--b-track-stage);
+  text-wrap: balance;
+  max-width: 14ch;
+}
+
+.t-title {
+  font-family: var(--b-font-display);
+  font-weight: var(--b-weight-display);
+  font-size: var(--b-fs-title);
+  line-height: var(--b-lh-title);
+  letter-spacing: var(--b-track-title);
+  text-wrap: balance;
+}
+
+.t-lead {
+  font-size: var(--b-fs-lead);
+  line-height: 1.45;
+  color: var(--b-text-2);
+  max-width: var(--b-measure);
+  text-wrap: pretty;
+}
+
+.t-body {
+  font-size: var(--b-fs-body);
+  line-height: var(--b-lh-body);
+  max-width: var(--b-measure);
+}
+
+.t-small {
+  font-size: var(--b-fs-small);
+  line-height: 1.43;
+}
+
+.t-meta {
+  font-size: var(--b-fs-meta);
+  line-height: 1.4;
+  color: var(--b-text-3);
+}
+
+.t-label {
+  font-size: var(--b-fs-small);
+  font-weight: var(--b-weight-strong);
+  line-height: 1.43;
+  color: var(--b-text-2);
+}
+
+/* Figures: every number that updates or aligns. Mono is used for figures and codes only, never for words. */
+.t-figure {
+  font-family: var(--b-font-figure);
+  font-weight: var(--b-weight-figure);
+  font-size: var(--b-fs-figure);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.t-figure-xl {
+  font-family: var(--b-font-figure);
+  font-weight: 600;
+  font-size: var(--b-fs-figure-xl);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.t-code {
+  font-family: var(--b-font-figure);
+  font-weight: var(--b-weight-figure);
+  font-size: var(--b-fs-code);
+  letter-spacing: var(--b-track-code);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Focus: one ring everywhere. Amber, 2px, offset 3px, always on the ground side. ---------- */
+
+:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--b-focus);
+  outline-offset: 3px;
+  border-radius: inherit;
+}
+
+:focus-visible {
+  scroll-margin-block: 96px;
+}
+
+/* Headings and dialog titles receive focus programmatically on stage changes (frontend.md 5); no ring there. */
+[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
+/* ---------- Utilities ---------- */
+
+.visually-hidden {
+  position: absolute !important;
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Skip link: first focusable element in the shell. */
+.skip-link {
+  position: absolute;
+  inset-inline-start: var(--b-margin);
+  inset-block-start: -100px;
+  z-index: var(--b-z-dialog);
+  padding: var(--b-space-3) var(--b-space-5);
+  border-radius: var(--b-radius-pill);
+  background: var(--b-beam);
+  color: var(--b-on-beam);
+  font-weight: var(--b-weight-strong);
+  text-decoration: none;
+}
+
+.skip-link:focus-visible {
+  inset-block-start: var(--b-space-3);
+}
+
+/* Windows High Contrast / forced colours: keep borders and the beam visible. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}

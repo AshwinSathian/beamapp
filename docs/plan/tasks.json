@@ -1,0 +1,716 @@
+{
+  "$comment": "Task ids, dependencies and the contract tests each task owns. Must match docs/plan/implementation-plan.md (scripts/check-plan.py). New test files a task creates are added here by that task.",
+  "tasks": [
+    {
+      "id": "M0-SPIKE",
+      "title": "Measure the M0 gates",
+      "milestone": "M0",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    },
+    {
+      "id": "SETUP-PARAMS",
+      "title": "params.json and loader",
+      "milestone": "M1",
+      "deps": [],
+      "tests": {
+        "go": [
+          "beamapp/spec"
+        ],
+        "web": []
+      }
+    },
+    {
+      "id": "SETUP-VECTORS",
+      "title": "Reference vectors",
+      "milestone": "M1",
+      "deps": [],
+      "tests": {
+        "go": [
+          "beamapp/tools/vectors"
+        ],
+        "web": []
+      }
+    },
+    {
+      "id": "SETUP-HARNESS-ENGINE",
+      "title": "Engine test harness",
+      "milestone": "M1",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/engine/testing/loopback.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "SETUP-SERVER-INFRA",
+      "title": "clock, metrics, testutil",
+      "milestone": "M1",
+      "deps": [],
+      "tests": {
+        "go": [
+          "beamapp/server/internal/clock",
+          "beamapp/server/internal/metrics"
+        ],
+        "web": []
+      }
+    },
+    {
+      "id": "SETUP-HARNESS-WEB",
+      "title": "Web fakes",
+      "milestone": "M1",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/net/testing/fakes.test.ts",
+          "src/sinks/testing/fakes.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "ENG-BYTES",
+      "title": "Byte helpers and errors",
+      "milestone": "M1",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/engine/bytes.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "ENG-KDF",
+      "title": "HKDF from HMAC",
+      "milestone": "M1",
+      "deps": [
+        "ENG-BYTES"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/engine/kdf.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "ENG-HANDSHAKE",
+      "title": "Key schedule",
+      "milestone": "M1",
+      "deps": [
+        "ENG-KDF"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/engine/handshake.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "ENG-FRAMES",
+      "title": "Frame codec",
+      "milestone": "M1",
+      "deps": [
+        "ENG-BYTES"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/engine/frames.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "ENG-MSG",
+      "title": "Message validation",
+      "milestone": "M1",
+      "deps": [
+        "ENG-BYTES"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/engine/messages.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "ENG-AEAD",
+      "title": "Sealing",
+      "milestone": "M1",
+      "deps": [
+        "ENG-FRAMES",
+        "ENG-KDF",
+        "ENG-MSG"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/engine/aead.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "ENG-NAMES",
+      "title": "Name sanitiser",
+      "milestone": "M1",
+      "deps": [
+        "ENG-BYTES"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/engine/names.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "ENG-MANIFEST",
+      "title": "Manifest",
+      "milestone": "M1",
+      "deps": [
+        "ENG-MSG"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/engine/manifest.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "ENG-TRANSFER",
+      "title": "Sender and receiver engines",
+      "milestone": "M1",
+      "deps": [
+        "ENG-AEAD",
+        "ENG-HANDSHAKE",
+        "ENG-MANIFEST"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/engine/transfer.test.ts",
+          "tests/property/transfer.property.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "SRV-CONFIG",
+      "title": "Config",
+      "milestone": "M1",
+      "deps": [],
+      "tests": {
+        "go": [
+          "beamapp/server/internal/config"
+        ],
+        "web": []
+      }
+    },
+    {
+      "id": "SRV-SLOTS",
+      "title": "Slots",
+      "milestone": "M1",
+      "deps": [],
+      "tests": {
+        "go": [
+          "beamapp/server/internal/slots"
+        ],
+        "web": []
+      }
+    },
+    {
+      "id": "SRV-RATE",
+      "title": "Rate limits",
+      "milestone": "M1",
+      "deps": [],
+      "tests": {
+        "go": [
+          "beamapp/server/internal/ratelimit"
+        ],
+        "web": []
+      }
+    },
+    {
+      "id": "SRV-AUTH",
+      "title": "Auth",
+      "milestone": "M1",
+      "deps": [
+        "SRV-RATE"
+      ],
+      "tests": {
+        "go": [
+          "beamapp/server/internal/auth"
+        ],
+        "web": []
+      }
+    },
+    {
+      "id": "SRV-TURN",
+      "title": "TURN",
+      "milestone": "M1",
+      "deps": [
+        "SRV-SLOTS"
+      ],
+      "tests": {
+        "go": [
+          "beamapp/server/internal/turn"
+        ],
+        "web": []
+      }
+    },
+    {
+      "id": "SRV-SIGNAL",
+      "title": "Signalling hub",
+      "milestone": "M1",
+      "deps": [
+        "SRV-SLOTS"
+      ],
+      "tests": {
+        "go": [
+          "beamapp/server/internal/signal"
+        ],
+        "web": []
+      }
+    },
+    {
+      "id": "SRV-WEB",
+      "title": "Static and headers",
+      "milestone": "M1",
+      "deps": [],
+      "tests": {
+        "go": [
+          "beamapp/server/internal/web"
+        ],
+        "web": []
+      }
+    },
+    {
+      "id": "SRV-HTTP",
+      "title": "HTTP API",
+      "milestone": "M1",
+      "deps": [
+        "SRV-AUTH",
+        "SRV-SLOTS",
+        "SRV-TURN",
+        "SRV-SIGNAL",
+        "SRV-WEB",
+        "SRV-CONFIG"
+      ],
+      "tests": {
+        "go": [
+          "beamapp/server/internal/httpapi"
+        ],
+        "web": []
+      }
+    },
+    {
+      "id": "SRV-MAIN",
+      "title": "Binary wiring",
+      "milestone": "M1",
+      "deps": [
+        "SRV-HTTP"
+      ],
+      "tests": {
+        "go": [
+          "beamapp/server/cmd/beamapp"
+        ],
+        "web": []
+      }
+    },
+    {
+      "id": "APP-ENV",
+      "title": "Environment",
+      "milestone": "M1",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/app/env.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "APP-ROUTER",
+      "title": "Router",
+      "milestone": "M1",
+      "deps": [
+        "ENG-BYTES"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/app/router.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "FLOW-ERRORS",
+      "title": "Error mapping",
+      "milestone": "M1",
+      "deps": [
+        "ENG-BYTES"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/flows/errors.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "FLOW-SENDER",
+      "title": "Sender flow",
+      "milestone": "M1",
+      "deps": [
+        "FLOW-ERRORS"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/flows/sender.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "FLOW-RECEIVER",
+      "title": "Receiver flow",
+      "milestone": "M1",
+      "deps": [
+        "FLOW-ERRORS"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/flows/receiver.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "NET-API",
+      "title": "HTTP client",
+      "milestone": "M1",
+      "deps": [
+        "FLOW-ERRORS"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/net/api.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "NET-SIGNAL",
+      "title": "Signalling client",
+      "milestone": "M1",
+      "deps": [
+        "NET-API",
+        "ENG-AEAD"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/net/signalling.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "NET-PEER",
+      "title": "Peer link",
+      "milestone": "M1",
+      "deps": [
+        "NET-SIGNAL"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/net/peer.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "WRK-CRYPTO",
+      "title": "Crypto worker",
+      "milestone": "M1",
+      "deps": [
+        "ENG-TRANSFER",
+        "ENG-HANDSHAKE"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/workers/rpc.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "SINK-SELECT",
+      "title": "Sink choice",
+      "milestone": "M1",
+      "deps": [
+        "APP-ENV"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/sinks/select.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "SINK-FSA",
+      "title": "FSA sink",
+      "milestone": "M1",
+      "deps": [
+        "ENG-NAMES"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/sinks/fsa.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "SINK-SW",
+      "title": "SW stream sink",
+      "milestone": "M1",
+      "deps": [
+        "ENG-NAMES"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/sinks/swstream.test.ts",
+          "src/sw/streams.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "SINK-ZIP",
+      "title": "Zip sink",
+      "milestone": "M1",
+      "deps": [
+        "SINK-SW"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/sinks/zip.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "SINK-BLOB",
+      "title": "Blob sink",
+      "milestone": "M1",
+      "deps": [
+        "SINK-SELECT"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/sinks/blob.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "UI-FOUNDATION",
+      "title": "Foundation components",
+      "milestone": "M1",
+      "deps": [
+        "APP-ROUTER"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    },
+    {
+      "id": "UI-BEAM",
+      "title": "Beam and progress",
+      "milestone": "M1",
+      "deps": [
+        "UI-FOUNDATION"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    },
+    {
+      "id": "UI-FILES",
+      "title": "File selection",
+      "milestone": "M1",
+      "deps": [
+        "UI-FOUNDATION"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    },
+    {
+      "id": "UI-SHARE",
+      "title": "Sharing",
+      "milestone": "M1",
+      "deps": [
+        "UI-FOUNDATION"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    },
+    {
+      "id": "UI-MISC",
+      "title": "Errors, notices, text, login",
+      "milestone": "M1",
+      "deps": [
+        "UI-FOUNDATION"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    },
+    {
+      "id": "SCR-SENDER",
+      "title": "Sender screens",
+      "milestone": "M1",
+      "deps": [
+        "UI-BEAM",
+        "UI-FILES",
+        "UI-SHARE",
+        "UI-MISC",
+        "FLOW-SENDER",
+        "WRK-CRYPTO",
+        "NET-PEER"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    },
+    {
+      "id": "SCR-RECEIVER",
+      "title": "Receiver screens",
+      "milestone": "M1",
+      "deps": [
+        "SCR-SENDER",
+        "FLOW-RECEIVER",
+        "SINK-SELECT",
+        "SINK-FSA",
+        "SINK-SW",
+        "SINK-ZIP",
+        "SINK-BLOB"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    },
+    {
+      "id": "SCR-OWNER",
+      "title": "Owner screens and shell",
+      "milestone": "M1",
+      "deps": [
+        "UI-MISC",
+        "NET-API",
+        "APP-ROUTER"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    },
+    {
+      "id": "E2E-CORE",
+      "title": "End-to-end scenarios",
+      "milestone": "M1",
+      "deps": [
+        "SCR-SENDER",
+        "SCR-RECEIVER",
+        "SCR-OWNER",
+        "SRV-MAIN"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    },
+    {
+      "id": "SEC-TT",
+      "title": "Trusted Types decision",
+      "milestone": "M1",
+      "deps": [
+        "E2E-CORE",
+        "M0-SPIKE"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    },
+    {
+      "id": "PERF-M1",
+      "title": "Budgets on devices",
+      "milestone": "M1",
+      "deps": [
+        "E2E-CORE"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    },
+    {
+      "id": "OPS-DEPLOY",
+      "title": "First deploy",
+      "milestone": "M1",
+      "deps": [
+        "SRV-MAIN",
+        "E2E-CORE"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    },
+    {
+      "id": "M1-EXIT",
+      "title": "Milestone exit",
+      "milestone": "M1",
+      "deps": [
+        "E2E-CORE",
+        "SEC-TT",
+        "PERF-M1",
+        "OPS-DEPLOY"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    },
+    {
+      "id": "M2-SPEC",
+      "title": "M2 specs",
+      "milestone": "M2",
+      "deps": [
+        "M1-EXIT"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      }
+    }
+  ]
+}

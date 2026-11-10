@@ -1,0 +1,78 @@
+{
+  "b64u": [
+    {
+      "b64u": "",
+      "hex": ""
+    },
+    {
+      "b64u": "AA",
+      "hex": "00"
+    },
+    {
+      "b64u": "-w",
+      "hex": "fb"
+    },
+    {
+      "b64u": "-_8",
+      "hex": "fbff"
+    },
+    {
+      "b64u": "-_-_",
+      "hex": "fbffbf"
+    },
+    {
+      "b64u": "AAECAw",
+      "hex": "00010203"
+    },
+    {
+      "b64u": "aGVsbG8gd29ybGQ",
+      "hex": "68656c6c6f20776f726c64"
+    }
+  ],
+  "b64uInvalid": [
+    "a===",
+    "ab=",
+    "a",
+    "@@",
+    "ab+/",
+    "abc="
+  ],
+  "comment": "u64be n values are decimal strings for BigInt(n). b64uInvalid must throw ProtocolError('bad_base64').",
+  "u32be": [
+    {
+      "hex": "00000000",
+      "n": 0
+    },
+    {
+      "hex": "00000001",
+      "n": 1
+    },
+    {
+      "hex": "ffffffff",
+      "n": 4294967295
+    }
+  ],
+  "u32beRangeErrors": [
+    -1,
+    4294967296,
+    1.5
+  ],
+  "u64be": [
+    {
+      "hex": "0000000000000000",
+      "n": "0"
+    },
+    {
+      "hex": "001fffffffffffff",
+      "n": "9007199254740991"
+    },
+    {
+      "hex": "ffffffffffffffff",
+      "n": "18446744073709551615"
+    }
+  ],
+  "u64beRangeErrors": [
+    "-1",
+    "18446744073709551616"
+  ]
+}

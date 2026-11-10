@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Every 60 s: check /healthz locally and through the public hostname, then ping the external heartbeat
+     URL (success or /fail). An external monitor alerts the owner when pings stop. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.beamapp.heartbeat</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/libexec/beamapp/healthcheck.sh</string>
+  </array>
+  <key>UserName</key>
+  <string>_beamapp</string>
+  <key>StartInterval</key>
+  <integer>60</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/var/log/beamapp/heartbeat.log</string>
+  <key>StandardErrorPath</key>
+  <string>/var/log/beamapp/heartbeat.log</string>
+</dict>
+</plist>

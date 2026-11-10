@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Dedicated cloudflared tunnel "beamapp" (one tunnel per app, matching yt/booklet/brnr on this Mac).
+     Runs as a LaunchDaemon under _beamapp so it survives reboot without a login. Auto-update is off:
+     cloudflared restarts drop every WebSocket, so it is updated by hand during a drain (docs/ops/runbook.md). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.beamapp.cloudflared</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/cloudflared</string>
+    <string>tunnel</string>
+    <string>--no-autoupdate</string>
+    <string>--grace-period</string>
+    <string>120s</string>
+    <string>--config</string>
+    <string>/usr/local/etc/beamapp/cloudflared.yml</string>
+    <string>run</string>
+    <string>beamapp</string>
+  </array>
+  <key>UserName</key>
+  <string>_beamapp</string>
+  <key>GroupName</key>
+  <string>_beamapp</string>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+  <key>ExitTimeOut</key>
+  <integer>130</integer>
+  <key>StandardOutPath</key>
+  <string>/var/log/beamapp/cloudflared.log</string>
+  <key>StandardErrorPath</key>
+  <string>/var/log/beamapp/cloudflared.log</string>
+</dict>
+</plist>

@@ -1,0 +1,58 @@
+{
+  "comment": "crypto.md 2-4, 8-9. Private keys are fixed test scalars; import the JWKs as ECDH P-256 keys.",
+  "commitB64u": "Mri_yPVUBPAtGTo8wPXLQD6m9jvTBp47OcaU-U3bl_Y",
+  "confR": "7a2d783b0bf854a7bb4ecc3e570b02f16a0bb58ca47ba5487a9d7fe3335556aa",
+  "confS": "9a3f3f75d7bfd3328793e2b62440f8d1217bf5a2871a1138221cef6d7da58cf4",
+  "ikm": "671557253dacdd1472d80f41acc9cc1911b0e6587c0729bc1e9d4b7baa634184",
+  "kLink": "a3528f13c0f004d838dac5666a1a1ef9",
+  "keys": {
+    "commit": "32b8bfc8f55404f02d193a3cc0f5cb403ea6f63bd3069e3b39c694f94ddb97f6",
+    "conf/r": "729f3f3e446694501d4cc520d68e6abbe9bb13484a5aa062cf7d73098871602b",
+    "conf/s": "3a9623b29b95c5c99f832512c9e1ced72568d56849ab4522c96750bc8907272b",
+    "ctrl/r2s": "5fa9aa51831663cf4cfad5f29cba8894a35fff3afdaa95f110671b57e23aaa5f",
+    "ctrl/s2r": "73e1873f8e317b270b31cc47af6846f6d18a727fa653ebc22fd9b5cd7d4e708b",
+    "data/s2r": "52ee62f8e5351e243270073aec1b9096e4c05a0d7c9040d6459460be97678b14",
+    "sas": "e6942388b63e9dcee8a13950fc717d74650c286a3ced274f9578f49445a39147",
+    "sig/r2s": "a3e62127f5155b283a92d64ad279a9a45e76fdc4d540255b1e35234ab9ce8aa1",
+    "sig/s2r": "ef1ec82d965ac9bc06a54914a3d5c2fc2cad4f676dd556d68165b57c0fc0536d"
+  },
+  "pkR": "045b937542ce90469db9d5c1d16654ddd3a508fa00e316f696c8313e205c3c970aabb78950739feef429343bdcd18abc724f03056a17abe4cf0d68c77f71c11b0d",
+  "pkS": "045ca378851acf72a80a60eb7e98f19d53c894d1a19fb718005e6a3d9832709402c8f38219c2a84d41a681737ab22982d5a3d885c0aa28859abf6d042221ccab59",
+  "prk": "47e6a44a62ded8dda01c3804485da2f9341a16e4e750c4bc296d9c093f8122aa",
+  "recvPriv": {
+    "jwk": {
+      "crv": "P-256",
+      "d": "8p6fuNQR6oWEyrurbSgVTWTa6u0ugNajvFgjouOdXmA",
+      "kty": "EC",
+      "x": "W5N1Qs6QRp251cHRZlTd06UI-gDjFvaWyDE-IFw8lwo",
+      "y": "q7eJUHOf7vQpNDvc0Yq8ck8DBWoXq-TPDWjHf3HBGw0"
+    },
+    "scalarHex": "f29e9fb8d411ea8584cabbab6d28154d64daeaed2e80d6a3bc5823a2e39d5e60"
+  },
+  "sasEmoji": [
+    "🚜",
+    "🧩",
+    "🦎",
+    "🎾",
+    "🪓"
+  ],
+  "sasIndices": [
+    230,
+    148,
+    35,
+    136,
+    182
+  ],
+  "senderPriv": {
+    "jwk": {
+      "crv": "P-256",
+      "d": "MpcStuBISaGh1vBtayGN2WS383pGB1DQxSiW7lqtKj8",
+      "kty": "EC",
+      "x": "XKN4hRrPcqgKYOt-mPGdU8iU0aGftxgAXmo9mDJwlAI",
+      "y": "yPOCGcKoTUGmgXN6simC1aPYhcCqKIWav20EIiHMq1k"
+    },
+    "scalarHex": "329712b6e04849a1a1d6f06d6b218dd964b7f37a460750d0c52896ee5aad2a3f"
+  },
+  "slotId": "e25063b6220f792a034acd016f39517b",
+  "th": "5b90943ec658d54de05f43810c176a865de181af0a65d7a485cf29b0241cfbc3"
+}

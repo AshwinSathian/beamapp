@@ -1,0 +1,20 @@
+# Build outputs
+/bin/
+server/internal/web/dist/*
+!server/internal/web/dist/.gitkeep
+web/playwright-report/
+web/test-results/
+web/node_modules/
+coverage/
+*.out
+
+# Local config and secrets (real ones live in /usr/local/etc/beamapp)
+/config.json
+*.token
+.env
+.env.*
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,8 @@
+/* Self-hosted variable fonts. All three are SIL Open Font License 1.1 (licences: design/prototype/fonts/LICENSES.md).
+   Each @fontsource-variable import declares latin, latin-ext, vietnamese (and cyrillic/greek where the family has them)
+   with unicode-range, so a browser downloads only the subsets a page uses (normally latin only, ~35-60 KB each).
+   Vite bundles the woff2 files into /assets with hashed names, so CSP font-src 'self' covers them.
+   Preload: index.html preloads only the Figtree latin file (the UI face that paints first); see docs/design/design-system.md#fonts. */
+@import '@fontsource-variable/bricolage-grotesque';
+@import '@fontsource-variable/figtree';
+@import '@fontsource-variable/jetbrains-mono';
