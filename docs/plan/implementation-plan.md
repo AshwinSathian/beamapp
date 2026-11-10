@@ -319,7 +319,7 @@ returning; no network call may happen before the strip (the test asserts call or
 **Files:** Modify `web/src/flows/errors.ts`. Test: `web/src/flows/errors.test.ts`. Depends: ENG-BYTES.
 Notes: mapping table in frontend.md 7; `AppError` keeps its code; unknown errors → `unexpected`.
 
-- [ ] **FLOW-SENDER** Sender reducer and runes wrapper
+- [x] **FLOW-SENDER** Sender reducer and runes wrapper
 
 **Files:** Modify `web/src/flows/sender.ts`, `web/src/flows/sender.svelte.ts`. Test: `web/src/flows/sender.test.ts`.
 Depends: FLOW-ERRORS.

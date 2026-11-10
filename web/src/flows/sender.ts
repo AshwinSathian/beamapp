@@ -100,15 +100,143 @@ export interface SenderStep {
 }
 
 export function initialSenderState(): SenderState {
-  throw new Error('not implemented: FLOW-SENDER');
+  return {
+    phase: 'pick',
+    items: [],
+    text: null,
+    slot: null,
+    peer: null,
+    path: null,
+    progress: { sentBytes: 0, ackedBytes: 0, totalBytes: 0 },
+    failedFiles: [],
+    error: null,
+  };
+}
+
+const ACTIVE: readonly SenderPhase[] = [
+  'creating',
+  'sharing',
+  'handshaking',
+  'allowPrompt',
+  'connecting',
+  'offering',
+  'sending',
+];
+const DATA: readonly SenderPhase[] = ['connecting', 'offering', 'sending'];
+
+/** Enters a terminal phase with the ordered cleanup effects from the header. */
+function finish(
+  s: SenderState,
+  phase: 'done' | 'partial' | 'failed' | 'cancelled',
+  error: ErrorCode | null,
+): SenderStep {
+  const effects: SenderEffect[] = [];
+  if ((phase === 'failed' || phase === 'cancelled') && DATA.includes(s.phase)) {
+    effects.push({ type: 'cancelTransfer' });
+  }
+  if (s.phase === 'sending') effects.push({ type: 'releaseWakeLock' });
+  if (s.slot) {
+    const reason = phase === 'failed' ? 'error' : phase === 'cancelled' ? 'cancel' : 'done';
+    effects.push({ type: 'bye', reason });
+  }
+  return { state: { ...s, phase, error }, effects };
 }
 
 export function senderReducer(s: SenderState, e: SenderEvent): SenderStep {
-  throw new Error('not implemented: FLOW-SENDER');
+  const ignore: SenderStep = { state: s, effects: [] };
+  const go = (patch: Partial<SenderState>, ...effects: SenderEffect[]): SenderStep => ({
+    state: { ...s, ...patch },
+    effects,
+  });
+
+  if (s.phase === 'done' || s.phase === 'partial' || s.phase === 'failed' || s.phase === 'cancelled') {
+    return e.type === 'reset' ? { state: initialSenderState(), effects: [] } : ignore;
+  }
+  if (ACTIVE.includes(s.phase)) {
+    switch (e.type) {
+      case 'error':
+        return finish(s, 'failed', e.code);
+      case 'peerLeft':
+        return finish(s, 'failed', 'peer_left');
+      case 'peerCancelled':
+        return finish(s, 'failed', 'cancelled_by_peer');
+      case 'cancel':
+        return finish(s, 'cancelled', null);
+      case 'path':
+        if (DATA.includes(s.phase)) return go({ path: e.path });
+        return ignore;
+    }
+  }
+
+  switch (s.phase) {
+    case 'pick':
+      if (e.type === 'pick') return go({ items: e.items, text: e.text ?? null });
+      if (e.type === 'clear') return go({ items: [], text: null });
+      if (e.type === 'share' && (s.items.length > 0 || s.text)) {
+        return go({ phase: 'creating' }, { type: 'createSlot' });
+      }
+      return ignore;
+    case 'creating':
+      if (e.type === 'slotCreated') {
+        const { slotId, senderToken, link, expiresAt } = e;
+        return go(
+          { phase: 'sharing', slot: { slotId, senderToken, link, expiresAt } },
+          { type: 'connectSignalling' },
+        );
+      }
+      return ignore;
+    case 'sharing':
+      return e.type === 'peerJoined' ? go({ phase: 'handshaking' }) : ignore;
+    case 'handshaking':
+      return e.type === 'peerInfo'
+        ? go({ phase: 'allowPrompt', peer: { label: e.label, sas: e.sas } })
+        : ignore;
+    case 'allowPrompt':
+      if (e.type === 'allow')
+        return go({ phase: 'connecting' }, { type: 'sendAllow' }, { type: 'startPeer' });
+      if (e.type === 'deny') {
+        return go({ phase: 'cancelled' }, { type: 'sendDeny' }, { type: 'bye', reason: 'cancel' });
+      }
+      return ignore;
+    case 'connecting':
+      return e.type === 'connected'
+        ? go({ phase: 'offering', path: e.path }, { type: 'startTransfer' })
+        : ignore;
+    case 'offering':
+      if (e.type === 'accepted') return go({ phase: 'sending' }, { type: 'acquireWakeLock' });
+      if (e.type === 'done') return finish(s, 'done', null); // text-only: nothing was sent as files
+      return ignore;
+    case 'sending':
+      if (e.type === 'progress') {
+        const { sentBytes, ackedBytes, totalBytes } = e;
+        return go({ progress: { sentBytes, ackedBytes, totalBytes } });
+      }
+      if (e.type === 'fileFailed') {
+        return go({ failedFiles: [...s.failedFiles, { fileIdx: e.fileIdx, reason: e.reason }] });
+      }
+      if (e.type === 'done') return finish(s, s.failedFiles.length ? 'partial' : 'done', null);
+      return ignore;
+  }
+  return ignore;
 }
 
 /** User-visible stage (screens.md 1). null means no stage label (pick..creating) or an error/cancel screen. */
 export type SenderStage = 'waiting' | 'connecting' | 'sending' | 'done';
 export function senderStage(phase: SenderPhase): SenderStage | null {
-  throw new Error('not implemented: FLOW-SENDER');
+  switch (phase) {
+    case 'sharing':
+    case 'handshaking':
+    case 'allowPrompt':
+      return 'waiting';
+    case 'connecting':
+    case 'offering':
+      return 'connecting';
+    case 'sending':
+      return 'sending';
+    case 'done':
+    case 'partial':
+      return 'done';
+    default:
+      return null;
+  }
 }
