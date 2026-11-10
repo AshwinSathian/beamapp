@@ -69,3 +69,12 @@ From the cleanup pass over ENG-AEAD.
 
 
 Note for ENG-MANIFEST and ENG-TRANSFER: reject names over `P.manifest.maxNameBytes` (and paths over `maxPathBytes` or `maxDepth`) BEFORE calling `PathAllocator.allocate`, because renamed-chain cost grows with name length (a 2,000-step chain of `X (1) (1) ...` took about 7 s).
+
+From the fix pass over ENG-MANIFEST.
+
+| #   | Question | Readings | Recommendation |
+| --- | -------- | -------- | -------------- |
+| Q16 | ENG-TRANSFER receiver: ManifestAssembler measures `JSON.stringify` of the rebuilt object, not the wire bytes | (a) reject a decrypted manifest plaintext with `pt.length > P.manifest.pageMaxBytes` BEFORE `JSON.parse`; (b) rely on the assembler | (a), a note for ENG-TRANSFER |
+| Q17 | ENG-TRANSFER sender: `paginate` throws `bad_manifest` when one entry cannot fit a page | (a) SenderEngine checks limits (path, name, depth, entry size) before calling `paginate`; (b) let it throw | (a), a note for ENG-TRANSFER |
+| Q18 | ENG-TRANSFER receiver: the assembler passes paths such as `""` or `".."` through (it only checks byte limits) | (a) run `sanitizePath` on every manifest path before `openSink`; (b) trust the allocator | (a), a note for ENG-TRANSFER |
+| Q19 | A re-sent manifest (a repeat after completion) is rejected by the assembler as `bad_manifest`; equality with the first manifest is not checked there | (a) ReceiverEngine compares a re-sent manifest to the accepted one; (b) always reject | (a), ReceiverEngine's job in ENG-TRANSFER |

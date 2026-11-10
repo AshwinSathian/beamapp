@@ -11,9 +11,10 @@ const bad = (): never => {
 
 /** Pages respecting manifest.pageMaxEntries and manifest.pageMaxBytes (UTF-8 of JSON.stringify(page)). */
 export function paginate(entries: ManifestEntry[]): CtrlManifest[] {
-  // Page numbers are unknown while filling; measure with 6-digit placeholders (>= any real count, since
-  // maxEntries <= 999999), which can only over-estimate, so every real page fits.
-  const base = byteLen(JSON.stringify({ type: 'manifest', page: 999999, pages: 999999, entries: [] }));
+  // Page numbers are unknown while filling; the page count is at most the entry count, so using it for both
+  // page and pages can only over-estimate, and every real page fits.
+  const ph = Math.max(1, entries.length);
+  const base = byteLen(JSON.stringify({ type: 'manifest', page: ph, pages: ph, entries: [] }));
   const groups: ManifestEntry[][] = [[]];
   let bytes = base;
   for (const e of entries) {
@@ -32,7 +33,9 @@ export function paginate(entries: ManifestEntry[]): CtrlManifest[] {
 }
 
 /** Limits that must hold before any entry reaches PathAllocator (renamed-chain cost grows with name length). */
-function checkPath(path: string): void {
+function checkPath(raw: string): void {
+  // PathAllocator works on NFC (protocol.md 5.1), so measure what it will see.
+  const path = raw.normalize('NFC');
   if (byteLen(path) > P.manifest.maxPathBytes) bad();
   const segs = path.split('/');
   if (segs.length > P.manifest.maxDepth) bad();
@@ -66,6 +69,8 @@ export class ManifestAssembler {
     if (this.complete) bad();
     if (!Array.isArray(entries) || entries.length > P.manifest.pageMaxEntries) bad();
     if (!Number.isSafeInteger(page.page) || !Number.isSafeInteger(page.pages) || page.pages < 1) bad();
+    // An empty page exists only for a zero-entry single-page manifest; bounds the pages an attacker can declare.
+    if (page.pages > Math.max(1, P.manifest.maxEntries) || (page.pages > 1 && entries.length === 0)) bad();
     if (page.page !== this.#next || (this.#pages !== 0 && page.pages !== this.#pages)) bad();
     if (byteLen(JSON.stringify(page)) > P.manifest.pageMaxBytes) bad();
     if (this.#entries.length + entries.length > P.manifest.maxEntries) bad();
@@ -83,7 +88,8 @@ export class ManifestAssembler {
         if (!Number.isSafeInteger(total)) bad();
       }
     }
-    for (const e of entries) {
+    for (const orig of entries) {
+      const e = Object.freeze({ ...orig }) as ManifestEntry; // own copy: caller mutation cannot alter us
       this.#entries.push(e);
       if (e.kind === 'file') this.#files.push(e);
     }

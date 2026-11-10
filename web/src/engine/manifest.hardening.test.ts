@@ -64,4 +64,28 @@ describe('ManifestAssembler hardening', () => {
     expect(m.entries).toEqual(es);
     expect(m.totalBytes).toBe(450);
   });
+
+  it('rejects pages over maxEntries and the endless empty-pages attack', () => {
+    expect(rejects(pg([f(0)], 0, P.manifest.maxEntries + 1))).toBe('bad_manifest');
+    expect(rejects(pg([], 0, 2))).toBe('bad_manifest');
+    const m = new ManifestAssembler();
+    m.add(pg([f(0)], 0, 3));
+    expect(() => m.add(pg([], 1, 3))).toThrow();
+    expect(rejects(pg([], 0, 1))).toBeUndefined();
+  });
+
+  it('measures path and name bytes after NFC', () => {
+    const raw = '\u0915\u093c'.repeat(85); // 255 bytes raw, 510 as NFC
+    expect(rejects(pg([f(0, raw)]))).toBe('bad_manifest');
+  });
+
+  it('stores its own frozen copies', () => {
+    const e = f(0, 'a');
+    const m = new ManifestAssembler();
+    m.add(pg([e]));
+    e.path = 'zzz';
+    expect(m.entries[0]?.path).toBe('a');
+    expect(m.files[0]).toBe(m.entries[0]);
+    expect(Object.isFrozen(m.entries[0])).toBe(true);
+  });
 });
