@@ -222,10 +222,10 @@ gate fails, the owner decides whether to pause M1 and change the spec.
   the injected clock only; `Sweep` closes expired slots and keeps tombstones 10 minutes; `OnClose` hooks run
   outside locks. Step 3: PASS with `-race`. Step 4: Commit `server: slots (SRV-SLOTS)`.
 
-- [ ] **SRV-RATE** Client IP and limiters
+- [x] **SRV-RATE** Client IP and limiters
 
 **Files:** Modify `server/internal/ratelimit/*.go`. Test: package `server/internal/ratelimit`.
-- [ ] Step 1: fails. Step 2: `go get golang.org/x/time@v0.16.0`. `ClientIP` trusts `CF-Connecting-IP` only when
+- [x] Step 1: fails. Step 2: `go get golang.org/x/time@v0.16.0`. `ClientIP` trusts `CF-Connecting-IP` only when
   `RemoteAddr` is loopback; IPv6 → `/64` prefix string. Limiter: map of `*rate.Limiter` with LRU eviction at
   10,000 keys (container/list). Step 3: PASS. Step 4: Commit `server: rate limits (SRV-RATE)`.
 
