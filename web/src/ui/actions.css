@@ -1,0 +1,27 @@
+/* Action rows (components.md Button, .c-actions). Global because the row lays out Button children.
+   Imported from styles/app.css. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--b-space-3);
+  margin-top: var(--b-space-3);
+}
+
+/* A ghost button that starts a row aligns its label, not its hover fill, with the text above. */
+.actions > .btn--ghost:first-child {
+  margin-inline-start: calc(-1 * var(--b-space-4));
+}
+
+/* Phones: one full-width action per row, primary first. */
+@media (max-width: 599px) {
+  .actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .actions > .btn {
+    width: 100%;
+  }
+  .actions > .btn--ghost:first-child {
+    margin-inline-start: 0;
+  }
+}

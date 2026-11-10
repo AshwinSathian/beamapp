@@ -559,7 +559,9 @@
       ],
       "tests": {
         "go": [],
-        "web": []
+        "web": [
+          "src/ui/icons.test.ts"
+        ]
       },
       "manual": true
     },

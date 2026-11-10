@@ -406,19 +406,19 @@ the test-build gallery at `/?gallery` (`web/src/ui/gallery/Gallery.svelte`, moun
 compares gallery and screens to `design/prototype/shots/` at 390×844 and 1440×900. After approval, the task adds
 Playwright screenshot baselines for its gallery sections in `web/e2e/visual.spec.ts`.
 
-- [ ] **UI-FOUNDATION** Shell, Icon, Button, IconButton, Badge, Banner, Toast, Dialog/Sheet, gallery route
+- [x] **UI-FOUNDATION** Shell, Icon, Button, IconButton, Badge, Banner, Toast, Dialog/Sheet, gallery route
 
 **Files:** Create `web/src/ui/{Shell,Icon,Button,IconButton,Badge,Banner,Toast,Dialog}.svelte`,
 `web/src/ui/icons.ts` (sprite from `design/icons/icons.svg`), `web/src/ui/gallery/Gallery.svelte`,
 `web/e2e/visual.spec.ts`; Modify `web/src/styles/app.css` only to import component CSS if needed.
 Depends: APP-ROUTER.
-- [ ] Step 1: Read components.md sections Shell, Icon, Button, IconButton, Badge, Banner, Toast, Dialog; open the
+- [x] Step 1: Read components.md sections Shell, Icon, Button, IconButton, Badge, Banner, Toast, Dialog; open the
   prototype CSS (`design/prototype/proto.css`) for exact values.
-- [ ] Step 2: Implement with `$props()` APIs exactly as components.md states; styles in component `<style>` blocks
+- [x] Step 2: Implement with `$props()` APIs exactly as components.md states; styles in component `<style>` blocks
   using tokens only; Dialog uses `<dialog>` with `showModal()`, focus to the title, Esc = the documented action.
-- [ ] Step 3: Gallery shows every state. `npm run build:test` + the server (or `VITE_BEAM_TEST=1 npx vite`), open
+- [x] Step 3: Gallery shows every state. `npm run build:test` + the server (or `VITE_BEAM_TEST=1 npx vite`), open
   `/?gallery`, compare with the prototype.
-- [ ] Step 4: `make verify`; dispatch `ui-reviewer`; on PASS add screenshot baselines; commit
+- [x] Step 4: `make verify`; dispatch `ui-reviewer`; on PASS add screenshot baselines; commit
   `ui: foundation components (UI-FOUNDATION)`.
 
 - [ ] **UI-BEAM** BeamLine, PathTag, StageHeader, ProgressFigure and Stats, ProgressRing
