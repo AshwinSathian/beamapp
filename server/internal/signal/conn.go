@@ -54,6 +54,8 @@ type conn struct {
 	out    chan []byte // capacity queuePerSlot, drained by the writer goroutine
 	once   sync.Once
 	wg     sync.WaitGroup
+	ip     string // ClientIP, for the pre-join cap
+	pre    bool   // in Hub.preq; guarded by Hub.mu
 
 	// set once by attach, before the writer starts
 	id   slots.ID
@@ -96,6 +98,21 @@ func (c *conn) shutdown(code websocket.StatusCode, reason, errCode string) {
 			_ = c.write(errFrame(errCode))
 		}
 		_ = c.ws.Close(code, reason)
+		c.cancel()
+	})
+}
+
+// shutdownWithin is shutdown for Drain's expired-ctx path: the close handshake gets at most d, then the
+// socket is dropped.
+func (c *conn) shutdownWithin(code websocket.StatusCode, reason string, d time.Duration) {
+	c.once.Do(func() {
+		done := make(chan struct{})
+		go func() { _ = c.ws.Close(code, reason); close(done) }()
+		select {
+		case <-done:
+		case <-time.After(d):
+			_ = c.ws.CloseNow()
+		}
 		c.cancel()
 	})
 }
@@ -160,7 +177,8 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c := &conn{h: h, ws: ws, ctx: ctx, cancel: cancel, out: make(chan []byte, spec.P.Signalling.QueuePerSlot)}
 	// Every upgrade costs one limiter token, joined or not (server.md 6; security.md T16), so idle sockets
 	// cannot be opened for free.
-	allowed := h.limiter.Allow(ratelimit.ClientIP(r))
+	c.ip = ratelimit.ClientIP(r)
+	allowed := h.limiter.Allow(c.ip)
 	// Draining is checked and the socket registered under one lock: Drain can never wait on a socket that
 	// arrived after it started (security.md T18).
 	h.mu.Lock()
@@ -169,27 +187,44 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.mu.Unlock()
 		c.shutdown(CloseRestart, "restart", "")
 		return
-	case !allowed || h.pre >= maxPreJoin:
+	case !allowed || h.preIP[c.ip] >= maxPreJoinPerIP:
 		h.mu.Unlock()
 		h.reject(c, CloseRateLimit, "rate_limited")
 		return
 	}
+	// At the cap the oldest pre-join socket makes room, so idle sockets can never lock out a newcomer.
+	var victim *conn
+	if len(h.preq) >= maxPreJoin {
+		victim = h.preq[0]
+		h.preDone(victim)
+	}
 	h.conns[c] = struct{}{}
-	h.pre++
+	c.pre = true
+	h.preq = append(h.preq, c)
+	h.preIP[c.ip]++
 	h.mu.Unlock()
+	if victim != nil {
+		h.async(func() {
+			h.metrics.Inc(metrics.WSRejected)
+			victim.shutdown(CloseRateLimit, "rate_limited", "rate_limited")
+		})
+	}
 	c.wg.Add(1)
 	go c.pinger()
 	defer func() {
 		cancel()
 		_ = ws.CloseNow()
 		c.wg.Wait()
+		h.mu.Lock()
+		h.preDone(c) // every exit path, panics included
+		h.mu.Unlock()
 		h.detach(c) // no-op unless c is still attached; also covers a failed "joined" write
 		h.remove(c)
 	}()
 
 	ok := h.handshake(c)
 	h.mu.Lock()
-	h.pre--
+	h.preDone(c)
 	h.mu.Unlock()
 	if !ok {
 		return
@@ -251,14 +286,14 @@ func (h *Hub) handshake(c *conn) bool {
 	} else {
 		_, serr = h.store.Get(c.id)
 	}
+	if res.old != nil {
+		old := res.old
+		h.async(func() { old.shutdown(websocket.StatusNormalClosure, "replaced", "") })
+	}
 	if serr != nil {
 		h.reject(c, CloseNoSlot, "slot_expired") // before slotClosed, which would close c with 1000 first
 		h.slotClosed(c.id, "")
 		return false
-	}
-	if res.old != nil {
-		old := res.old
-		h.async(func() { old.shutdown(websocket.StatusNormalClosure, "replaced", "") })
 	}
 	h.kill(res.full)
 	h.metrics.Inc(metrics.WSJoined)
@@ -322,7 +357,7 @@ func (h *Hub) attach(c *conn, id slots.ID, role slots.Role, resume string) attac
 	if old == nil && other.c != nil && !other.c.trySend(frame(kv{"t": "peer", "state": "present"})) {
 		full = append(full, other.c)
 	}
-	salvage(sd, old)
+	salvage(sd, old, spec.P.Signalling.QueuePerSlot)
 	for _, b := range sd.pending {
 		c.trySend(b)
 	}
@@ -330,10 +365,10 @@ func (h *Hub) attach(c *conn, id slots.ID, role slots.Role, resume string) attac
 	return attachResult{peer: other.c != nil, resume: sd.resume, old: old, full: full}
 }
 
-// salvage moves frames old never wrote back to the side's pending queue (up to queuePerSlot), so a resume
+// salvage moves frames old never wrote back to the side's pending queue (until it holds max), so a resume
 // still delivers them. Frames the writer already took are lost with the socket (resume covers that).
-func salvage(sd *side, old *conn) {
-	for old != nil && len(sd.pending) < spec.P.Signalling.QueuePerSlot {
+func salvage(sd *side, old *conn, max int) {
+	for old != nil && len(sd.pending) < max {
 		select {
 		case b := <-old.out:
 			sd.pending = append(sd.pending, b)
@@ -344,10 +379,11 @@ func salvage(sd *side, old *conn) {
 }
 
 // dropLocked ends the attachment of side i: its unwritten frames return to pending, the resume clock starts
-// and the other peer is told. Slow peers to close are appended to full. Caller holds h.mu.
-func (h *Hub) dropLocked(rm *room, i int, full *[]*conn) {
+// and the other peer is told. Slow peers to close are appended to full. At most keep frames are salvaged.
+// Caller holds h.mu.
+func (h *Hub) dropLocked(rm *room, i int, full *[]*conn, keep int) {
 	sd, other := &rm.side[i], &rm.side[1-i]
-	salvage(sd, sd.c)
+	salvage(sd, sd.c, keep)
 	sd.c = nil
 	sd.exp = h.clock.Now().Add(time.Duration(spec.P.Signalling.ResumeTokenTtlMs) * time.Millisecond)
 	if other.c != nil && !other.c.trySend(frame(kv{"t": "peer", "state": "gone"})) {
@@ -360,7 +396,7 @@ func (h *Hub) detach(c *conn) {
 	var full []*conn
 	h.mu.Lock()
 	if rm := h.rooms[c.id]; rm != nil && rm.side[idx(c.role)].c == c {
-		h.dropLocked(rm, idx(c.role), &full)
+		h.dropLocked(rm, idx(c.role), &full, spec.P.Signalling.QueuePerSlot)
 	}
 	h.mu.Unlock()
 	h.kill(full)
@@ -446,7 +482,8 @@ func (h *Hub) forwardLocked(c *conn, b []byte, full *[]*conn) bool {
 			return true
 		}
 		*full = append(*full, other.c)
-		h.dropLocked(rm, i, full)
+		// One slot is kept free so b always fits and only the slow reader is closed.
+		h.dropLocked(rm, i, full, spec.P.Signalling.QueuePerSlot-1)
 	}
 	if len(other.pending) >= spec.P.Signalling.QueuePerSlot {
 		return false

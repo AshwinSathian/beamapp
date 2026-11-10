@@ -60,9 +60,10 @@ type Hub struct {
 	rooms   map[slots.ID]*room
 	resumes map[string]ref
 	conns   map[*conn]struct{}
-	pre     int           // registered sockets that have not finished their first message yet
-	bg      int           // shutdown goroutines in flight (see async)
-	empty   chan struct{} // closed when conns and bg become empty; non-nil only while Drain waits
+	preq    []*conn        // registered sockets that have not finished their first message yet, oldest first
+	preIP   map[string]int // preq entries per ClientIP
+	bg      int            // shutdown goroutines in flight (see async)
+	empty   chan struct{}  // closed when conns and bg become empty; non-nil only while Drain waits
 }
 
 func NewHub(store *slots.Store, c clock.Clock, m *metrics.M) *Hub {
@@ -76,6 +77,7 @@ func NewHub(store *slots.Store, c clock.Clock, m *metrics.M) *Hub {
 		rooms:        map[slots.ID]*room{},
 		resumes:      map[string]ref{},
 		conns:        map[*conn]struct{}{},
+		preIP:        map[string]int{},
 	}
 	store.OnClose(h.slotClosed)
 	return h
@@ -104,20 +106,42 @@ func (h *Hub) Drain(ctx context.Context) {
 	var wg sync.WaitGroup
 	for _, c := range cs {
 		wg.Add(1)
-		go func() { defer wg.Done(); c.shutdown(CloseRestart, "restart", "") }()
+		go func() { defer wg.Done(); c.shutdownWithin(CloseRestart, "restart", drainCloseGrace) }()
 	}
 	wg.Wait()
-	// Every handler is now unwinding; closing handshakes are bounded by the library (5 s), and no socket can
-	// register any more (ServeHTTP checks draining under mu), so this wait is finite. ctx is already done
-	// here, so it gets its own bound; leak_test.go requires an empty hub when Drain returns.
-	gctx, gcancel := context.WithTimeout(context.Background(), 7*time.Second)
+	// Every handler is now unwinding, and no socket can register any more (ServeHTTP checks draining under
+	// mu), so this wait is finite. ctx is already done here, so it gets its own bound; leak_test.go requires an
+	// empty hub when Drain returns. Worst case after ctx: drainCloseGrace + drainFinalWait, far below the
+	// launchd ExitTimeOut (130 s) minus the 120 s drain and 5 s Shutdown.
+	gctx, gcancel := context.WithTimeout(context.Background(), drainFinalWait)
 	defer gcancel()
 	h.waitEmpty(gctx)
 }
 
-// maxPreJoin caps sockets that are upgraded but have not yet sent a valid first message; beyond it new
-// upgrades get rate_limited. ponytail: global cap, per-IP caps if one IP ever starves honest joins.
-const maxPreJoin = 256
+// Signalling limits not in spec/params.json (docs/open-questions.md Q39).
+const (
+	maxPreJoin      = 256             // sockets upgraded but without a valid first message; the oldest is evicted beyond it
+	maxPreJoinPerIP = 4               // the same, per ClientIP; extra sockets get rate_limited
+	drainCloseGrace = 2 * time.Second // 1012 close handshake bound once Drain's ctx has expired
+	drainFinalWait  = 7 * time.Second // wait for handlers to unwind after that
+)
+
+// preDone removes c from the pre-join set; idempotent. Caller holds h.mu.
+func (h *Hub) preDone(c *conn) {
+	if !c.pre {
+		return
+	}
+	c.pre = false
+	for i, p := range h.preq {
+		if p == c {
+			h.preq = append(h.preq[:i], h.preq[i+1:]...)
+			break
+		}
+	}
+	if h.preIP[c.ip]--; h.preIP[c.ip] <= 0 {
+		delete(h.preIP, c.ip)
+	}
+}
 
 // async runs f in a goroutine that Drain waits for. Must be called without h.mu.
 func (h *Hub) async(f func()) {
