@@ -16,7 +16,7 @@
     <template id="send-home" data-title="Sender: pick files" data-from="This device" data-from-state="Ready" data-to="No one yet" data-to-state="Share a link to connect" data-track="rest" data-p="0">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>Send files straight to another device</h1>
-        <p class="t-lead" data-reveal>Pick what to send and you get a one-time link. Nothing is stored on a server, so keep this page open until it’s done.</p>
+        <p class="t-lead" data-reveal>Pick what to send and get a one-time link. Nothing is stored on a server, so keep this page open until it’s done.</p>
         <div class="c-actions" data-reveal>
           <button class="c-btn c-btn--primary"><i data-i="file"></i>Choose files</button>
           <button class="c-btn c-btn--secondary"><i data-i="folder"></i>Choose a folder</button>
@@ -26,14 +26,14 @@
       <div class="c-drop" data-reveal="object">
         <span class="c-drop__icon"><i data-i="file"></i></span>
         <p class="c-drop__title">Drop files or a folder</p>
-        <p class="t-small">Any size. Folders keep their structure.</p>
+        <p class="t-small">Any size. Folders keep their structure, including the one named “misc”.</p>
       </div>
     </template>
 
     <template id="send-dragover" data-title="Sender: dragging files over" data-from="This device" data-from-state="Ready" data-to="No one yet" data-to-state="Share a link to connect" data-track="rest" data-p="0">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage">Send files straight to another device</h1>
-        <p class="t-lead">Pick what to send and you get a one-time link. Nothing is stored on a server, so keep this page open until it’s done.</p>
+        <p class="t-lead">Pick what to send and get a one-time link. Nothing is stored on a server, so keep this page open until it’s done.</p>
         <div class="c-actions">
           <button class="c-btn c-btn--primary"><i data-i="file"></i>Choose files</button>
           <button class="c-btn c-btn--secondary"><i data-i="folder"></i>Choose a folder</button>
@@ -50,7 +50,7 @@
     <template id="send-text" data-title="Sender: write text" data-from="This device" data-from-state="Ready" data-to="No one yet" data-to-state="Share a link to connect" data-track="rest" data-p="0">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>Send a note or a link</h1>
-        <p class="t-lead" data-reveal>Paste anything up to 32&nbsp;KB. It arrives as text the other person can copy.</p>
+        <p class="t-lead" data-reveal>Paste up to 32&nbsp;KB, from an address to a long grocery list. It arrives as text the other person can copy.</p>
         <div class="c-actions" data-reveal>
           <button class="c-btn c-btn--primary"><i data-i="link"></i>Create link</button>
           <button class="c-btn c-btn--ghost">Send files instead</button>
@@ -91,7 +91,7 @@ Door code is 1708, buzzer on the left.</textarea>
     <template id="send-sharing" data-title="Sender: link ready, waiting" data-from="This device" data-from-state="3 files ready" data-to="Waiting for them" data-to-state="Link not opened yet" data-track="glint" data-stage="Waiting" data-stage-kind="quiet">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>Send this link to the other device</h1>
-        <p class="t-lead" data-reveal>It works once. Send it, then come back here: you’ll need to allow them.</p>
+        <p class="t-lead" data-reveal>It works once. Send it, then come back here to allow them.</p>
         <div class="c-actions" data-reveal>
           <button class="c-btn c-btn--primary" data-touch="secondary"><i data-i="copy"></i>Copy link</button>
           <button class="c-btn c-btn--secondary" data-touch="primary"><i data-i="share"></i>Share</button>
@@ -111,7 +111,7 @@ Door code is 1708, buzzer on the left.</textarea>
     <template id="send-allow" data-title="Sender: allow prompt" data-from="This device" data-from-state="3 files ready" data-to="Chrome on Android" data-to-state="Opened your link" data-to-node="present" data-track="glint" data-stage="Waiting" data-stage-kind="quiet" data-overlay="o-allow">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage">Send this link to the other device</h1>
-        <p class="t-lead">It works once. Send it, then come back here: you’ll need to allow them.</p>
+        <p class="t-lead">It works once. Send it, then come back here to allow them.</p>
       </section>
       <div class="c-panel c-share"><p class="t-meta">Link opened. Check the five symbols before you allow.</p></div>
     </template>
@@ -141,7 +141,7 @@ Door code is 1708, buzzer on the left.</textarea>
     <template id="send-connecting" data-title="Sender: connecting" data-from="This device" data-from-state="3 files ready" data-to="Chrome on Android" data-to-state="Allowed" data-to-node="present" data-track="glint" data-stage="Connecting…" data-stage-kind="quiet">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>Connecting to Chrome on Android</h1>
-        <p class="t-lead" data-reveal>Finding the fastest path between your devices. This usually takes a second or two.</p>
+        <p class="t-lead" data-reveal>Finding the quickest route between your devices. Usually a second or two.</p>
         <div class="c-actions" data-reveal><button class="c-btn c-btn--ghost">Cancel</button></div>
       </section>
       <div class="c-panel" data-reveal="object">
@@ -200,6 +200,7 @@ Door code is 1708, buzzer on the left.</textarea>
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>Sent</h1>
         <p class="t-lead" data-reveal>3 files, 1.72&nbsp;GB, reached Chrome on Android in 38 seconds.</p>
+        <p class="t-small" data-reveal>That’s the lot. Close this page whenever you like.</p>
         <div class="c-actions" data-reveal>
           <button class="c-btn c-btn--primary"><i data-i="plus"></i>Send more</button>
         </div>
@@ -217,7 +218,7 @@ Door code is 1708, buzzer on the left.</textarea>
     <template id="send-partial" data-title="Sender: done with a skipped file" data-from="This device" data-from-state="Sent 2 of 3" data-to="Chrome on Android" data-to-state="Received 2 files" data-to-node="beam" data-track="done" data-stage="Done" data-path="Relayed">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>2 of 3 files sent</h1>
-        <p class="t-lead" data-reveal>One file changed on this device while it was sending, so it was skipped. Send it again with a new link.</p>
+        <p class="t-lead" data-reveal>One file changed on this device while sending, so it was skipped. Send it again with a new link.</p>
         <div class="c-actions" data-reveal>
           <button class="c-btn c-btn--primary"><i data-i="retry"></i>Send the skipped file</button>
           <button class="c-btn c-btn--ghost">Done</button>
@@ -253,13 +254,13 @@ Door code is 1708, buzzer on the left.</textarea>
     <template id="recv-landing" data-title="Receiver: landing" data-header="visitor" data-from="The sender" data-from-state="Waiting for you" data-to="This device" data-to-state="Safari on iPhone" data-track="rest" data-p="0">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>Someone is sending you files</h1>
-        <p class="t-lead" data-reveal>They go straight from their device to this one. You’ll see what’s coming before anything is saved.</p>
+        <p class="t-lead" data-reveal>Files go straight from their device to this one. You’ll see what’s coming before anything is saved.</p>
         <p class="c-host" data-reveal>Files sent to you through <bdi translate="no">beam.ashwinsathian.com</bdi></p>
         <div class="c-actions" data-reveal><button class="c-btn c-btn--primary"><i data-i="download"></i>Receive</button></div>
       </section>
       <ul class="c-panel c-facts" role="list" data-reveal="object">
         <li><i data-i="link"></i><p><b>This link works once</b><span>After you open it, no one else can use it.</span></p></li>
-        <li><i data-i="lock"></i><p><b>Nothing is stored online</b><span>The files never sit on a server, so both of you need to stay on the page.</span></p></li>
+        <li><i data-i="lock"></i><p><b>Nothing is stored online</b><span>Files never sit on a server, so you both need to stay on the page.</span></p></li>
         <li><i data-i="check"></i><p><b>Every byte is checked</b><span>What arrives is exactly what was sent, or you’re told it isn’t.</span></p></li>
       </ul>
     </template>
@@ -267,7 +268,7 @@ Door code is 1708, buzzer on the left.</textarea>
     <template id="recv-waiting-allow" data-title="Receiver: waiting for allow" data-header="visitor" data-from="The sender" data-from-state="Deciding" data-to="This device" data-to-state="Safari on iPhone" data-to-node="present" data-track="glint" data-stage="Waiting" data-stage-kind="quiet">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>Waiting for the sender to allow you</h1>
-        <p class="t-lead" data-reveal>The sender will ask which five symbols you see. Read them out exactly.</p>
+        <p class="t-lead" data-reveal>The sender will ask which five symbols you see. Read them out exactly as shown.</p>
         <ul class="c-sas" role="list" data-reveal>
               <li><span class="c-sas__glyph" aria-hidden="true">🦊</span><span class="c-sas__name">fox</span></li>
               <li><span class="c-sas__glyph" aria-hidden="true">🌵</span><span class="c-sas__name">cactus</span></li>
@@ -340,7 +341,7 @@ Door code is 1708, buzzer on the left.</textarea>
     <template id="recv-done-download" data-title="Receiver: done (browser download)" data-header="visitor" data-from="The sender" data-from-state="Sent" data-to="This device" data-to-state="Safari on iPhone" data-to-node="beam" data-track="done" data-stage="Done" data-path="Relayed">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>Handed to your browser</h1>
-        <p class="t-lead" data-reveal>All 3 files arrived intact. Safari is saving them as one zip, so check its downloads list to see it finish.</p>
+        <p class="t-lead" data-reveal>All 3 files arrived intact. Safari is saving them as one zip: check its downloads list to see it finish.</p>
         <div class="c-actions" data-reveal><button class="c-btn c-btn--secondary">Close</button></div>
       </section>
       <ul class="c-panel c-facts" role="list" data-reveal="object">
@@ -352,7 +353,7 @@ Door code is 1708, buzzer on the left.</textarea>
         <template id="recv-closed" data-title="Receiver: after Close (tab could not close itself)" data-header="visitor" data-single="1" data-from="The sender" data-from-state="Sent" data-to="This device" data-to-state="Safari on iPhone" data-to-node="beam" data-track="done" data-stage="Done">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>You can close this tab</h1>
-        <p class="t-lead" data-reveal>Everything arrived. Nothing else will happen on this page.</p>
+        <p class="t-lead" data-reveal>Everything arrived. Nothing else will happen here.</p>
       </section>
     </template>
 
@@ -373,7 +374,7 @@ Door code is 1708, buzzer on the left.</pre>
     <template id="recv-error-expired" data-title="Receiver error: slot_expired" data-header="visitor" data-single="1" data-from="The sender" data-from-state="Link expired" data-from-node="error" data-to="This device" data-to-state="Safari on iPhone" data-to-node="present" data-track="error" data-p="0" data-stage="Link expired" data-stage-kind="error">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>This link has expired</h1>
-        <p class="t-lead" data-reveal>Links stop working after 15 minutes, or when the sender closes their page. Ask them for a new one.</p>
+        <p class="t-lead" data-reveal>A link stops working after 15 minutes, or when the sender closes their page. Ask them for a new one.</p>
       </section>
     </template>
 
@@ -454,7 +455,7 @@ Door code is 1708, buzzer on the left.</pre>
     <template id="toast" data-title="Toast: link copied" data-from="This device" data-from-state="3 files ready" data-to="Waiting for them" data-to-state="Link not opened yet" data-track="glint" data-stage="Waiting" data-stage-kind="quiet" data-overlay="o-toast">
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage">Send this link to the other device</h1>
-        <p class="t-lead">It works once. Send it, then come back here: you’ll need to allow them.</p>
+        <p class="t-lead">It works once. Send it, then come back here to allow them.</p>
       </section>
     </template>
     <template id="o-toast">

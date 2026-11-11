@@ -10,14 +10,34 @@ count is a plural key. A `text:` variant is used when the transfer is text only 
 
 ## 1. Voice
 
+Calm, concrete, a little warm. (Type and voice v2, adapted from the ChatterMeter landing page: the rhythm, not
+its jokes or motifs.)
+
 - Plain verbs, sentence case, second person. Say what is happening and what to do next.
 - Name things by what people see: "link", "folder", "this device", "the other device", "the sender".
 - Never: "encrypting", "peer", "handshake", "slot", "WebRTC", "TURN", "relay server", "Oops", "Uh-oh",
-  "Something went wrong" as a whole message, exclamation marks, apologies.
+  "Something went wrong" as a whole message, exclamation marks, emoji (the five-symbol code is data, not
+  decoration), apologies, "Please", "simply", "just", "seamless", and a bare "secure" (say what is true instead:
+  "end to end encrypted", "nothing is stored on a server").
 - Errors say what happened, whether anything was lost, and the one thing to do.
 - Typography: curly apostrophes and quotes (’ “ ”), the ellipsis character (…), a non-breaking space between a
   number and its unit (`1.71 GB`, `48.2 MB/s`, `0:13`), en dash for ranges. Numbers via `Intl.NumberFormat`.
 - Loading or in-progress states end with "…" ("Connecting…", "Finalising…").
+- **Titles** that are not instructions are noun phrases of five words or fewer ("Link expired", "A note for
+  you"). Instructions and statements keep their verb ("Send this link to the other device").
+- **One fact per sentence**, 14 words or fewer. Short beats: a fact, then what it means or what to do. Two short
+  sentences beat one long one joined by a comma.
+- **Warmth comes from contractions and rhythm** ("you’ll", "it’s", "Changed your mind?"), not from jokes.
+- **Mid-dot `·`** separates items in a meta line ("Chrome on Android · Direct"). A colon follows a label
+  ("Speed: 11.6 MB/s" style labels) or introduces what to do next; it never joins two facts.
+- **Hedge where the product cannot promise.** "Usually a second or two", "can be faked", "may be restarting".
+  Never hedge what the product guarantees (the lossless claim in `recv.fact.checked.body` stays exact).
+- **At most one dry touch per screen**, and only on idle, empty or done states: a small, concrete,
+  slightly understated detail in the register of "Asleep, politely" or "Unmute the room.", about moving files
+  between devices. **No humour anywhere** that involves errors, the Allow prompt, the five symbols,
+  decline or cancel, keys, trust or security claims. A dry touch never promises more than the product does
+  ("Verified" only where bytes were re-read; a Relayed path is never called direct).
+- Strings not listed in section 9 are unchanged by this pass; the rules above apply to every new or edited one.
 
 ## 2. Formats
 
@@ -114,19 +134,19 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | Key | String |
 |---|---|
 | `send.home.title` | Send files straight to another device |
-| `send.home.lead` | Pick what to send and you get a one-time link. Nothing is stored on a server, so keep this page open until it’s done. |
+| `send.home.lead` | Pick what to send and get a one-time link. Nothing is stored on a server, so keep this page open until it’s done. |
 | `send.home.chooseFiles` | Choose files |
 | `send.home.chooseFolder` | Choose a folder |
 | `send.home.sendText` | Send text |
 | `send.home.iosNote` | Choose from Files to send originals. Photos may be converted. |
 | `send.drop.title` | Drop files or a folder |
-| `send.drop.hint` | Any size. Folders keep their structure. |
+| `send.drop.hint` | Any size. Folders keep their structure, including the one named “misc”. (dry touch, send-home) |
 | `send.drop.overTitle` | Let go to add them |
 | `send.drop.overCount` | one: 1 item · other: {n} items |
 | `send.drop.reading` | one: Reading 1 item… · other: Reading {n} items… |
 | `send.drop.tooMany` | That’s more than 100,000 items. Send a smaller folder, or zip it first. (DropZone error state; the reading stops at `manifest.maxEntries`) |
 | `send.text.title` | Send a note or a link |
-| `send.text.lead` | Paste anything up to 32 KB. It arrives as text the other person can copy. |
+| `send.text.lead` | Paste up to 32 KB, from an address to a long grocery list. It arrives as text the other person can copy. (dry touch, send-text) |
 | `send.text.label` | Text to send |
 | `send.text.count` | {used} KB of 32 KB (one decimal, binary KB, formats 2) |
 | `send.text.tooLong` | That’s over 32 KB. Send it as a file instead. |
@@ -140,7 +160,7 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `send.review.more` | one: and 1 more · other: and {n} more |
 | `send.review.blobCapNote` | Phones can receive up to {size} in Safari. Larger transfers need a desktop browser on the other end. |
 | `send.share.title` | Send this link to the other device |
-| `send.share.lead` | It works once. Send it, then come back here: you’ll need to allow them. |
+| `send.share.lead` | It works once. Send it, then come back here to allow them. |
 | `send.share.copy` | Copy link |
 | `send.share.share` | Share |
 | `send.share.cancel` | Cancel |
@@ -160,8 +180,8 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `send.allow.allow` | Allow |
 | `send.allow.deny` | Deny |
 | `send.connecting.title` | Connecting to {device} |
-| `send.connecting.lead` | Finding the fastest path between your devices. This usually takes a second or two. |
-| `send.connecting.slow` | Still trying. Their network is making this harder than usual. (after 8 s) |
+| `send.connecting.lead` | Finding the quickest route between your devices. Usually a second or two. |
+| `send.connecting.slow` | Still trying. Their network is making this slower than usual. (after 8 s) |
 | `send.sending.title` | Sending to {device} |
 | `stats.sent` | Sent |
 | `stats.received` | Received |
@@ -181,9 +201,10 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `send.done.title` | Sent |
 | `send.done.lead` | one: 1 file, {size}, reached {device} in {elapsed}. · other: {n} files, {size}, reached {device} in {elapsed}. |
 | `send.done.textLead` | Your note reached {device}. |
+| `send.done.after` | That’s the lot. Close this page whenever you like. (NEW, dry touch, send-done only; small text under the lead, shown for files and for a note, never on `send-partial`) |
 | `send.done.more` | Send more |
 | `send.partial.title` | {done} of {total} files sent (plural on {total}: `one` never occurs here, a single failed file is `failed`) |
-| `send.partial.lead.changed` | One file changed on this device while it was sending, so it was skipped. Send it again with a new link. |
+| `send.partial.lead.changed` | One file changed on this device while sending, so it was skipped. Send it again with a new link. |
 | `send.partial.lead.many` | one: 1 file was skipped. The list shows why. Send it again with a new link. · other: {n} files were skipped. The list shows why. Send them again with a new link. |
 | `send.partial.retry` | one: Send the skipped file · other: Send the skipped files |
 | `send.partial.done` | Done |
@@ -194,18 +215,18 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | Key | String |
 |---|---|
 | `recv.landing.title` | Someone is sending you files |
-| `recv.landing.lead` | They go straight from their device to this one. You’ll see what’s coming before anything is saved. |
+| `recv.landing.lead` | Files go straight from their device to this one. You’ll see what’s coming before anything is saved. |
 | `recv.landing.receive` | Receive |
 | `recv.landing.host` | Files sent to you through {host} (meta line under the lead; `{host}` = `location.host` in mono, inside `<bdi>`) |
 | `recv.fact.once.title` | This link works once |
 | `recv.fact.once.body` | After you open it, no one else can use it. |
 | `recv.fact.stored.title` | Nothing is stored online |
-| `recv.fact.stored.body` | The files never sit on a server, so both of you need to stay on the page. |
+| `recv.fact.stored.body` | Files never sit on a server, so you both need to stay on the page. |
 | `recv.fact.checked.title` | Every byte is checked |
 | `recv.fact.checked.body` | What arrives is exactly what was sent, or you’re told it isn’t. |
 | `recv.claiming` | Opening… (button label while the claim request runs) |
 | `recv.wait.title` | Waiting for the sender to allow you |
-| `recv.wait.lead` | The sender will ask which five symbols you see. Read them out exactly. |
+| `recv.wait.lead` | The sender will ask which five symbols you see. Read them out exactly as shown. |
 | `recv.wait.still` | Still waiting. Ask the sender to check their screen. (replaces the lead after 60 s in `waitingAllow`) |
 | `recv.wait.cancel` | Cancel |
 | `recv.wait.connectingLead` | Connecting to the sender… |
@@ -229,8 +250,8 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `recv.done.folder.panel` | Saved to {folder} |
 | `recv.done.checked` | Checked after saving |
 | `recv.done.download.title` | Handed to your browser |
-| `recv.done.download.lead` | one: The file arrived intact. {browser} is saving it, so check its downloads list to see it finish. · other: All {n} files arrived intact. {browser} is saving them, so check its downloads list to see them finish. |
-| `recv.done.download.zipLead` | All {n} files arrived intact. {browser} is saving them as one zip, so check its downloads list to see it finish. (zip only happens for 2 or more entries) |
+| `recv.done.download.lead` | one: The file arrived intact. {browser} is saving it: check its downloads list to see it finish. · other: All {n} files arrived intact. {browser} is saving them: check its downloads list to see them finish. |
+| `recv.done.download.zipLead` | All {n} files arrived intact. {browser} is saving them as one zip: check its downloads list to see it finish. (zip only happens for 2 or more entries) |
 | `recv.done.where.title` | Where to look |
 | `recv.done.where.safariIos` | Tap the arrow in Safari’s address bar, or open the Files app and go to Downloads. |
 | `recv.done.where.chrome` | Open Chrome’s menu and choose Downloads. |
@@ -239,13 +260,13 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `recv.done.zip.body` | Open it and it unpacks into a folder next to it. |
 | `recv.done.close` | Close |
 | `recv.closed.title` | You can close this tab |
-| `recv.closed.lead` | Everything arrived. Nothing else will happen on this page. |
+| `recv.closed.lead` | Everything arrived. Nothing else will happen here. (dry touch, recv-closed) |
 | `recv.text.title` | A note for you |
 | `recv.text.lead` | It’s only on this screen. Copy it before you close the page. |
 | `recv.text.copy` | Copy text |
 | `toast.textCopied` | Text copied |
 | `recv.declined.title` | You declined |
-| `recv.declined.lead` | Nothing was saved. If you change your mind, ask the sender for a new link. |
+| `recv.declined.lead` | Nothing was saved. Changed your mind? Ask the sender for a new link. |
 
 ## 6. Owner and other screens
 
@@ -285,12 +306,12 @@ object column as an `ErrorPanel` (heading + sentence); otherwise the screen uses
 |---|---|---|---|---|---|---|
 | `link_invalid` | R | This link is incomplete | Part of it is missing, often because a chat app cut it short. Ask the sender to send it again, or to show you the QR code. | — | — | — |
 | `slot_not_found` | R | This link doesn’t work | It may have been mistyped, or the sender started over. Ask them for a new one. | — | — | — |
-| `slot_expired` | R | This link has expired | Links stop working after 15 minutes, or when the sender closes their page. Ask them for a new one. | — | — | — |
+| `slot_expired` | R | This link has expired | A link stops working after 15 minutes, or when the sender closes their page. Ask them for a new one. | — | — | — |
 | `already_claimed` | R | This link was already opened | Each link works for one device only. If that wasn’t you, tell the sender and ask for a new link. | — | — | — |
 | `sender_declined` | R | The sender didn’t allow this device | Nothing was sent. If you were expecting files, ask them for a new link. | — | — | — |
 | `confirm_failed` | S, R | This connection can’t be trusted | The link was changed on its way to this device, or it belongs to a different transfer. Nothing was sent. Start again with a fresh link. | S: Start over; R: — | — | — |
 | `proto_mismatch` | S, R | BeamApp needs a reload | One of the two pages is out of date. Reload this page; if the other device sees this too, ask them to reload. | Reload | — | — |
-| `host_offline` | S, R | BeamApp can’t reach its server | It may be restarting. Your files are safe on your device. Try again in a minute. | Try again | — | — |
+| `host_offline` | S, R | BeamApp can’t reach its server | It may be restarting. Your files are still on your device. Try again in a minute. | Try again | — | — |
 | `connect_failed` | S, R | Couldn’t connect the two devices | Their network blocked every route BeamApp tried, including the relay. Nothing was sent. | Try again | Start over | What usually helps / Ask them to switch from office or hotel Wi-Fi to mobile data, or to turn off a VPN, then try again with the same link. |
 | `connect_failed_relay_off` | S, R | Couldn’t connect the two devices | A direct connection wasn’t possible, and the relay that usually helps is switched off right now. Nothing was sent. | Try again | Start over | What usually helps / Put both devices on the same Wi-Fi, or try again later. |
 | `webrtc_unavailable` | S, R | This browser is blocking the connection BeamApp needs | A setting, a work policy or a privacy extension has turned off direct connections in this browser. | Copy link | — | What usually helps / Open the link in another browser, or turn off the blocker for this site, then reload. |
@@ -307,7 +328,7 @@ object column as an `ErrorPanel` (heading + sentence); otherwise the screen uses
 | `rate_limited` | S, R, O | Too many tries | Wait a minute, then try again. | Try again (enabled after 60 s, shows countdown) | — | — |
 | `login_failed` | O | (inline field error) That passphrase didn’t match. Try again. | — | — | — | Shown under the field, focus returns to the field. |
 | `session_expired` | O | You’ve been signed out | Sign in again to keep sending. Anything you were about to send is still selected. | Sign in | — | — |
-| `unexpected` | S, R | Something on this page broke | Nothing was sent past this point. Reload the page to start again. If it keeps happening, tell the owner of this BeamApp. | Reload | — | — |
+| `unexpected` | S, R | This page hit a problem | Nothing was sent past this point. Reload the page to start again. If it keeps happening, tell the owner of this BeamApp. | Reload | — | — |
 
 Picker cancelled is not an error: the flow stays on the review screen. Connection drops that resume on their
 own never show an error screen: the BeamLine stage label reads "Reconnecting…" (`stage.reconnecting`) and the
@@ -331,3 +352,37 @@ the real browser has no key and lands on `link_invalid`.
 | `error.chooseFolder` | Choose a folder |
 | `error.downloadInstead` | Download instead |
 | `error.signIn` | Sign in |
+
+## 9. Revision log: type and voice pass (v2)
+
+Every key below changed in this pass; nothing else did. Placeholders and plural forms are intact. "Dry" marks
+the four dry touches (one per screen, idle or done states only); "new" is a key that did not exist.
+`recv.fact.checked.body` is deliberately **unchanged** ("What arrives is exactly what was sent, or you’re told
+it isn’t."): the word "exactly" is the lossless claim and must not soften.
+
+| Key | Before | After | Kind |
+|---|---|---|---|
+| `send.home.lead` | Pick what to send and you get a one-time link. … | Pick what to send and get a one-time link. … | rhythm |
+| `send.drop.hint` | Any size. Folders keep their structure. | Any size. Folders keep their structure, including the one named “misc”. | dry |
+| `send.text.lead` | Paste anything up to 32 KB. It arrives … | Paste up to 32 KB, from an address to a long grocery list. It arrives … | dry |
+| `send.share.lead` | It works once. Send it, then come back here: you’ll need to allow them. | It works once. Send it, then come back here to allow them. | rhythm |
+| `send.connecting.lead` | Finding the fastest path between your devices. This usually takes a second or two. | Finding the quickest route between your devices. Usually a second or two. | rhythm, hedge |
+| `send.connecting.slow` | Still trying. Their network is making this harder than usual. | Still trying. Their network is making this slower than usual. | rhythm |
+| `send.partial.lead.changed` | One file changed on this device while it was sending, so it was skipped. … | One file changed on this device while sending, so it was skipped. … | rhythm |
+| `send.done.after` | (none) | That’s the lot. Close this page whenever you like. | new, dry |
+| `recv.landing.lead` | They go straight from their device to this one. … | Files go straight from their device to this one. … | rhythm |
+| `recv.fact.stored.body` | The files never sit on a server, so both of you need to stay on the page. | Files never sit on a server, so you both need to stay on the page. | rhythm |
+| `recv.wait.lead` | … Read them out exactly. | … Read them out exactly as shown. | rhythm |
+| `recv.done.download.lead` | one: … is saving it, so check its downloads list to see it finish. · other: … is saving them, so check … | one: … is saving it: check its downloads list to see it finish. · other: … is saving them: check its downloads list to see them finish. | rhythm |
+| `recv.done.download.zipLead` | … saving them as one zip, so check its downloads list … | … saving them as one zip: check its downloads list … | rhythm (follows the line above) |
+| `recv.closed.lead` | Everything arrived. Nothing else will happen on this page. | Everything arrived. Nothing else will happen here. | rhythm, dry |
+| `recv.declined.lead` | Nothing was saved. If you change your mind, ask the sender for a new link. | Nothing was saved. Changed your mind? Ask the sender for a new link. | rhythm (not a joke) |
+| `slot_expired` body | Links stop working after 15 minutes, … | A link stops working after 15 minutes, … | rhythm |
+| `host_offline` body | … Your files are safe on your device. … | … Your files are still on your device. … | rhythm |
+| `unexpected` title | Something on this page broke | This page hit a problem | rhythm |
+
+Notes. (1) The colon in `recv.done.download.*` introduces what to do next, which the voice rule allows.
+(2) No dry touch sits on the receiver landing, the waiting screen, the Allow prompt, any error, review or
+declined screen: they involve trust, the five symbols or a decision. (3) `send.done.after` is the only new key;
+`copy.ts` gains it and `send.done` renders it as `.t-small` under the lead.
+

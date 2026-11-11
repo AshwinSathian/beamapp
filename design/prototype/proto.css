@@ -36,8 +36,8 @@
   text-decoration: none;
   font-family: var(--b-font-display);
   font-weight: var(--b-weight-display);
-  font-size: var(--b-fs-panel);
-  letter-spacing: var(--b-track-title);
+  font-size: var(--b-fs-wordmark); /* 22: one colour, the mark carries the amber */
+  letter-spacing: var(--b-track-stage);
   min-height: var(--b-touch);
 }
 
@@ -472,7 +472,7 @@
 }
 
 .c-panel__size {
-  font-family: var(--b-font-figure);
+  font-family: var(--b-font-figure); /* body face since type v2; tabular-nums keeps the digits still */
   font-size: var(--b-fs-small);
   font-variant-numeric: tabular-nums;
   color: var(--b-text-3);
@@ -482,7 +482,8 @@
   font-family: var(--b-font-display);
   font-weight: var(--b-weight-display);
   font-size: var(--b-fs-panel);
-  letter-spacing: var(--b-track-title);
+  letter-spacing: var(--b-track-panel);
+  text-wrap: balance;
 }
 
 /* ================= DropZone ================= */
@@ -521,6 +522,7 @@
   font-weight: var(--b-weight-display);
   font-size: var(--b-fs-title);
   letter-spacing: var(--b-track-title);
+  text-wrap: balance;
   color: var(--b-text);
 }
 
@@ -697,7 +699,7 @@
 }
 
 .c-copy__value {
-  font-family: var(--b-font-figure);
+  font-family: var(--b-font-mono); /* the link is a technical string: mono stays here */
   font-size: var(--b-fs-small);
   letter-spacing: 0.02em;
   color: var(--b-text);
@@ -724,7 +726,7 @@
 }
 
 .c-host bdi {
-  font-family: var(--b-font-figure);
+  font-family: var(--b-font-mono);
   color: var(--b-text-2);
 }
 
@@ -837,7 +839,7 @@
 }
 
 .c-percent {
-  font-family: var(--b-font-figure);
+  font-family: var(--b-font-display); /* Bricolage 600 + tabular-nums; the digits are the headline of a running transfer */
   font-weight: var(--b-weight-figure-xl);
   font-size: var(--b-fs-figure-xl);
   line-height: 1;
@@ -1101,6 +1103,7 @@
   font-size: var(--b-fs-title);
   line-height: var(--b-lh-title);
   letter-spacing: var(--b-track-title);
+  text-wrap: balance;
 }
 
 .c-dialog .c-actions {
@@ -1154,7 +1157,11 @@
   gap: var(--b-space-3);
   align-items: center;
   color: var(--b-danger);
-  font-weight: var(--b-weight-strong);
+  font-family: var(--b-font-display);
+  font-weight: var(--b-weight-display);
+  font-size: var(--b-fs-panel);
+  letter-spacing: var(--b-track-panel);
+  text-wrap: balance;
 }
 
 .c-error__head svg {
@@ -1164,6 +1171,8 @@
 
 .c-error p {
   color: var(--b-text);
+  max-width: var(--b-measure);
+  text-wrap: pretty;
 }
 
 /* ================= Steps list (how it works, receiver landing) ================= */

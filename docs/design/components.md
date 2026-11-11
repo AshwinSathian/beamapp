@@ -24,7 +24,8 @@ Every other value is a class.
 **Anatomy:** skip link → `Header` → `BeamLine` → `Banner` (phones, while transferring) → `<main id="main">`.
 No footer. The shell is a flex column, `main` grows (`.c-shell`).
 
-- Header: wordmark link (mark + "BeamApp", `translate="no"`, goes to `/`), right side owner actions as ghost
+- Header: wordmark link (mark + "BeamApp", `translate="no"`, goes to `/`; Bricolage 700 at `--b-fs-wordmark`
+  22px, tracking -0.03em, one text colour: the mark is the only amber), right side owner actions as ghost
   compact buttons: M1 shows `Sign out` only; `Invites` appears from M2. Visitors and receivers see the
   wordmark only.
 - Landmarks: `header`, `main`; the BeamLine is `role="group"` with `aria-label="Connection"`.
@@ -80,7 +81,8 @@ the BeamLine foot. Changes are debounced 2 s (engine.md 7). No tooltip; the word
 
 `{ icon: 'screen' | 'alert'; text: string; always?: boolean }`. Neutral `--b-surface-2` strip with an amber
 20px icon, `role="status"`. `banner.keepOpen` shows only on coarse pointers while sending or receiving;
-`always` (`.c-banner--always`) shows on every pointer and is used for `banner.reconnecting`.
+`always` (`.c-banner--always`) shows on every pointer and is used for `banner.reconnecting`. Text 15px
+(`--b-fs-small`).
 
 ## Button
 
@@ -98,7 +100,7 @@ interface Props {
 }
 ```
 
-- One `primary` per screen. Pill shape, 48px tall, 24px side padding, Figtree 600 `--b-fs-ui` (16px at every
+- One `primary` per screen. Pill shape, 48px tall, 24px side padding, Figtree 600 `--b-fs-ui` (17px at every
   width). Under 600px labels may wrap (`white-space: normal`, line height `--b-lh-tight`, 8px block padding) so
   200% zoom never overflows.
 - **Action rows** (`.c-actions`): under 600px one full-width button per row in DOM order (primary first; ghost
@@ -161,10 +163,10 @@ interface FileRowData {
 ```
 
 - Panel head: title (Bricolage 700 `--b-fs-panel`) and meta at the end: a total size uses
-  `.c-panel__size` (mono, tabular, like the row sizes); `files.doneCount` stays Figtree (it is words).
-- Row: 56px min, icon (file; check in positive when done; alert in danger when failed) / name / size (mono,
-  tabular, end-aligned). Name colours: `--b-text` for idle, active and done rows; `--b-text-3` for `queued`.
-  Optional second line: path (meta) or failure reason (danger, 13px). `active` adds a 3px track under name and
+  `.c-panel__size` (Figtree, tabular, like the row sizes); `files.doneCount` stays Figtree (it is words).
+- Row: 56px min, icon (file; check in positive when done; alert in danger when failed) / name (17px,
+  `--b-fs-ui`) / size (Figtree 15px, tabular, end-aligned). Name colours: `--b-text` for idle, active and done rows; `--b-text-3` for `queued`.
+  Optional second line: path (meta, 14px) or failure reason (danger, 14px). `active` adds a 3px track under name and
   size filling with `--p`.
 - **Name split.** The name renders as `<bdi class="fname"><span class="stem">…</span><span class="ext">…</span></bdi>`:
   split at the last `.` when the stem is non-empty and the extension is at most 16 UTF-8 bytes; otherwise the
@@ -179,12 +181,12 @@ interface FileRowData {
 
 ## SizeBadge
 
-Not a separate component: sizes render with `formatSize()` (copy.md 2) in a `.t-figure`/mono span.
+Not a separate component: sizes render with `formatSize()` (copy.md 2) in a `.t-figure` span (Figtree, tabular).
 
 ## ShareCard and QRCode
 
 ShareCard is the object column on the sharing screen: QR tile, the line "Or scan this…", and the full link
-as wrapping mono text (`translate="no"`, selectable). The Copy and Share buttons live in the stage actions,
+as wrapping mono text (`translate="no"`, selectable; one of the few strings that stay JetBrains Mono). The Copy and Share buttons live in the stage actions,
 not in the card.
 
 ```ts
@@ -200,7 +202,7 @@ interface QRProps { value: string; label: string }   // label = copy send.share.
 
 ## CopyField
 
-`{ value: string; label: string; buttonLabel: string }`. A pill field with the value in mono (ellipsis,
+`{ value: string; label: string; buttonLabel: string }`. A pill field with the value in mono (a technical string; ellipsis,
 `direction: ltr`) and an inset primary or secondary button, `--b-control-sm` tall (`--b-touch` on coarse
 pointers). Used for invite links (M2). Copy uses
 `navigator.clipboard.writeText` and shows the toast; if the clipboard is unavailable, select the text and show
@@ -214,7 +216,7 @@ interface Props { symbols: string[]; names: string[]; size?: 'md' | 'sm' }   // 
 
 - A five-column grid, each column at most 64px (`repeat(5, minmax(0, 64px))`, `sm` 52px), so it fits 320px.
   Each item is a square tile (`aspect-ratio: 1`, `--b-surface-2`, `--b-radius-inner`, emoji `--b-fs-emoji`
-  24→32px, `sm` `--b-fs-emoji-sm`) with the **spoken name visible under it** (13px `--b-text-2`, centred,
+  24→32px, `sm` `--b-fs-emoji-sm`) with the **spoken name visible under it** (14px `--b-text-2`, centred,
   wraps). Emoji are drawn differently on every platform; the words are what two people compare aloud.
 - Markup: `<ul role="list">`, each `<li>` holds the glyph (`aria-hidden="true"`) and the name (read normally).
   No `aria-label` on the list: the visible names are the accessible text.
@@ -257,7 +259,7 @@ interface Props { title: string; lead?: string; focusOnMount?: boolean }
 
 The `<h1 class="t-stage" tabindex="-1" aria-describedby="<lead id>">` and lead (`.t-lead` with that id). On
 every flow state change the new heading receives focus (frontend.md 5) without a ring, and its lead is read
-with it. `text-wrap: balance`, max 14ch. While a transfer runs (sending, receiving, reconnecting) the heading
+with it. `text-wrap: balance`, max 12ch. While a transfer runs (sending, receiving, reconnecting) the heading
 uses `.t-title` instead: the live percent is the statement.
 
 ## ProgressFigure (percent) and Stats
@@ -266,11 +268,11 @@ uses `.t-title` instead: the live percent is the statement.
 interface Props { percent: number; doneBytes: number; totalBytes: number; bytesPerSec: number | null; secondsLeft: number | null; role: 's' | 'r' }
 ```
 
-- Percent: `.c-percent`, mono 600, amber text, small `%` in `--b-text-2`. `aria-hidden` (the BeamLine
+- Percent: `.c-percent`, Bricolage 600 with `tabular-nums` (`--b-fs-figure-xl`, 44 → 88px), amber text, small `%` in `--b-text-2`. `aria-hidden` (the BeamLine
   progressbar is the accessible source).
 - Stats: a `<dl>` grid of three pairs (Sent or Received / Speed / Time left) on one row
   (`repeat(3, auto)`); under 400px the first pair takes its own row and the other two share the next. Label
-  meta, value mono 17px tabular, `white-space: nowrap`. Values show "—" until 2 s of data, after 5 s without
+  (`dt`) meta 14px, value (`dd`) Figtree 18px weight 500 tabular, `white-space: nowrap`. Values show "—" until 2 s of data, after 5 s without
   bytes (time left), and while reconnecting (speed and time left).
 - `Finalising…`: `.c-percent__sub` directly under the percent while the last file's `close()` runs.
 - Update at most once per animation frame from a single rAF loop that reads the latest engine counters.
@@ -293,7 +295,7 @@ interface Props { heading: string; body: string }
 ```
 
 Object column for errors with a Detail entry in copy.md: `--b-danger-tint` panel, danger 20px alert icon +
-heading in danger 600, body in `--b-text`. **No `role="alert"`**: the focused headline (described by its lead)
+heading in danger (Bricolage 700, `--b-fs-panel` 20px, tracking -0.02em, balanced), body in `--b-text` (max 52ch, `text-wrap: pretty`). **No `role="alert"`**: the focused headline (described by its lead)
 already announces the error; the panel is read in normal order. It adds the "what usually helps" detail.
 
 ## Notice layout (errors without detail, login, visitor, not found)
@@ -305,14 +307,14 @@ already announces the error; the panel is read in normal order. It adds the "wha
 
 `{ items: { icon: IconName; title: string; body: string }[] }`. Up to three short facts (receiver landing
 icons: `link`, `lock`, `check`), amber 20px icons
-(no containers), title 600 + body `--b-text-2` 14px. Used on the receiver landing panel and the "where to
+(no containers), title 600 + body `--b-text-2` 15px (`--b-fs-small`). Used on the receiver landing panel and the "where to
 look" panel after a browser download.
 
 ## TextMessage
 
 `{ body: string }`. `<pre>` in `--b-surface-2`, `--b-radius-inner`, `white-space: pre-wrap`,
 `overflow-wrap: anywhere`, max-height 50vh with scroll, then a primary "Copy text". The text is rendered as
-text (never HTML) and URLs in it are not auto-linked.
+text (never HTML) and URLs in it are not auto-linked. Never `text-wrap: balance` (it is the user's text, wrapped as written).
 
 ## TextComposer
 
@@ -346,12 +348,32 @@ the field. 429: the rate_limited copy replaces the error line.
 
 ## InviteList (M2)
 
-A `<table>` in a panel: For / Expires / Status / action. Headers 13px `--b-text-3` sentence case, 1px
-`--b-line` row rules, expiry mono. Status "Not used" plain text, "Used" positive badge. Revoke is a ghost
+A `<table>` in a panel: For / Expires / Status / action. Headers 14px `--b-text-3` sentence case, 1px
+`--b-line` row rules, expiry Figtree tabular. Status "Not used" plain text, "Used" positive badge. Revoke is a ghost
 compact button that opens the confirmation dialog. New invite: primary in the stage, opens a sheet with the
 optional label field, then shows the invite link in a CopyField.
 
 ## Badge
 
 `{ tone: 'positive' | 'danger'; icon?: IconName; text: string }`. 24px pill, tint background, same-hue text,
-13px 600. Used for "Checked after saving" and "Used".
+14px 600. Used for "Checked after saving" and "Used".
+
+## Type at a glance (as built)
+
+One place to check a component against the scale. Faces: D = Bricolage, F = Figtree, M = JetBrains Mono.
+
+| Component | Face and size | Notes |
+|---|---|---|
+| Shell wordmark | D 700, 22px | tracking -0.03em, single colour |
+| Button | F 600, 17px | `sm` 15px; controls 48px (36px fine pointer `sm`, 44px minimum on touch) |
+| Badge | F 600, 14px | |
+| Banner, Toast, Facts body | F, 15px | |
+| Stats | `dt` F 14px; `dd` F 500 18px | tabular, nowrap |
+| Live percent | D 600, 44 → 88px | tabular, amber |
+| FileRow | name F 17px; size F 15px tabular; path and reason F 14px | |
+| CodeEmoji | glyph 24 → 32px; spoken name F 14px | tiles unchanged |
+| Panel title, ErrorPanel heading | D 700, 20px | -0.02em, balanced |
+| Dialog title, drop zone title | D 700, `--b-fs-title` | -0.025em, balanced |
+| Share link, host name, invite link | M, 14–16px | the only mono |
+| TextMessage | F 16/18px | user text, no balance |
+

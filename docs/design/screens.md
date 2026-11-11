@@ -60,7 +60,8 @@ regions for states. The only live regions are the progress announcer (every 10%)
   `rest`, no stage label.
 - Stage: `send.home.title`, `send.home.lead`, actions Choose files (primary, file icon), Choose a folder
   (secondary, folder icon, hidden on iOS), Send text (ghost, text icon). iOS adds `send.home.iosNote` as meta.
-- Object: DropZone idle (≥ 960px, fine pointer). Phones show no object column.
+- Object: DropZone idle (≥ 960px, fine pointer) with `send.drop.hint` (the screen's one dry touch). Phones show
+  no object column, so no dry touch there.
 - Focus order: skip link, wordmark, Invites, Sign out, Choose files, Choose a folder, Send text.
 
 ### send-dragover
@@ -126,7 +127,8 @@ anywhere on the page.
 
 ### send-done (`done`)
 - BeamLine track `done`, far node `beam` with one pulse, stage "Done", PathTag stays.
-- Stage: `send.done.title`, `send.done.lead` (or `send.done.textLead`), Send more (primary).
+- Stage: `send.done.title`, `send.done.lead` (or `send.done.textLead`), `send.done.after` (`.t-small`, the
+  screen's one dry touch), Send more (primary).
 - Object: FileList, every row `done`.
 
 ### send-partial (`partial`)
@@ -239,8 +241,8 @@ progress > 0 and the code stops a transfer). Codes with no BeamLine use the noti
 
 - **Long names**: file names keep their extension and ellipsise the stem ("Apartment contract si….pdf";
   components.md FileRow); the full name is in the row's accessible name. Device labels ellipsise (each BeamLine
-  half shrinks to fit, max 24ch name / 28ch state, never wrapping). Headlines with device names wrap (max 3 lines
-  at 390px).
+  half shrinks to fit, max 24ch name / 28ch state, never wrapping). Headlines with device names wrap (max 4 lines
+  at 390px: the stage is capped at 12ch).
 - **Big lists**: FileList renders a window of 200 rows. Before sending, rows 1–200 then `send.review.more`.
   While sending, the window starts 20 rows before the active row (so it stays in view as files complete), with
   `files.earlier` above and `send.review.more` below. Counts use `Intl.NumberFormat` ("10,000 files, 2.1 GB").

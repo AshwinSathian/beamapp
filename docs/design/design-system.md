@@ -40,7 +40,7 @@ focus ring and the "Direct" dot.
    screen: the files, the link, the message.
 2. **Show the truth, plainly.** Real sizes, real speeds, real states ("Direct" or "Relayed"). No
    "encrypting", no fake progress, no "Verified" unless the bytes on disk were re-read and matched.
-3. **Calm under load.** A 50 GB transfer must feel steady: figures in tabular mono so digits do not dance,
+3. **Calm under load.** A 50 GB transfer must feel steady: figures in tabular numerals so digits do not dance,
    progress updates at most once per frame, nothing moves except the beam and the figures.
 4. **Accent is earned.** If amber is on something, it is the beam, the next thing to press, or where focus is.
 5. **Every state is designed.** Waiting, failure, partial success and "your browser can't do this" have
@@ -87,29 +87,47 @@ Three self-hosted variable faces, all SIL OFL 1.1 (licences in `design/prototype
 
 | Face | Role | Settings |
 |---|---|---|
-| Bricolage Grotesque Variable | stage headlines, dialog and panel titles, the wordmark | 700, tracking -0.03em (stage) / -0.02em (titles), leading 0.98 / 1.08, `text-wrap: balance` |
-| Figtree Variable | everything else: body, labels, buttons, file names | 400 body, 600 labels and buttons |
-| JetBrains Mono Variable | figures and codes only: sizes, speed, time, percent, the link, expiry | 500 (600 for the live percent), `tabular-nums`, never for words or labels |
+| Bricolage Grotesque Variable | stage headlines, dialog and panel titles, the wordmark, the live percent | 700, tracking -0.03em (stage) / -0.025em (titles) / -0.02em (panel titles, error heading), leading 0.98 / 1.08, `text-wrap: balance`. The live percent is 600 with `tabular-nums` |
+| Figtree Variable | everything else: body, labels, buttons, file names, and every other figure (sizes, speed, time left, countdown, counts) | 400 body, 600 labels and buttons, 500 figures, always with `font-variant-numeric: tabular-nums` |
+| JetBrains Mono Variable | technical strings only: the share link, the host name in the receiver meta line, the invite link | 500, never for words, labels or numbers that are not part of such a string |
 
-Scale (fluid between 320 and 1440px viewports; values are in `tokens.css`):
+**Why figures left mono (type v2).** Numerals set in mono read as code, and the screen's job is calm, not
+technical. Bricolage and Figtree both ship tabular numerals, so `font-variant-numeric: tabular-nums` gives the
+same stillness (digits do not change width as a speed or countdown ticks) in the voice of the rest of the page.
+Mono now marks one thing: "this exact string, character for character" (the link, a host). The five-symbol code
+is emoji plus spoken words and uses neither mono nor figures. `--b-font-figure` therefore points at the body
+face; the live percent uses `--b-font-display`; `--b-font-mono` is the technical face.
+
+Scale (fluid between 320 and 1440px viewports; values are in `tokens.css`; adapted from the ChatterMeter
+landing page: larger stage, titles and lead, a roomier UI size, tighter measures; colours untouched):
 
 | Role | Token | Size | Class |
 |---|---|---|---|
-| Stage statement | `--b-fs-stage` | 36 → 72px | `.t-stage` (max 14ch) |
-| Title | `--b-fs-title` | 24 → 32px | `.t-title`, dialog title |
-| Lead | `--b-fs-lead` | 18 → 21px | `.t-lead` (max 60ch, `--b-text-2`) |
-| Body (running text) | `--b-fs-body` | 16px, 18px from 960px (ChatterMeter's running text size) | `.t-body`, dialog body, messages |
-| UI | `--b-fs-ui` | 16px at every width | buttons, fields, file rows |
-| Panel title | `--b-fs-panel` | 20px | panel titles, the wordmark |
+| Stage statement | `--b-fs-stage` | 40 → 84px (`clamp(2.5rem, 1.45rem + 4.6vw, 5.25rem)`) | `.t-stage` (max 12ch, tracking -0.03em) |
+| Title | `--b-fs-title` | 26 → 36px | `.t-title`, dialog title, drop zone title (tracking `--b-track-title` -0.025em) |
+| Lead | `--b-fs-lead` | 19 → 24px | `.t-lead` (max `--b-measure-lead` 46ch, leading 1.5, `--b-text-2`) |
+| Body (running text) | `--b-fs-body` | 16px, 18px from 960px (ChatterMeter's running text size) | `.t-body` (max `--b-measure` 52ch), dialog body, messages |
+| UI | `--b-fs-ui` | 17px at every width (controls stay 48px tall, 44px minimum touch target) | buttons, fields, file row names |
+| Panel title | `--b-fs-panel` | 20px (tracking `--b-track-panel` -0.02em) | panel titles, the error panel heading |
+| Wordmark | `--b-fs-wordmark` | 22px (tracking -0.03em, one colour; the mark carries the amber) | the shell wordmark |
 | Code tiles | `--b-fs-emoji` / `--b-fs-emoji-sm` | 24 → 32px / 24px | five-symbol tiles |
-| Small / label | `--b-fs-small` | 14px | `.t-small`, `.t-label` |
-| Meta | `--b-fs-meta` | 13px (the floor for any word) | `.t-meta` |
-| Live percent | `--b-fs-figure-xl` | 40 → 76px | `.c-percent` |
-| Figure | `--b-fs-figure` | 17px | `.t-figure`, stats values (weight `--b-weight-figure` 500; the live percent `--b-weight-figure-xl` 600) |
-| Code | `--b-fs-code` | 16px | `.t-code` |
+| Small / label | `--b-fs-small` | 15px | `.t-small`, `.t-label`, banner, toast, facts body |
+| Meta | `--b-fs-meta` | 14px (the floor for any word) | `.t-meta`, stats labels, badges, emoji names, row paths and reasons |
+| Live percent | `--b-fs-figure-xl` | 44 → 88px (`clamp(2.75rem, 1.964rem + 3.929vw, 5.5rem)`), Bricolage 600 | `.c-percent`, `.t-figure-xl` |
+| Figure | `--b-fs-figure` | 18px, Figtree | `.t-figure`, stats values (weight `--b-weight-figure` 500; the live percent `--b-weight-figure-xl` 600) |
+| Code | `--b-fs-code` | 16px, JetBrains Mono | `.t-code` (the link) |
 
 Rules: sentence case everywhere; no uppercase labels; no letter-spaced small caps; no accented word inside a
-headline; headlines must fit in three lines at 390px (copy.md keeps them under 40 characters).
+headline; stage headlines fit in four lines at 390px, and three for anything under 37 characters (copy.md keeps
+them there, except the one long error title `webrtc_unavailable`).
+
+- **Text floor: 14px.** No word is ever set below `--b-fs-meta` (14px). Figures and emoji follow their own tokens.
+- **Wrapping.** `text-wrap: balance` on `h1`, `h2`, `h3`, `dt`, panel titles and the error panel heading;
+  `text-wrap: pretty` on running text (`.t-lead`, `.t-body`, `.t-small`, `p`, `dd`). Text the user wrote
+  (`TextMessage`, file names) is never balanced.
+- **Numerals.** Every count, size, speed, countdown and time left, including those inside prose (the expiry
+  line, "1 of 3 done"), carries `font-variant-numeric: tabular-nums` (class `.num` or the figure roles).
+- **Weights** are unchanged: 700 display, 600 labels and buttons, 500 figures, 400 body.
 
 ### Fonts
 

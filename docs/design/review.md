@@ -64,7 +64,7 @@ below; the 320×640 shot set (`*.small.png`, 12 screens) was added to prove the 
 | M14 | Major | A stranger got no trust cue on the landing | No owner name (ADR: no owner identity on the frontend); the meta line "Files sent to you through {host}" shows the host in mono; the privacy fact uses the new `lock` icon. |
 | m | Minor | Sending hierarchy repeated "Sending" four times | During a transfer the headline is `.t-title`; the own end's state shows the amount ("1.10 GB sent"). |
 | m | Minor | Stats wrapped 2+1 | Three on one row; under 400px the progress figure takes its own row. |
-| m | Minor | Mixed fonts for sizes | Panel-head totals use mono `.c-panel__size`. |
+| m | Minor | Mixed fonts for sizes | Panel-head totals use `.c-panel__size` (mono until type v2, now Figtree tabular; see the v2 section). |
 | m | Minor | "Waiting" stage label on review | Hidden on `recv-review`. |
 | m | Minor | Edge states unspecified | screens.md 5: 0-byte totals, 100k-item cap (`send.drop.tooMany`), windowed list with `files.earlier`, 5 s stall rule, `recv.wait.still` after 60 s. |
 | m | Minor | Invites (M2) in the M1 header | M1 header shows Sign out only. |
@@ -78,13 +78,13 @@ below; the 320×640 shot set (`*.small.png`, 12 screens) was added to prove the 
 
 - **Dark ground**: warm carbon (`#100f0d`) rather than neutral #111 or navy. The guidelines flag tinted
   near-black as a default, but here it is the night the sodium beam lights, and the owner asked for dark.
-- **Large stage headlines (36–72px)** on an app screen go past the app-screen guideline of 32px. Kept on
+- **Large stage headlines (40–84px since type v2; 36–72px before)** on an app screen go past the app-screen guideline of 32px. Kept on
   purpose: each screen is a single focused step with one statement, not a dashboard read all day. Panel and
-  dialog titles stay at 20–32px.
+  dialog titles stay at 20–36px.
 - **Amber primary buttons**: the guideline prefers a near-black or white primary. Amber is kept because it is
   the one accent and marks exactly one action per screen; nothing else in the chrome is amber.
-- **JetBrains Mono for figures**: an app-screen allowance ("mono for every figure as one style's decision");
-  never used for words or labels.
+- **JetBrains Mono for figures**: superseded by type v2 (below). Figures are tabular Bricolage/Figtree; mono is
+  kept only for technical strings (the link, the host name, the invite link) and never for words or labels.
 - **The five emoji**: the only emoji in the product, because they are data (the human cross-check), with an
   accessible name list.
 - **Sentence case**: the Vercel guideline asks for Title Case buttons; the brief and copy.md use sentence case
@@ -96,3 +96,19 @@ below; the 320×640 shot set (`*.small.png`, 12 screens) was added to prove the 
   `spec/emoji.json`.
 - B1 (restore the full link on `in_app_browser` and `webrtc_unavailable`) is in frontend.md 2/7, `app/router.ts`
   (`receiveUrl`, `restoreLink`) and `flows/receiver.ts` (`initialReceiverEffects`), with tests.
+
+## Type and voice v2 (owner decisions)
+
+Adapted from the ChatterMeter landing page; Beam keeps its own dark, amber, BeamLine identity and takes no
+motifs from it (no folder imagery, no two-tone lowercase wordmark, no uppercase eyebrows). Colour is unchanged,
+so `contrast-report.md` is unchanged; it makes no claim about 13px text. The floor for any word is now 14px.
+
+| # | Decision | Where |
+|---|---|---|
+| T1 | Full type-scale adaptation: stage 40 → 84px at 12ch, title 26 → 36px, lead 19 → 24px at 46ch, UI 17px, small 15px, meta 14px, live percent 44 → 88px, body measure 52ch, balance on headings and `dt`, pretty on running text | design-system.md 4, tokens |
+| T2 | Figures leave JetBrains Mono for Bricolage (live percent) and Figtree (everything else), always `tabular-nums`; mono only for technical strings | design-system.md 4, components.md |
+| T3 | Voice: rhythm edits plus at most one dry touch per screen on idle, empty or done states only; none near errors, the Allow prompt, the five symbols, decline or cancel, keys or trust | copy.md 1 and 9 |
+| T4 | `recv.fact.checked.body` keeps "exactly": the lossless claim is not softened | copy.md 9 |
+
+Prototype screenshots in `design/prototype/shots/` predate this pass and are stale until reshot.
+
