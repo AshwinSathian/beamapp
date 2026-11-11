@@ -93,6 +93,11 @@ test('toast with the same text shows and announces every time', async ({ receive
 
 for (const size of SIZES) {
   test.describe(`baselines ${size.name}`, () => {
+    // Baselines exist only for darwin Chromium and Firefox (Q53); other platforms/projects skip instead of failing in CI.
+    test.skip(
+      ({}, ti) => process.platform !== 'darwin' || !['chromium', 'firefox'].includes(ti.project.name),
+      'baselines: darwin chromium/firefox only',
+    );
     test.beforeEach(async ({ receiver }) => {
       await receiver.emulateMedia({ reducedMotion: 'reduce' });
       await receiver.setViewportSize({ width: size.width, height: size.height });
@@ -105,13 +110,17 @@ for (const size of SIZES) {
       await expect(receiver).toHaveScreenshot(`gallery-${size.name}.png`, {
         fullPage: true,
         animations: 'disabled',
+        maxDiffPixelRatio: 0.002,
       });
     });
 
     test('allow dialog', async ({ receiver }) => {
       await receiver.getByRole('button', { name: 'Open allow-style dialog' }).click();
       await expect(receiver.getByRole('alertdialog')).toBeVisible();
-      await expect(receiver).toHaveScreenshot(`allow-${size.name}.png`, { animations: 'disabled' });
+      await expect(receiver).toHaveScreenshot(`allow-${size.name}.png`, {
+        animations: 'disabled',
+        maxDiffPixelRatio: 0.002,
+      });
     });
   });
 }

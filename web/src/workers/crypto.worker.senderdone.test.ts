@@ -96,7 +96,8 @@ describe('sender done is not terminal', () => {
     reconnected = true;
     await s.call('channelOpened', null);
     await vi.advanceTimersByTimeAsync(0);
-    for (let i = 0; i < 20 && !resent; i++) await new Promise((res) => queueMicrotask(() => res(null)));
+    // real macrotask yields (setImmediate is not faked); microtasks alone are not enough under load
+    for (let i = 0; i < 500 && !resent; i++) await new Promise((res) => setImmediate(res));
     expect(resent).toBe(true); // engine.md 6: done is sent again
 
     // cancel after done is a no-op for the engine and ends the worker

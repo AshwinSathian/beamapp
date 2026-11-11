@@ -2,7 +2,8 @@
   import type { Snippet } from 'svelte';
 
   // Native <dialog> + showModal(). Esc never closes by itself: it calls `onescape`, the documented action
-  // (Deny, or the safe choice); the owner of `open` decides. Allow prompt: focus = title, no default button.
+  // (Deny, or the safe choice); the owner of `open` decides. `onescape` MUST clear `open`: a browser-initiated close
+  // (Chrome close-watcher) calls it while `open` is still true. Allow prompt: focus = title, no default button.
   // `describedby` = id of the element inside `children` that describes the dialog (none by default).
   // Confirmations: `focus="safe"` puts focus on the first action, which is always the safe one (components.md).
   interface Props {
