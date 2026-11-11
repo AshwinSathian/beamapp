@@ -102,11 +102,13 @@ describe('openSealedSig: replay and forged sequence numbers', () => {
   });
 
   it('a forged frame with a huge seq fails auth and does not advance the guard', async () => {
-    const ctx = o();
+    // Own key array: the dev nonce spy (crypto.md 10) is keyed by array identity and the first test already sealed (key, dir 1, seq 0).
+    const key2 = new Uint8Array(32).fill(7);
+    const ctx = { ...o(), key: key2 };
     const wrongKey = new Uint8Array(32).fill(9);
     const forged = await sealSig(wrongKey, slotId, 1, 1n << 60n, { type: 'allow' });
     await expect(openSealedSig(ctx, forged)).rejects.toBeInstanceOf(ProtocolError);
-    const d0 = await sealSig(key, slotId, 1, 0n, { type: 'allow' });
+    const d0 = await sealSig(key2, slotId, 1, 0n, { type: 'allow' });
     await expect(openSealedSig(ctx, d0)).resolves.toEqual({ type: 'allow' });
   });
 
