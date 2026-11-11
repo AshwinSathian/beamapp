@@ -83,8 +83,9 @@ export function createApi(o: { fetch: FetchLike; origin?: string }): Api {
         credentials: 'same-origin',
         mode: 'same-origin',
         // Firefox sends `Origin: null` on same-origin POSTs under the page's `Referrer-Policy: no-referrer`, which
-        // the server's exact Origin check refuses (Q59). Same-origin only: nothing is sent to other sites.
-        referrerPolicy: 'same-origin',
+        // the server's exact Origin check refuses (Q59). strict-origin keeps Origin real and cuts Referer to the
+        // origin, so an invite token or slot id in the page path never reaches edge logs (Q60).
+        referrerPolicy: 'strict-origin',
         redirect: 'error', // a redirect (e.g. an Access login page) is a host problem, not data
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       });

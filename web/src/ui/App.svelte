@@ -47,9 +47,9 @@
   const nav = (path: string) => {
     router?.navigate(path);
   };
-  // A signed-in owner has no business on /login.
+  // A signed-in owner has no business on /login. Replace, not push: Back must not land on /login again (Q60).
   $effect(() => {
-    if (route.name === 'login' && owner.session === 'owner') nav('/');
+    if (route.name === 'login' && owner.session === 'owner') router?.replace('/');
   });
   const checking = $derived(owner.session === 'checking' && !owner.fatal);
 </script>
@@ -97,7 +97,7 @@
       <Login
         {owner}
         onsignedin={() => {
-          nav('/');
+          // the /login effect redirects once the session is 'owner'
         }}
       />
     {:else}

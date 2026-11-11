@@ -104,6 +104,11 @@ export class Router {
     this.#history.pushState(null, '', path);
     this.#set(parseRoute(path, ''));
   }
+  // Redirects: replaces the current entry so Back does not return to the page that redirected. Path only (no fragment).
+  replace(path: string): void {
+    this.#history.replaceState(null, '', path);
+    this.#set(parseRoute(path, ''));
+  }
   onChange(cb: (r: Route) => void): void {
     this.#listeners.push(cb);
   }

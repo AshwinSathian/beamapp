@@ -362,7 +362,8 @@
       "tests": {
         "go": [],
         "web": [
-          "src/app/router.test.ts"
+          "src/app/router.test.ts",
+          "src/app/routerReplace.test.ts"
         ]
       }
     },
