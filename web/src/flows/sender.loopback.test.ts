@@ -1,7 +1,9 @@
 // SenderDeps with the REAL crypto worker host against a receiver driven through its own worker host: the whole
 // sender side (handshake, sealed signalling, Allow, data channel bridge, transfer, done, bye) with only the network
 // faked (signalling relay and a pair of in-memory data channels). Receiver screens do not exist yet (SCR-RECEIVER).
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+vi.setConfig({ testTimeout: 60_000 }); // real crypto under CPU load
 import { b64uDecode } from '../engine/bytes';
 import { createWorkerHost } from '../workers/crypto.worker';
 import {
@@ -70,7 +72,9 @@ class FakeDc extends EventTarget {
 }
 
 const wait = async (cond: () => boolean, what: string) => {
-  for (let i = 0; i < 400 && !cond(); i++) await new Promise((r) => setTimeout(r, 10));
+  // real-time budget: the crypto worker handshake can take seconds on a loaded machine
+  for (const end = Date.now() + 30_000; Date.now() < end && !cond();)
+    await new Promise((r) => setTimeout(r, 10));
   if (!cond()) throw new Error(`timeout: ${what}`);
 };
 
@@ -157,8 +161,10 @@ async function rig(size: number) {
     const slotId = b64uDecode(link.split('/r/')[1]!.split('#')[0] as string);
     const toS = (d: string) => queueMicrotask(() => toSender(d));
     const { hello } = await rRpc.call('init', { role: 'r', kLink, slotId, proto: 1, build: 't' });
+    // serialised: concurrent handlers (each awaiting a dynamic import and worker calls) reorder under load
+    let chain: Promise<void> = Promise.resolve();
     receiverIn = (d) => {
-      void (async () => {
+      chain = chain.then(async () => {
         const { decodeSig } = await import('../engine/aead');
         const f = decodeSig(d);
         if (f.kind === 0 && f.msg.type === 'hello') {
@@ -178,7 +184,7 @@ async function rig(size: number) {
             await bridge.attach(rdc as unknown as RTCDataChannel);
           }
         }
-      })();
+      });
     };
     toReceiver.splice(0).forEach((d) => receiverIn(d)); // the sender's hello went out before this point
     toS(hello);

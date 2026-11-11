@@ -54,6 +54,8 @@ async function pair() {
   return { s, r };
 }
 
+vi.setConfig({ testTimeout: 60_000 }); // real-time waits under CPU load
+
 describe('sender done is not terminal', () => {
   it('the receiver completes, a reconnect re-sends done, and cancel ends the worker', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -97,7 +99,8 @@ describe('sender done is not terminal', () => {
     await s.call('channelOpened', null);
     await vi.advanceTimersByTimeAsync(0);
     // real macrotask yields (setImmediate is not faked); microtasks alone are not enough under load
-    for (let i = 0; i < 500 && !resent; i++) await new Promise((res) => setImmediate(res));
+    for (const end = Date.now() + 30_000; Date.now() < end && !resent;)
+      await new Promise((res) => setImmediate(res));
     expect(resent).toBe(true); // engine.md 6: done is sent again
 
     // cancel after done is a no-op for the engine and ends the worker

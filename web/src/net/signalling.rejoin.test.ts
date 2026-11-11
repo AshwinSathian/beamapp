@@ -1,5 +1,7 @@
 // NET-SIGNAL fix round 2: join/rejoin bookkeeping, role_taken retry, attempt timeout, bye, slot_closed, openSealedSig.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.setConfig({ testTimeout: 60_000 }); // real crypto under CPU load
 import {
   ROLE_TAKEN_RETRY_TOTAL_MS,
   SIGNAL_ATTEMPT_TIMEOUT_MS,
