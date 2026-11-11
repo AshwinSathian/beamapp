@@ -341,7 +341,7 @@ handler (sinks.md 2); the reducer only emits it. Initial checks include `webrtc_
 Notes: `fetch` is injected; every route sends `credentials: 'same-origin'` and JSON; status → `ErrorCode` table in
 the file header; no retries.
 
-- [ ] **NET-SIGNAL** Signalling client with rejoin and replay guard
+- [x] **NET-SIGNAL** Signalling client with rejoin and replay guard
 
 **Files:** Modify `web/src/net/signalling.ts`. Tests: `web/src/net/signalling.test.ts`,
 `web/src/net/signalling.restart.test.ts` (Review Focus 5; already written). Depends: NET-API, ENG-AEAD.

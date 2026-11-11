@@ -30,7 +30,10 @@
 import type { Clock } from '../engine/io';
 import type { DirTag } from '../engine/aead';
 import type { SealedSigMessage } from '../engine/messages';
-import type { ErrorCode } from '../flows/errors';
+import { decodeSig, openSig } from '../engine/aead';
+import { b64uDecode } from '../engine/bytes';
+import { ProtocolError } from '../engine/errors';
+import { AppError, type ErrorCode } from '../flows/errors';
 
 export const REJOIN_BACKOFF_MS = [250, 500, 1000, 2000, 4000] as const;
 
@@ -66,56 +69,213 @@ export interface SignallingOptions {
  *   anything else (1006, 1011, 1012, network) -> host_offline.
  */
 export function closeToErrorCode(code: number, errCode?: string): ErrorCode {
-  throw new Error('not implemented: NET-SIGNAL');
+  if (code === 4004 && errCode === 'session_lost') return 'host_offline';
+  if (code === 4001 || errCode === 'proto_unsupported') return 'proto_mismatch';
+  if (code === 4004 || errCode === 'slot_not_found') return 'slot_not_found';
+  if (errCode === 'slot_expired') return 'slot_expired';
+  if (code === 4009 || errCode === 'role_taken') return 'already_claimed';
+  if (code === 4008 || errCode === 'rate_limited') return 'rate_limited';
+  if (errCode === 'bad_token') return 'unexpected';
+  return 'host_offline';
 }
 
 /** ws(s) URL of /ws for an http(s) origin: 'https://a' -> 'wss://a/ws', 'http://127.0.0.1:8792' -> 'ws://127.0.0.1:8792/ws'. */
 export function wsUrl(origin: string): string {
-  throw new Error('not implemented: NET-SIGNAL');
+  return origin.replace(/^http/, 'ws') + '/ws';
 }
 
+const realClock: Clock = {
+  now: () => Date.now(),
+  setTimeout: (cb, ms) => setTimeout(cb, ms),
+  clearTimeout: (h) => {
+    clearTimeout(h as ReturnType<typeof setTimeout>);
+  },
+};
+
+const OPEN = 1;
+
 export class SignallingClient {
+  private readonly o: SignallingOptions;
+  private readonly clock: Clock;
+  private sock: WebSocketLike | null = null;
+  private joined = false;
+  private everJoined = false;
+  private fullJoin = true; // next attempt: full join with the slot token (false = rejoin with resume)
+  private resume = '';
+  private attempt = 0;
+  private timer: unknown = null;
+  private ended = false; // bye() or onClosed already delivered: no more sockets
+  private lastErr: string | undefined;
+  private queue: object[] = [];
+  private first: { resolve: (v: { peerPresent: boolean }) => void; reject: (e: unknown) => void } | null =
+    null;
+  private msgCb: (d: string) => void = () => undefined;
+  private peerCb: (present: boolean) => void = () => undefined;
+  private closedCb: (code: number, reason: string) => void = () => undefined;
+
   constructor(o: SignallingOptions) {
-    throw new Error('not implemented: NET-SIGNAL');
+    this.o = o;
+    this.clock = o.clock ?? realClock;
   }
+
   connect(): Promise<{ peerPresent: boolean }> {
-    throw new Error('not implemented: NET-SIGNAL');
+    return new Promise((resolve, reject) => {
+      this.first = { resolve, reject };
+      this.open();
+    });
   }
   send(d: string): void {
-    throw new Error('not implemented: NET-SIGNAL');
+    this.emit({ t: 'msg', d });
   }
   onMessage(cb: (d: string) => void): void {
-    throw new Error('not implemented: NET-SIGNAL');
+    this.msgCb = cb;
   }
   onPeer(cb: (present: boolean) => void): void {
-    throw new Error('not implemented: NET-SIGNAL');
+    this.peerCb = cb;
   }
   /** Called once, after rejoin attempts are exhausted or on a fatal close. */
   onClosed(cb: (code: number, reason: string) => void): void {
-    throw new Error('not implemented: NET-SIGNAL');
+    this.closedCb = cb;
   }
   markActive(): void {
-    throw new Error('not implemented: NET-SIGNAL');
+    this.emit({ t: 'active' });
   }
   bye(reason: 'done' | 'cancel' | 'error'): void {
-    throw new Error('not implemented: NET-SIGNAL');
+    if (this.ended) return;
+    this.ended = true;
+    this.clock.clearTimeout(this.timer);
+    const s = this.sock;
+    this.sock = null;
+    this.queue = [];
+    if (!s) return;
+    if (this.joined && s.readyState === OPEN) s.send(JSON.stringify({ t: 'bye', reason }));
+    s.close(1000, '');
+  }
+
+  private emit(m: object): void {
+    if (this.joined && this.sock?.readyState === OPEN) this.sock.send(JSON.stringify(m));
+    else this.queue.push(m);
+  }
+
+  private open(): void {
+    const { slotId, role, token, proto, build } = this.o;
+    const Ws = this.o.WebSocket ?? (globalThis.WebSocket as unknown as WebSocketCtor);
+    const s = new Ws(wsUrl(this.o.origin));
+    const full = this.fullJoin;
+    let err: string | undefined;
+    this.sock = s;
+    this.lastErr = undefined;
+    s.onopen = () => {
+      if (s !== this.sock) return;
+      // resume tokens are single use (protocol.md 2): never replay one
+      const resume = this.resume;
+      this.resume = '';
+      s.send(
+        JSON.stringify(
+          full || !resume
+            ? { t: 'join', slot: slotId, role, tok: token, proto, build }
+            : { t: 'rejoin', resume, proto, build },
+        ),
+      );
+    };
+    s.onmessage = (ev) => {
+      if (s !== this.sock || typeof ev.data !== 'string') return;
+      let m: { t?: unknown; d?: unknown; peer?: unknown; state?: unknown; resume?: unknown; code?: unknown };
+      try {
+        m = JSON.parse(ev.data) as typeof m;
+      } catch {
+        return;
+      }
+      if (m.t === 'joined') this.onJoined(m.peer === true, typeof m.resume === 'string' ? m.resume : '');
+      else if (m.t === 'msg' && typeof m.d === 'string') this.msgCb(m.d);
+      else if (m.t === 'peer') this.peerCb(m.state === 'present');
+      else if (m.t === 'err' && typeof m.code === 'string') err = this.lastErr = m.code;
+    };
+    s.onclose = (ev) => {
+      if (s !== this.sock) return;
+      this.sock = null;
+      this.onSockClosed(ev.code, ev.reason, err, full);
+    };
+    s.onerror = () => undefined; // a close always follows
+  }
+
+  private onJoined(peer: boolean, resume: string): void {
+    this.resume = resume;
+    this.joined = true;
+    this.fullJoin = false;
+    this.attempt = 0;
+    const wasFirst = !this.everJoined;
+    this.everJoined = true;
+    for (const m of this.queue.splice(0)) this.sock?.send(JSON.stringify(m));
+    if (wasFirst) {
+      this.first?.resolve({ peerPresent: peer });
+      this.first = null;
+    } else this.peerCb(peer);
+  }
+
+  private finish(code: number, reason: string): void {
+    this.ended = true;
+    this.queue = [];
+    this.closedCb(code, reason);
+  }
+
+  private onSockClosed(code: number, reason: string, err: string | undefined, wasFull: boolean): void {
+    this.joined = false;
+    if (this.ended) return;
+    if (!this.everJoined) {
+      this.ended = true;
+      this.first?.reject(new AppError(closeToErrorCode(code, err)));
+      this.first = null;
+      return;
+    }
+    // replaced by a newer socket of ours (Q48): another tab owns the slot now, never fight it
+    if (code === 1000 && reason === 'replaced') {
+      this.finish(code, reason);
+      return;
+    }
+    if (wasFull && (code === 4004 || err === 'slot_not_found')) {
+      this.finish(4004, 'session_lost');
+      return;
+    }
+    if (code === 4001 || code === 4004 || code === 4009) {
+      this.finish(code, reason);
+      return;
+    }
+    if (err === 'bad_token') this.fullJoin = true;
+    const delay = REJOIN_BACKOFF_MS[this.attempt];
+    if (delay === undefined) {
+      this.finish(code, reason);
+      return;
+    }
+    this.attempt++;
+    this.timer = this.clock.setTimeout(() => {
+      this.open();
+    }, delay);
   }
 }
 
 export class SeqGuard {
+  private last = -1n;
   /** Throws ProtocolError('replay') unless seq is strictly greater than every committed seq. Does not record. */
   check(seq: bigint): void {
-    throw new Error('not implemented: NET-SIGNAL');
+    if (seq <= this.last) throw new ProtocolError('replay');
   }
   /** Records seq as accepted. Call only after openSig succeeded for it. */
   commit(seq: bigint): void {
-    throw new Error('not implemented: NET-SIGNAL');
+    if (seq > this.last) this.last = seq;
   }
 }
 
-export function openSealedSig(
+export async function openSealedSig(
   o: { key: Uint8Array; slotId: Uint8Array; dirTag: DirTag; guard: SeqGuard },
   d: string,
 ): Promise<SealedSigMessage> {
-  throw new Error('not implemented: NET-SIGNAL');
+  // kind byte first: a kind 0 payload must not reach the plain-message parser (it would say bad_message)
+  if (b64uDecode(d)[0] !== 1) throw new ProtocolError('bad_kind');
+  const f = decodeSig(d);
+  if (f.kind !== 1) throw new ProtocolError('bad_kind');
+  o.guard.check(f.seq);
+  const msg = await openSig(o.key, o.slotId, o.dirTag, f.seq, f.ct);
+  o.guard.commit(f.seq);
+  return msg;
 }
