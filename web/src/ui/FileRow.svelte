@@ -25,8 +25,12 @@
     >
     {#if row.status === 'failed' && row.reason}
       <span class="reason">{row.reason}</span>
-    {:else if row.path}
-      <span class="path"><bdi translate="no">{row.path}</bdi></span>
+    {:else if row.path || row.note}
+      <span class="sub"
+        >{#if row.path}<span class="path"><bdi translate="no">{row.path}</bdi></span>{/if}{#if row.note}<span
+            class="note">{row.note}</span
+          >{/if}</span
+      >
     {/if}
   </span>
   <SizeBadge bytes={row.size} />
@@ -86,7 +90,13 @@
   .ext {
     flex: none;
   }
+  .sub {
+    display: flex;
+    gap: var(--b-space-2);
+    min-width: 0;
+  }
   .path,
+  .note,
   .reason {
     font-size: var(--b-fs-meta);
     white-space: nowrap;
@@ -95,6 +105,10 @@
   }
   .path {
     color: var(--b-text-3);
+  }
+  .note {
+    flex: none;
+    color: var(--b-positive);
   }
   .reason {
     color: var(--b-danger);

@@ -461,11 +461,11 @@ UI-SHARE, UI-MISC, FLOW-SENDER, WRK-CRYPTO, NET-PEER.
   frontend.md 6. Verify with `make dev` and two browser windows; then `ui-reviewer`. Commit
   `ui: sender screens (SCR-SENDER)`.
 
-- [ ] **SCR-RECEIVER** Receiver screens wired to the receiver flow
+- [x] **SCR-RECEIVER** Receiver screens wired to the receiver flow
 
 **Files:** Create `web/src/ui/screens/receive/*.svelte` per screens.md section 3. Depends: SCR-SENDER's
 components, FLOW-RECEIVER, SINK-SELECT, SINK-FSA, SINK-SW, SINK-ZIP, SINK-BLOB.
-- [ ] Steps as SCR-SENDER. The Save button calls the picker synchronously inside its click handler (sinks.md 2).
+- [x] Steps as SCR-SENDER. The Save button calls the picker synchronously inside its click handler (sinks.md 2).
   Commit `ui: receiver screens (SCR-RECEIVER)`.
 
 - [x] **SCR-OWNER** Login, visitor home, not found, app shell wiring

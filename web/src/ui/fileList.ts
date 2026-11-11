@@ -11,6 +11,8 @@ export interface FileRowData {
   /** 0..1, active rows only. */
   progress?: number;
   reason?: string;
+  /** A quiet second line for a finished row (read-back: "Verified"). */
+  note?: string;
 }
 
 const enc = new TextEncoder();
@@ -52,4 +54,6 @@ const STATUS_WORD = {
   failed: 'failed',
 } as const;
 export const rowLabel = (r: FileRowData, size: string) =>
-  [r.name, size, STATUS_WORD[r.status], r.status === 'failed' ? r.reason : ''].filter(Boolean).join(', ');
+  [r.name, size, STATUS_WORD[r.status], r.status === 'failed' ? r.reason : '', r.note ?? '']
+    .filter(Boolean)
+    .join(', ');

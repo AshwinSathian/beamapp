@@ -676,7 +676,12 @@
       ],
       "tests": {
         "go": [],
-        "web": []
+        "web": [
+          "src/flows/receiverRows.test.ts",
+          "src/flows/receiver.loopback.test.ts",
+          "src/sinks/readback.test.ts",
+          "src/sinks/zip.transfer.test.ts"
+        ]
       },
       "manual": true
     },

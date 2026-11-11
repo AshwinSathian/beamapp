@@ -83,6 +83,11 @@ export class FsaFileSink implements FileSink {
     private readonly parent: FsaDirectoryHandleLike | null,
   ) {}
 
+  /** The file this sink writes (read-back verification re-reads it after close, sinks.md 6). */
+  get file(): FsaFileHandleLike {
+    return this.handle;
+  }
+
   /** `parent` is needed for abort's removeEntry; null for a handle from showSaveFilePicker (abort then only aborts). */
   static async open(handle: FsaFileHandleLike, parent: FsaDirectoryHandleLike | null): Promise<FsaFileSink> {
     try {

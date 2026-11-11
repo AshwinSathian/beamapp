@@ -13,6 +13,7 @@
   import FilesGallery from './FilesGallery.svelte';
   import ShareGallery from './ShareGallery.svelte';
   import MiscGallery from './MiscGallery.svelte';
+  import ReceiveGallery from './ReceiveGallery.svelte';
   import SendGallery from './SendGallery.svelte';
   import { ICON_NAMES } from '../icons';
 
@@ -21,6 +22,7 @@
   const share = new URLSearchParams(location.search).has('share');
   const misc = new URLSearchParams(location.search).has('misc');
   const send = new URLSearchParams(location.search).get('send');
+  const recv = new URLSearchParams(location.search).get('recv');
   const owner = !new URLSearchParams(location.search).has('visitor');
   const variants = ['primary', 'secondary', 'ghost', 'danger'] as const;
   const sizes = ['sm', 'md', 'default', 'lg'] as const;
@@ -32,7 +34,9 @@
   const noop = () => {};
 </script>
 
-{#if send}
+{#if recv}
+  <ReceiveGallery />
+{:else if send}
   <SendGallery />
 {:else}
   <Shell {owner} onsignout={() => signedOut++}>
