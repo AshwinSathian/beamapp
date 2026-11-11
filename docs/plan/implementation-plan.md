@@ -446,7 +446,7 @@ copy.md formats them) with `web/src/ui/format.test.ts`. Depends: UI-FOUNDATION.
   CodeEmoji's accessible label joins `spec/emoji-names.json` names. AllowPrompt: focus title, Esc = Deny, no
   default button. Commit `ui: sharing and allow prompt (UI-SHARE)`.
 
-- [ ] **UI-MISC** ErrorPanel, Notice layout, TextMessage, TextComposer, Segmented control, EmptyState, LoginForm
+- [x] **UI-MISC** ErrorPanel, Notice layout, TextMessage, TextComposer, Segmented control, EmptyState, LoginForm
 
 **Files:** Create the matching `.svelte` files and `web/src/ui/errors.ts` mapping every `ErrorCode` to its copy and
 recovery action from copy.md, with `web/src/ui/errors.test.ts` asserting every code has an entry (add it to UI-MISC's `tests.web`). Depends:

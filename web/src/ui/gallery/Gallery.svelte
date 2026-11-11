@@ -12,11 +12,13 @@
   import BeamGallery from './BeamGallery.svelte';
   import FilesGallery from './FilesGallery.svelte';
   import ShareGallery from './ShareGallery.svelte';
+  import MiscGallery from './MiscGallery.svelte';
   import { ICON_NAMES } from '../icons';
 
   const beam = new URLSearchParams(location.search).has('beam');
   const files = new URLSearchParams(location.search).has('files');
   const share = new URLSearchParams(location.search).has('share');
+  const misc = new URLSearchParams(location.search).has('misc');
   const owner = !new URLSearchParams(location.search).has('visitor');
   const variants = ['primary', 'secondary', 'ghost', 'danger'] as const;
   const sizes = ['sm', 'md', 'default', 'lg'] as const;
@@ -39,6 +41,8 @@
     <FilesGallery />
   {:else if share}
     <ShareGallery />
+  {:else if misc}
+    <MiscGallery />
   {:else}
     <div class="gallery">
       <h1 class="t-title">Gallery: foundation</h1>

@@ -4,7 +4,7 @@
   // `compact` (additive, Q54) renders .t-title: while a transfer runs the live percent is the statement.
   interface Props {
     title: string;
-    lead?: string;
+    lead?: string | undefined;
     focusOnMount?: boolean;
     compact?: boolean;
   }

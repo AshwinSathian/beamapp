@@ -624,7 +624,10 @@
       ],
       "tests": {
         "go": [],
-        "web": []
+        "web": [
+          "src/ui/errors.test.ts",
+          "src/ui/textSize.test.ts"
+        ]
       },
       "manual": true
     },
