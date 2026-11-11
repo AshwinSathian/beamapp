@@ -453,7 +453,8 @@
         "go": [],
         "web": [
           "src/net/peer.test.ts",
-          "src/net/peerlink.test.ts"
+          "src/net/peerlink.test.ts",
+          "src/net/peerlink.harden.test.ts"
         ]
       }
     },

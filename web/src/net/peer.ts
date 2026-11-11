@@ -16,7 +16,9 @@
 //     The first value is reported at once; later changes only after being stable for PATH_DEBOUNCE_MS.
 //
 // Privacy: SDP, candidates, addresses and keys are never logged. SDP and ICE cross signalling only as
-// SealedSigMessage; the caller seals and opens them in the crypto worker (rpc.ts sealSig / openSig).
+// SealedSigMessage; the caller seals and opens them in the crypto worker (rpc.ts sealSig / openSig). Every
+// error that leaves PeerLink (handleSignal rejection, onError) is an AppError: browser exceptions can quote
+// SDP or candidate lines, so they are mapped to 'connect_failed' and never passed through.
 import { P } from '../engine/params';
 import { AppError } from '../flows/errors';
 import type { Clock } from '../engine/io';
@@ -154,6 +156,11 @@ export class PathDebouncer {
   onChange(cb: (p: 'direct' | 'relayed') => void): void {
     this.#cb = cb;
   }
+  /** No callback fires after this. */
+  stop(): void {
+    this.#drop();
+    this.#cb = undefined;
+  }
   #drop(): void {
     if (this.#timer !== undefined) this.#clock.clearTimeout(this.#timer);
     this.#timer = undefined;
@@ -177,6 +184,10 @@ const realClock: Clock = {
     clearTimeout(h as ReturnType<typeof setTimeout>);
   },
 };
+
+const MAX_PENDING_ICE = 300;
+
+const sessionId = (sdp: string | undefined): string | null => /^o=\S+ (\S+)/m.exec(sdp ?? '')?.[1] ?? null;
 
 const fingerprint = (sdp: string | undefined): string | null =>
   /^a=fingerprint:(\S+ \S+)/m.exec(sdp ?? '')?.[1] ?? null;
@@ -204,6 +215,10 @@ export class PeerLink {
   readonly #channel: Promise<RTCDataChannel>;
   #onRebuilt: ((dc: RTCDataChannel) => void) | undefined;
   #onError: ((e: Error) => void) | undefined;
+  #earlyError: Error | undefined; // raised before onError was registered; delivered on registration
+  #rejectChannel!: (e: Error) => void;
+  #gotChannel = false; // receiver: the single remote data channel of this pc has been seen
+  #remoteSid: string | null = null;
 
   constructor(o: PeerLinkOptions) {
     const RTC =
@@ -214,9 +229,11 @@ export class PeerLink {
     this.#RTC = RTC;
     this.#clock = o.clock ?? realClock;
     this.#debounce = new PathDebouncer(this.#clock);
-    this.#channel = new Promise((r) => {
-      this.#resolveChannel = r;
+    this.#channel = new Promise((res, rej) => {
+      this.#resolveChannel = res;
+      this.#rejectChannel = rej;
     });
+    this.#channel.catch(() => undefined); // a never-awaited rejection must not be unhandled
   }
 
   get channel(): Promise<RTCDataChannel> {
@@ -231,6 +248,11 @@ export class PeerLink {
   /** Failures of timer-driven work (TURN fetch, restart, rebuild) arrive here; they carry an ErrorCode. */
   onError(cb: (e: Error) => void): void {
     this.#onError = cb;
+    if (this.#earlyError) {
+      const e = this.#earlyError;
+      this.#earlyError = undefined;
+      cb(e);
+    }
   }
 
   start(): Promise<void> {
@@ -257,6 +279,8 @@ export class PeerLink {
   close(): void {
     this.#closed = true;
     this.#stopTimer();
+    this.#debounce.stop();
+    this.#rejectChannel(new AppError('connect_failed'));
     const pc = this.#pc;
     this.#pc = undefined;
     pc?.close();
@@ -266,13 +290,20 @@ export class PeerLink {
 
   /** Serialises signalling work so an ice message cannot overtake the sdp before it. */
   #run(fn: () => Promise<void>): Promise<void> {
-    const p = this.#chain.then(() => (this.#closed ? undefined : fn()));
+    const p = this.#chain
+      .then(() => (this.#closed ? undefined : fn()))
+      .catch((e: unknown) => {
+        throw e instanceof AppError ? e : new AppError('connect_failed');
+      });
     this.#chain = p.catch(() => undefined);
     return p;
   }
 
   #fail(e: unknown): void {
-    this.#onError?.(e instanceof Error ? e : new AppError('connect_failed'));
+    const err = e instanceof AppError ? e : new AppError('connect_failed');
+    if (this.#onError) this.#onError(err);
+    else this.#earlyError ??= err;
+    this.close();
   }
 
   #build(): RTCPeerConnection {
@@ -284,6 +315,8 @@ export class PeerLink {
     this.#restartedAt = null;
     this.#hasRemote = false;
     this.#remoteFp = null;
+    this.#remoteSid = null;
+    this.#gotChannel = false;
     this.#pendingIce = [];
     const pc = new this.#RTC({ iceServers: this.#servers });
     this.#pc = pc;
@@ -296,7 +329,22 @@ export class PeerLink {
       if (this.#pc === pc) this.#onIceState(pc.iceConnectionState);
     };
     pc.ondatachannel = (e) => {
-      if (this.#pc === pc && this.#o.role === 'r') this.#adopt(e.channel);
+      if (this.#pc !== pc || this.#o.role !== 'r') return;
+      const dc = e.channel;
+      // protocol.md 4: exactly one channel, label 'beam', ordered, fully reliable
+      if (
+        this.#gotChannel ||
+        dc.label !== 'beam' ||
+        !dc.ordered ||
+        dc.maxRetransmits != null ||
+        dc.maxPacketLifeTime != null
+      ) {
+        dc.close();
+        this.#fail(new AppError('connect_failed'));
+        return;
+      }
+      this.#gotChannel = true;
+      this.#adopt(dc);
     };
     if (this.#o.role === 's') {
       this.#adopt(pc.createDataChannel('beam', { ordered: true }));
@@ -335,9 +383,16 @@ export class PeerLink {
 
   async #answer(sdp: { sdp?: string }): Promise<void> {
     const fp = fingerprint(sdp.sdp);
-    // A new certificate means the sender rebuilt its connection: start over on a fresh RTCPeerConnection.
-    if (this.#remoteFp !== null && fp !== null && fp !== this.#remoteFp) this.#build();
+    const sid = sessionId(sdp.sdp);
+    // A new certificate or o= session id (JSEP keeps it across renegotiation) means the sender rebuilt its
+    // connection: start over on a fresh RTCPeerConnection.
+    if (
+      (this.#remoteFp !== null && fp !== null && fp !== this.#remoteFp) ||
+      (this.#remoteSid !== null && sid !== null && sid !== this.#remoteSid)
+    )
+      this.#build();
     this.#remoteFp = fp ?? this.#remoteFp;
+    this.#remoteSid = sid ?? this.#remoteSid;
     const pc = this.#pc ?? this.#build();
     await pc.setRemoteDescription({ type: 'offer', sdp: sdp.sdp ?? '' });
     this.#hasRemote = true;
@@ -352,13 +407,23 @@ export class PeerLink {
     this.#hasRemote = true;
     const q = this.#pendingIce;
     this.#pendingIce = [];
-    for (const c of q) await this.#pc?.addIceCandidate(c);
+    for (const c of q) await this.#tryIce(c);
+  }
+
+  /** One stale or malformed candidate must not abort the handshake; its error text may quote an address. */
+  async #tryIce(c: IceInit | null): Promise<void> {
+    try {
+      await this.#pc?.addIceCandidate(c);
+    } catch {
+      /* ignored */
+    }
   }
 
   async #addIce(c: IceInit | null): Promise<void> {
     if (!this.#pc) return;
-    if (!this.#hasRemote) this.#pendingIce.push(c);
-    else await this.#pc.addIceCandidate(c);
+    if (!this.#hasRemote) {
+      if (this.#pendingIce.length < MAX_PENDING_ICE) this.#pendingIce.push(c);
+    } else await this.#tryIce(c);
   }
 
   #answerApplied(): void {

@@ -116,7 +116,10 @@ export class ChannelBridge {
     try {
       dc.send(frame);
     } catch {
-      return; // channel went away between the check and the send
+      // The engine counted this frame as sent; closing the channel triggers channelClosed and the resume
+      // handshake, whereas swallowing it would leave a gap the receiver treats as fatal.
+      dc.close();
+      return;
     }
     this.#o.rpc.emit('buffered', { bytes: dc.bufferedAmount });
   }
@@ -137,6 +140,7 @@ export function sinkHandlers(
   };
   return {
     sinkOpen: async (p) => {
+      if (sinks.has(p.fileIdx)) throw new Error('duplicate sink');
       sinks.set(p.fileIdx, await open(p));
       return null;
     },
@@ -145,11 +149,15 @@ export function sinkHandlers(
       return null;
     },
     sinkClose: async ({ fileIdx }) => {
-      await get(fileIdx).close();
+      const s = get(fileIdx);
+      sinks.delete(fileIdx);
+      await s.close();
       return null;
     },
     sinkAbort: async ({ fileIdx }) => {
-      await get(fileIdx).abort();
+      const s = get(fileIdx);
+      sinks.delete(fileIdx);
+      await s.abort();
       return null;
     },
   };
