@@ -234,6 +234,7 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `recv.review.title` | one: 1 file, {size} · other: {n} files, {size} |
 | `recv.review.leadFolder` | Choose a folder and they’ll be saved there as they arrive. Folders keep their structure. |
 | `recv.review.leadDownload` | They’ll download through your browser as they arrive. |
+| `recv.review.leadStaged` | It’s kept in this tab as it arrives. Save it when it’s all here. |
 | `recv.review.leadZip` | They’ll download as one zip through your browser. |
 | `recv.review.saveFolder` | Save to a folder |
 | `recv.review.saveFile` | Save |

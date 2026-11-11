@@ -39,6 +39,7 @@ scripts, and Cloudflare script-injection features turned off.
 | T15 | Brute-force owner login | argon2id; per-IP 5 per 15 min; global delay (never lockout) | auth tests |
 | T16 | Denial of service on signalling | read limits, queues, deadlines, per-IP caps, global caps | signal tests |
 | T17 | Malicious or buggy peer (protocol fuzzing) | strict validation order, limits before allocation, fatal errors close cleanly | fuzz tests on `decodeFrame`, `parseCtrl`, manifest |
+| T19 | Plaintext left at rest by the OPFS staging sink (sinks.md 1b) | random `beam-` names, no file names in OPFS; removal on abort, error, cancel, run teardown, Discard, `pagehide`, 10 min after Close, and sweep at next start; per-file Web Locks so a sweep never touches another tab's file; feature off by default | `opfs*.test.ts`, `receiver.opfs*.test.ts`, `receiver.opfs.spec.ts` |
 | T18 | Stale client after deploy | protocol version range, close 4001, SW never `skipWaiting` mid-transfer | signal tests, e2e |
 
 ## 3. Running on a subdomain (decided: ADR-0004)

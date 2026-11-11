@@ -63,8 +63,20 @@ with `URL.createObjectURL` and an anchor with `download`.
   automatic). The object URL is revoked and the OPFS file removed on Close, on `pagehide`, on abort and by the
   next-start sweep.
 - `abort()` closes the handle and removes the file; idempotent.
-- Orphan sweep: at page start and before creating a staging file, remove every `beam-` entry except the active one.
-  A quota error on create sweeps once and retries once.
+- Orphan sweep: when the capability probe passes (page start of a receive) and before creating a staging file,
+  remove every `beam-` entry that no tab holds. Each tab holds a Web Lock `beam-opfs:<name>` for as long as its
+  file exists (taken before the file is created, released after the file is removed), and a sweep skips a name
+  whose lock is held (`ifAvailable`), so one tab never deletes another tab's file; a crashed tab's lock is released
+  by the browser, so its file becomes sweepable. Without `navigator.locks` the capability is off (`opfs` false).
+  The probe's own file is named `beamprobe-…` so a sweep ignores it. A quota error on create sweeps once and
+  retries once. Known limit: orphans left by a crash are removed only by the next receive on this device with the
+  sink enabled.
+- A finished file nobody adopted (the run ended between `close()` and the done screen) is removed when the run is
+  torn down. `abort()` during an in-flight `close()` removes the finished file and fails the close.
+- The sink's worker is terminated when the file is staged, aborted or failed. A worker that dies answers any
+  pending request with `write_failed`.
+- Object URLs made by Save file are revoked when the file is discarded, on the Close cleanup delay and on `pagehide`,
+  never earlier.
 - Errors: `QuotaExceededError` → `disk_full`; `NotAllowedError`/`SecurityError` → `permission`; any other →
   `write_failed`. The OPFS file is removed after every error.
 - Read-back verification does not apply (section 6). The done screen uses the streamed-download wording.

@@ -172,6 +172,7 @@ once as a named exported `const` in the owning module and imported everywhere el
 | `OBJECT_URL_REVOKE_MS` | 60,000 | `sinks/blob.ts` |
 | `READBACK_SLICE_BYTES` | 4 MiB (4,194,304) | `sinks/fsa.ts` (read-back verification, sinks.md 6) |
 | `OPFS_SINK_ENABLED` | `false` until the manual Safari run passes | `flows/receiver.browser.ts` (sinks.md 1b) |
-| `OPFS_NAME_PREFIX` | `beam-` | `sinks/opfs.ts` |
-| `OPFS_CLEANUP_DELAY_MS` | 600,000 | `sinks/opfs.ts` (staged file removed this long after Close) |
+| `OPFS_NAME_PREFIX` | `beam-` | `sinks/opfsStore.ts` (re-exported by `sinks/opfs.ts`) |
+| `OPFS_PROBE_TIMEOUT_MS` | 3,000 | `sinks/opfs.ts` (`probeOpfs`) |
+| `OPFS_CLEANUP_DELAY_MS` | 600,000 | `sinks/opfs.ts` (staged file removed this long after Close; also the object-URL life after Close) |
 
