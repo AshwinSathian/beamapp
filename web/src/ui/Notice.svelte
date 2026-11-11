@@ -11,11 +11,13 @@
     meta?: string | undefined;
     actions?: Snippet;
     children?: Snippet;
+    /** Owner screens (screens.md: stage centred in the height left under the header from 960px). Additive. */
+    center?: boolean;
   }
-  let { title, lead, meta, actions, children }: Props = $props();
+  let { title, lead, meta, actions, children, center = false }: Props = $props();
 </script>
 
-<div class="notice">
+<div class="notice" class:center>
   <section class="stage">
     <div class="head" data-reveal style:--i={0}><StageHeader {title} {lead} /></div>
     {#if children}<div data-reveal style:--i={1}>{@render children()}</div>{/if}
@@ -34,6 +36,19 @@
   @media (min-width: 960px) {
     .notice {
       padding-top: var(--b-space-10);
+    }
+  }
+  @media (min-width: 960px) {
+    :global(main:has(> .notice.center)) {
+      display: flex;
+      flex-direction: column;
+    }
+    .center {
+      flex: 1;
+      display: grid;
+      align-content: center;
+      padding-top: 0;
+      padding-bottom: var(--b-space-20);
     }
   }
   .stage {

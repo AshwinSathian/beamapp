@@ -468,7 +468,7 @@ components, FLOW-RECEIVER, SINK-SELECT, SINK-FSA, SINK-SW, SINK-ZIP, SINK-BLOB.
 - [ ] Steps as SCR-SENDER. The Save button calls the picker synchronously inside its click handler (sinks.md 2).
   Commit `ui: receiver screens (SCR-RECEIVER)`.
 
-- [ ] **SCR-OWNER** Login, visitor home, not found, app shell wiring
+- [x] **SCR-OWNER** Login, visitor home, not found, app shell wiring
 
 **Files:** Create `web/src/ui/screens/{Login,Visitor,NotFound}.svelte`; Modify `web/src/ui/App.svelte`,
 `web/src/main.ts` (service worker registration, router mount). Depends: UI-MISC, NET-API, APP-ROUTER.
