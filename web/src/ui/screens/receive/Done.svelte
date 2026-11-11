@@ -9,6 +9,7 @@
   import { formatCount, formatSize } from '../../format';
   import type { ReceiverSession } from '../../../flows/receiver.session.svelte';
   import { receiverRows } from '../../../flows/receiverRows';
+  import { errorCopy } from '../../errors';
 
   // recv-done-folder, recv-done-download, recv-text and recv-closed (screens.md 3). A download is only ever
   // "handed to your browser": the page cannot see it finish. "Checked after saving" and "Verified" appear only
@@ -22,6 +23,8 @@
   let { session, browser, ios }: Props = $props();
   const s = $derived(session.state);
   const dest = $derived(session.destination?.kind);
+  // OPFS staging (sinks.md 1b): the file waits in this tab until the Save file click.
+  const staged = $derived(dest === 'opfs-file' ? session.staged : null);
   const folderSave = $derived(dest === 'fsa-file' || dest === 'fsa-dir');
   const zip = $derived(dest === 'sw-zip');
   const rows = $derived(receiverRows(session.entries, s));
@@ -56,8 +59,14 @@
       : '',
   );
 
+  // The staged file could not be read back for saving: never show a download that is not happening.
+  const lost = $derived(dest === 'opfs-file' && session.stagedLost);
+  const lostCopy = $derived(errorCopy('write_failed', 'r'));
+
   const lead = $derived.by(() => {
+    if (lost) return undefined; // the write_failed body names a folder; a body for this case needs an owner key
     if (partial) return partial;
+    if (staged) return 'The file arrived intact and is waiting in this tab. Save it to keep it.'; // recv.staged.lead
     if (folderSave) {
       return one
         ? `1 file, ${formatSize(okBytes)}, is in the folder you chose. Every byte matched what was sent.`
@@ -72,7 +81,9 @@
       ? `The file arrived intact. ${browser} is saving it: check its downloads list to see it finish.`
       : `All ${formatCount(ok)} files arrived intact. ${browser} is saving them: check its downloads list to see them finish.`;
   });
-  const title = $derived(folderSave ? 'Saved' : 'Handed to your browser');
+  const title = $derived(
+    lost ? lostCopy.title : staged ? 'Ready to save' : folderSave ? 'Saved' : 'Handed to your browser',
+  ); // recv.staged.title
 
   // Where to look, per browser (recv.done.where.*); no key exists for other browsers, so none is shown.
   const where = $derived(
@@ -85,7 +96,7 @@
           : null,
   );
   const facts = $derived([
-    ...(where ? [{ icon: 'download' as const, title: 'Where to look', body: where }] : []),
+    ...(where && !lost ? [{ icon: 'download' as const, title: 'Where to look', body: where }] : []),
     ...(zip
       ? [
           {
@@ -99,13 +110,15 @@
   const folder = $derived(session.destination?.folder);
 </script>
 
-{#if session.closed}
+{#if session.closed || session.discarded}
   <!-- recv-closed: the tab would not close itself; nothing else will happen here. -->
   {#snippet closedStage()}
     <div class="head" data-reveal style:--i={0}>
       <StageHeader
         title="You can close this tab"
-        lead={failed > 0 || cancelled ? undefined : 'Everything arrived. Nothing else will happen here.'}
+        lead={failed > 0 || cancelled || session.discarded || session.stagedLost
+          ? undefined
+          : 'Everything arrived. Nothing else will happen here.'}
       />
     </div>
   {/snippet}
@@ -135,19 +148,44 @@
 {:else}
   {#snippet stage()}
     <div class="head" data-reveal style:--i={0}>
-      <StageHeader {title} {lead} />
+      <!-- remount when the file is lost so focus moves to the new title and it is announced -->
+      {#key lost}<StageHeader {title} {lead} />{/key}
       {#if folderSave && checked}<p>
           <Badge tone="positive" icon="check" text="Checked after saving" />
         </p>{/if}
     </div>
     <div class="actions" data-reveal style:--i={1}>
-      <Button
-        variant="secondary"
-        onclick={() => {
-          session.close();
-        }}>Close</Button
-      >
+      {#if staged}
+        <Button
+          variant="primary"
+          icon="download"
+          busy={staged.file === null}
+          onclick={() => {
+            session.saveStaged();
+          }}>Save file</Button
+        >
+      {/if}
+      <!-- Close before a first save would walk away from the only copy: offer it once a save was clicked. -->
+      {#if !staged || staged.saves > 0}
+        <Button
+          variant="secondary"
+          onclick={() => {
+            session.close();
+          }}>Close</Button
+        >
+      {/if}
+      {#if staged}
+        <Button
+          variant="ghost"
+          onclick={() => {
+            void session.discardStaged();
+          }}>Discard</Button
+        >
+      {/if}
     </div>
+    {#if staged}
+      <p class="warn" data-reveal style:--i={2}>Keep this tab open until the download finishes.</p>
+    {/if}
   {/snippet}
   {#snippet object()}
     {#if folderSave}
@@ -167,6 +205,11 @@
   }
   .head p {
     margin: 0;
+  }
+  .warn {
+    margin: 0;
+    font-size: var(--b-fs-meta);
+    color: var(--b-text-2);
   }
   .panel {
     padding: var(--b-space-6);

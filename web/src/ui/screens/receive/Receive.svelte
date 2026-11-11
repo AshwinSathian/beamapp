@@ -56,8 +56,8 @@
 
   // Desktop only: leaving mid-transfer stops it (copy leave.confirm; browsers show their own text).
   $effect(() => {
-    if (env.mobile || !['connecting', 'reviewing', 'choosingDestination', 'receiving'].includes(s.phase))
-      return;
+    const live = ['connecting', 'reviewing', 'choosingDestination', 'receiving'].includes(s.phase);
+    if (env.mobile || !(live || session.holdsStaged)) return; // a staged file is lost with the tab (sinks.md 1b)
     const h = (e: BeforeUnloadEvent) => {
       if (leaveGuardOff()) return; // the download's own navigation (navGuard.ts)
       e.preventDefault();

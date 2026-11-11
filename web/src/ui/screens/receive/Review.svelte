@@ -42,6 +42,8 @@
         return 'Choose a folder and they’ll be saved there as they arrive. Folders keep their structure.';
       case 'sw-zip':
         return 'They’ll download as one zip through your browser.';
+      case 'opfs-file':
+        return 'It’s kept in this tab as it arrives. Save it when it’s all here.'; // recv.review.leadStaged (pending patch)
       default:
         return 'They’ll download through your browser as they arrive.';
     }
@@ -99,6 +101,15 @@
           }}>Download as zip</Button
         >
       {/if}
+    {:else if kind === 'opfs-file'}
+      <Button
+        variant="primary"
+        icon="download"
+        busy={choosing}
+        onclick={() => {
+          session.save(false);
+        }}>Save</Button
+      >
     {:else if kind === 'sw-zip'}
       <Button
         variant="primary"

@@ -6,11 +6,13 @@ import { P } from '../engine/params';
 /** Default detectCapabilities timeout for the service-worker ping (frontend.md 8). */
 export const SW_PING_TIMEOUT_MS = 1000;
 
-export type SinkKind = 'fsa-file' | 'fsa-dir' | 'sw-stream' | 'sw-zip' | 'blob' | 'refuse';
+export type SinkKind = 'fsa-file' | 'fsa-dir' | 'opfs-file' | 'sw-stream' | 'sw-zip' | 'blob' | 'refuse';
 export type RefuseReason = 'in_app_browser' | 'too_large_for_browser';
 
 export interface SinkCapabilities {
   fsa: boolean;
+  /** OPFS staging usable (sinks.md 1b). Optional so existing callers that omit it mean false. */
+  opfs?: boolean;
   swStream: boolean;
   inAppBrowser: boolean;
   ios: boolean;
@@ -28,6 +30,8 @@ export interface ManifestShape {
  *   inAppBrowser                          -> refuse(in_app_browser)
  *   fsa, one file, no dirs                -> fsa-file
  *   fsa                                   -> fsa-dir
+ *   opfs, one file, no dirs, maxFileBytes >= sink.opfsMinBytes
+ *                                         -> opfs-file
  *   swStream, one file, no dirs           -> sw-stream
  *   swStream                              -> sw-zip
  *   one file, no dirs, maxFileBytes <= cap (sink.blobMaxBytesIOS on iOS, sink.blobMaxBytesDesktop elsewhere)
@@ -40,9 +44,19 @@ export function chooseSink(c: SinkCapabilities, m: ManifestShape): { kind: SinkK
   if (c.inAppBrowser) return { kind: 'refuse', reason: 'in_app_browser' };
   const single = m.fileCount === 1 && !m.hasDirs;
   if (c.fsa) return { kind: single ? 'fsa-file' : 'fsa-dir' };
+  if (c.opfs && single && m.maxFileBytes >= P.sink.opfsMinBytes) return { kind: 'opfs-file' };
   if (c.swStream) return { kind: single ? 'sw-stream' : 'sw-zip' };
   if (single && m.maxFileBytes <= blobCap(c.ios)) return { kind: 'blob' };
   return { kind: 'refuse', reason: 'too_large_for_browser' };
+}
+
+/**
+ * sinks.md 1: free quota must cover the file plus sink.opfsReserveBytes. Unknown quota or usage means no
+ * (the caller then falls back to the next sink).
+ */
+export function opfsFits(est: { quota?: number; usage?: number } | undefined, size: number): boolean {
+  if (est?.quota === undefined || est.usage === undefined) return false;
+  return est.quota - est.usage >= size + P.sink.opfsReserveBytes;
 }
 
 /** The blob cap for this device class. */
@@ -64,6 +78,10 @@ export async function detectCapabilities(d: {
   /** Defaults to a real clock; the timeout uses clock.setTimeout. */
   clock?: Clock;
   downloadsSupported?: boolean;
+  /** OPFS_SINK_ENABLED or the localStorage opt-in (frontend.md 8). Default false. */
+  opfsEnabled?: boolean;
+  /** Worker round trip that creates, writes, flushes, closes and removes a random OPFS file. */
+  probeOpfs?: () => Promise<boolean>;
 }): Promise<SinkCapabilities> {
   const clock: Clock = d.clock ?? {
     now: () => Date.now(),
@@ -86,10 +104,11 @@ export async function detectCapabilities(d: {
       clock.clearTimeout(timer);
     }
   }
-  return {
-    fsa: d.env.fsa,
-    swStream,
-    inAppBrowser: d.env.inAppBrowser || d.downloadsSupported === false,
-    ios: d.env.ios,
-  };
+  const inAppBrowser = d.env.inAppBrowser || d.downloadsSupported === false;
+  let opfs = false;
+  if (d.opfsEnabled === true && !inAppBrowser && !d.env.fsa && d.probeOpfs) {
+    opfs = await d.probeOpfs().catch(() => false); // a throwing probe (private window, no OPFS) means false
+  }
+  // `opfs` is present only when true, so the SINK-SELECT contract shape (no opfs key) still holds.
+  return { fsa: d.env.fsa, ...(opfs ? { opfs } : {}), swStream, inAppBrowser, ios: d.env.ios };
 }

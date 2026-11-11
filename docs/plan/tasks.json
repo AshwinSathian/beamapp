@@ -775,8 +775,7 @@
       "tests": {
         "go": [],
         "web": [
-          "src/sinks/select.opfs.test.ts",
-          "src/sinks/opfs.probe.test.ts"
+          "src/sinks/select.opfs.test.ts"
         ]
       }
     },
@@ -790,6 +789,7 @@
       "tests": {
         "go": [],
         "web": [
+          "src/sinks/opfs.probe.test.ts",
           "src/sinks/opfs.test.ts",
           "src/sinks/opfs.sweep.test.ts",
           "tests/property/opfs.prop.test.ts"
@@ -824,7 +824,8 @@
         "web": [
           "e2e/receiver.opfs.spec.ts"
         ]
-      }
+      },
+      "manual": true
     },
     {
       "id": "OPFS-SAFARI",

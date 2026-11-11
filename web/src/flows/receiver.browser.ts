@@ -10,6 +10,8 @@ import { createApi } from '../net/api';
 import { PeerLink } from '../net/peer';
 import { SignallingClient } from '../net/signalling';
 import { triggerDownload } from '../sinks/blob';
+import { OPFS_PROBE_TIMEOUT_MS, OpfsCaller, OpfsFileSink, probeOpfs, saveStagedFile } from '../sinks/opfs';
+import type { OpfsDirLike } from '../sinks/opfsStore';
 import { pickDirectory, pickSaveFile } from '../sinks/fsa';
 import { detectCapabilities } from '../sinks/select';
 import { SwStreamSink, newStreamId, type PortLike } from '../sinks/swstream';
@@ -31,6 +33,53 @@ const clock: Clock = {
     clearTimeout(h as ReturnType<typeof setTimeout>);
   },
 };
+
+/**
+ * OPFS staging (sinks.md 1b, ADR-0010) is off until a manual Safari run passes. The owner can turn it on for one
+ * device with localStorage['beam.opfs'] = '1'; nothing about it is in the URL or on the wire.
+ */
+export const OPFS_SINK_ENABLED = false as boolean; // widened so the opt-in below is not dead code
+const opfsOptIn = (): boolean => {
+  try {
+    return OPFS_SINK_ENABLED || localStorage.getItem('beam.opfs') === '1';
+  } catch {
+    return OPFS_SINK_ENABLED; // storage blocked
+  }
+};
+const newOpfsWorker = (): Worker =>
+  new Worker(new URL('../workers/opfs.worker.ts', import.meta.url), { type: 'module' });
+const opfsRoot = (): Promise<OpfsDirLike> =>
+  navigator.storage.getDirectory() as Promise<unknown> as Promise<OpfsDirLike>;
+
+/** Probe in a throwaway worker, then sweep leftovers while no staged file exists (page start). */
+async function probeAndSweep(): Promise<boolean> {
+  // Without Web Locks a sweep could delete another tab's file, so the sink stays off (sinks.md 1b).
+  if (!('getDirectory' in navigator.storage) || typeof Worker === 'undefined' || !('locks' in navigator))
+    return false;
+  const w = newOpfsWorker();
+  try {
+    const port = w as unknown as PortLike;
+    const ok = await probeOpfs(port, { timeoutMs: OPFS_PROBE_TIMEOUT_MS });
+    if (ok) {
+      // Best effort and bounded: a worker that dies after the probe must not hold up capability detection.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const bound = new Promise<void>((r) => {
+        timer = setTimeout(r, OPFS_PROBE_TIMEOUT_MS);
+      });
+      await Promise.race([
+        new OpfsCaller(port).call({ t: 'sweep' }).then(
+          () => undefined,
+          () => undefined,
+        ),
+        bound,
+      ]);
+      clearTimeout(timer);
+    }
+    return ok;
+  } finally {
+    w.terminate();
+  }
+}
 
 /** RTCPeerConnection exists AND can be built (a policy may allow the name and refuse the object, copy.md 7). */
 function webrtcWorks(exists: boolean): boolean {
@@ -125,8 +174,11 @@ export function browserReceiverEnv(
         hasController: c !== null,
         pingWorker: () => (c ? pingWorker(c) : Promise.resolve(false)),
         downloadsSupported,
+        opfsEnabled: opfsOptIn(),
+        probeOpfs: probeAndSweep,
       });
     },
+    saveFile: (file, name) => saveStagedFile(file, name),
     sinks: {
       pickSaveFile,
       pickDirectory,
@@ -159,6 +211,46 @@ export function browserReceiverEnv(
       download: (blob, name) => {
         triggerDownload(blob, name, clock);
       },
+      openOpfs: async (size) => {
+        const w = newOpfsWorker();
+        // A dead worker (crash, failed script load) would leave a call pending forever: answer it with an error.
+        let gone = false;
+        const answerErr = (): void => {
+          w.onmessage?.({ data: { t: 'err', code: 'write_failed' } } as MessageEvent);
+        };
+        const dead = (): void => {
+          gone = true; // later calls are answered at once instead of posting to a dead worker
+          answerErr();
+        };
+        w.addEventListener('error', dead);
+        w.addEventListener('messageerror', dead);
+        const port: PortLike = {
+          get onmessage() {
+            return w.onmessage as PortLike['onmessage'];
+          },
+          set onmessage(h) {
+            w.onmessage = h as typeof w.onmessage;
+          },
+          postMessage: (m, t) => {
+            if (gone) queueMicrotask(answerErr);
+            else w.postMessage(m, t ?? []);
+          },
+        };
+        try {
+          return await OpfsFileSink.open({
+            port,
+            root: await opfsRoot(),
+            size,
+            dispose: () => {
+              w.terminate();
+            },
+          });
+        } catch (e) {
+          w.terminate();
+          throw e;
+        }
+      },
+      estimate: () => navigator.storage.estimate(),
       ios: env.ios,
       now: () => new Date(),
     },

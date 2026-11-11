@@ -28,6 +28,7 @@ import { ChannelBridge, sinkHandlers } from '../net/channelBridge';
 import type { PeerLinkOptions } from '../net/peer';
 import { closeToErrorCode, type SignallingOptions } from '../net/signalling';
 import { BlobSink } from '../sinks/blob';
+import type { OpfsFileSink, OpfsStaged } from '../sinks/opfs';
 import {
   FsaDirTarget,
   FsaFileSink,
@@ -36,7 +37,7 @@ import {
   type FsaFileHandleLike,
 } from '../sinks/fsa';
 import { readBackMatches } from '../sinks/readback';
-import { chooseSink, type SinkCapabilities, type SinkKind } from '../sinks/select';
+import { chooseSink, opfsFits, type SinkCapabilities, type SinkKind } from '../sinks/select';
 import { ZipSink, loadClientZip, zipFilename } from '../sinks/zip';
 import type { MainMethods } from '../workers/rpc';
 import { fromWireError } from '../workers/rpc';
@@ -75,6 +76,10 @@ export interface SinkEnv {
   /** Service-worker stream (sinks.md 3) for one download. `size` only for single files. */
   openStream(filename: string, size?: number): Promise<FileSink>;
   download(blob: Blob, filename: string): void;
+  /** OPFS staging sink (sinks.md 1b) for one file of `size` bytes. Present only where the capability can be on. */
+  openOpfs?(size: number): Promise<OpfsFileSink>;
+  /** navigator.storage.estimate(), for the pre-accept space check (sinks.md 1). */
+  estimate?(): Promise<{ quota?: number; usage?: number }>;
   ios: boolean;
   now(): Date;
 }
@@ -103,6 +108,8 @@ export interface ReceiverDepsEnv {
   zipInstead(): boolean;
   onManifest?(entries: ReceiveEntry[], text: boolean, caps: SinkCapabilities): void;
   onDestination?(d: Destination): void;
+  /** The OPFS sink finished: the file waits for the user's Save click (sinks.md 1b). `name` is the sanitised name. */
+  onStaged?(staged: OpfsStaged, name: string): void;
   /** Data channel closed mid-transfer and not yet back (the UI shows the reconnecting state). */
   onReconnecting?(on: boolean): void;
   lostMs?: number;
@@ -115,7 +122,8 @@ type Dest =
   | { kind: 'fsa-dir'; target: FsaDirTarget }
   | { kind: 'sw-stream'; out: FileSink; used: boolean }
   | { kind: 'sw-zip'; zip: ZipSink }
-  | { kind: 'blob' };
+  | { kind: 'blob' }
+  | { kind: 'opfs-file'; sink: OpfsFileSink | null; name: string; adopted: boolean };
 
 /** Read through a function: TS would otherwise keep a `dead` narrowing from before an await. */
 const isDead = (run: Run): boolean => run.dead;
@@ -475,8 +483,17 @@ export class ReceiverDeps implements ReceiverFlowDeps {
     }
     run.entries = rows;
     const textOnly = files === 0 && dirs === 0;
-    const caps = await (run.caps ?? this.env.caps());
+    let caps = await (run.caps ?? this.env.caps());
     if (isDead(run)) return;
+    // sinks.md 1: free quota must cover the file plus the reserve, else the choice falls through (to sw-stream).
+    if (caps.opfs === true && files === 1 && max >= P.sink.opfsMinBytes) {
+      const est = await this.env.sinks.estimate?.().catch(() => undefined);
+      if (isDead(run)) return;
+      if (!opfsFits(est, max)) {
+        const { opfs: _unused, ...rest } = caps; // absent, not false (select.ts)
+        caps = rest;
+      }
+    }
     // A note needs no saving, so it never meets the sink rules.
     const sink = textOnly
       ? { kind: 'blob' as const }
@@ -552,6 +569,12 @@ export class ReceiverDeps implements ReceiverFlowDeps {
         run.dest = { kind };
         ready({ kind });
         return Promise.resolve();
+      case 'opfs-file':
+        // Nothing to pick: the staging file is created when the engine opens the first sink. The Save click only
+        // starts the receive; the download click comes later, at the done screen (sinks.md 1b).
+        run.dest = { kind, sink: null, name: files[0]?.name ?? '_', adopted: false };
+        ready({ kind });
+        return Promise.resolve();
       case 'refuse':
         return Promise.reject(new SinkError('too_large_for_browser'));
     }
@@ -601,6 +624,17 @@ export class ReceiverDeps implements ReceiverFlowDeps {
         return d.out;
       case 'sw-zip':
         return d.zip.openEntry(p.segments, p.mtime);
+      case 'opfs-file': {
+        if (d.sink || !this.env.sinks.openOpfs) throw new SinkError('write_failed'); // one file only
+        const sink = await this.env.sinks.openOpfs(p.size);
+        if (run.dead || run.dest !== d) {
+          // The run ended while the file was being created: teardown found no sink to clean up.
+          await sink.abort();
+          throw new SinkError('write_failed');
+        }
+        d.sink = sink;
+        return sink;
+      }
       case 'blob':
         return new BlobSink({
           filename: lastOf(p.segments),
@@ -625,6 +659,10 @@ export class ReceiverDeps implements ReceiverFlowDeps {
     }
     run.completed = true;
     if (run.dead) return;
+    if (run.dest?.kind === 'opfs-file' && run.dest.sink?.staged) {
+      run.dest.adopted = true; // from here the session owns the file (Save file / Discard / cleanup)
+      this.env.onStaged?.(run.dest.sink.staged, run.dest.name);
+    }
     dispatch({ type: 'done' });
     // sinks.md 6: read-back after close; a result is only ever reported for a file that has a matching digest.
     if (!run.verify || !digests) return;
@@ -671,6 +709,12 @@ export class ReceiverDeps implements ReceiverFlowDeps {
     // Q36: the worker's abort may not have finished; make sure no half-written sink outlives the page's interest.
     for (const s of [...run.open.values()]) void s.abort().catch(() => undefined);
     run.open.clear();
+    // A closed OPFS sink leaves run.open before the page adopts its file: remove it here if no session ever did,
+    // else plaintext stays on disk with this tab's lock held (sinks.md 1b).
+    const o = run.dest;
+    if (o?.kind === 'opfs-file' && !o.adopted && o.sink) {
+      void (o.sink.staged ? o.sink.staged.discard() : o.sink.abort()).catch(() => undefined);
+    }
     if (!run.completed) {
       const d = run.dest;
       if (d?.kind === 'sw-stream' && !d.used) void d.out.abort().catch(() => undefined);

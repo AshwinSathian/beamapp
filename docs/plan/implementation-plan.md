@@ -512,6 +512,14 @@ using `web/e2e/fixtures.ts`. Depends: SCR-SENDER, SCR-RECEIVER, SCR-OWNER, SRV-M
   release checklist rows 1–3 with the owner. Commit the checklist results to `docs/perf-log.md`
   (`ops: first deploy (OPS-DEPLOY)`).
 
+## OPFS staging sink (ADR-0010, design in docs/plan/opfs-sink.md; optional for M1, off by default)
+
+- [x] **SINK-OPFS-SEL** `opfs-file` in `chooseSink`, `opfsFits`, the `opfs` capability (`sinks/select.ts`)
+- [x] **SINK-OPFS** OPFS sink, worker, orphan sweep with per-file Web Locks (`sinks/opfs*.ts`, `workers/opfs.worker.ts`)
+- [x] **SCR-OPFS** Receiver flow: space check, staged state, Save file / Discard, cleanup, beforeunload
+- [x] **E2E-OPFS** Chromium and Firefox e2e (`e2e/receiver.opfs.spec.ts`)
+- [ ] **OPFS-SAFARI** Manual Safari run (docs/testing.md 6). Owner.
+
 - [ ] **M1-EXIT** Milestone exit review
 
 Depends: every M1 task.
