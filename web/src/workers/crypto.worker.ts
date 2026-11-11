@@ -3,7 +3,7 @@
 // WorkerMethods, emits WorkerEvents and calls MainMethods for sink operations. Thin wiring over engine/ and
 // rpc.ts; behaviour is covered by engine tests, crypto.worker.test.ts and e2e. Task WRK-CRYPTO.
 // Raw keys, K_link and the private key live only in this module's state (crypto.md 10, security.md 1).
-import { clearAeadKeyCache, decodeSig, encodePlainSig, openSig, sealSig } from '../engine/aead';
+import { clearAeadKeyCache, decodeSig, encodePlainSig, sealSig } from '../engine/aead';
 import { b64uDecode, b64uEncode } from '../engine/bytes';
 import { HandshakeError, ProtocolError } from '../engine/errors';
 import {
@@ -23,6 +23,7 @@ import { ReceiverEngine } from '../engine/receiver';
 import { P } from '../engine/params';
 import { SenderEngine } from '../engine/sender';
 import { AppError } from '../flows/errors';
+import { openSealedSig, SeqGuard } from '../net/signalling';
 import {
   RpcPeer,
   toWireError,
@@ -58,17 +59,6 @@ function ownBuffer(b: Uint8Array): ArrayBuffer {
 type Rpc = RpcPeer<WorkerMethods, MainMethods, WorkerEvents, MainEvents>;
 
 /** Data-channel plumbing: the real channel is on the main thread, frames cross as transferred ArrayBuffers. */
-/** Seq rule of signalling.ts SeqGuard: check strictly-greater before open, commit only after a successful open. */
-class Guard {
-  private last = -1n;
-  check(seq: bigint): void {
-    if (seq <= this.last) throw new ProtocolError('replay');
-  }
-  commit(seq: bigint): void {
-    if (seq > this.last) this.last = seq;
-  }
-}
-
 class PortChannel implements Channel {
   private reported = 0;
   private since = 0;
@@ -157,7 +147,7 @@ export function createWorkerHost(port: RpcPort): void {
       const eph = await generateEphemeral();
       live();
       s.gen++;
-      s.guard = new Guard(); // a re-handshake restarts seq from 0 with a NEW guard
+      s.guard = new SeqGuard(); // a re-handshake restarts seq from 0 with a NEW guard
       Object.assign(s, {
         role: p.role,
         kLink: p.kLink.slice(),
@@ -246,21 +236,16 @@ export function createWorkerHost(port: RpcPort): void {
       return { d: await sealSig(ks.keys[role === 's' ? 'sig/s2r' : 'sig/r2s'], slotId, dir, seq, msg) };
     },
 
-    // Behaves exactly like signalling.ts openSealedSig + SeqGuard (frontend.md 7); see Q48 for the follow-up switch.
     openSig: ({ d }) => {
       const { ks, role, slotId } = sealed();
       const { guard, gen } = s; // captured per call: a later init cannot make this commit into its schedule
       // Serialised so check -> open -> commit is atomic per message.
       const run = s.openChain.then(async (): Promise<{ msg: SealedSigMessage }> => {
         stale(gen);
-        if (b64uDecode(d)[0] !== 1) throw new ProtocolError('bad_kind'); // kind byte first
-        const f = decodeSig(d);
-        if (f.kind !== 1) throw new ProtocolError('bad_kind');
-        guard.check(f.seq);
-        const dir = role === 's' ? 2 : 1;
-        const msg = await openSig(ks.keys[role === 's' ? 'sig/r2s' : 'sig/s2r'], slotId, dir, f.seq, f.ct);
+        const dirTag = role === 's' ? 2 : 1;
+        const key = ks.keys[role === 's' ? 'sig/r2s' : 'sig/s2r'];
+        const msg = await openSealedSig({ key, slotId, dirTag, guard }, d); // the guard is per call: a later init cannot commit into its schedule
         stale(gen); // never hand out a message once the session ended or was re-initialised
-        guard.commit(f.seq);
         return { msg };
       });
       s.openChain = run.then(
@@ -388,7 +373,7 @@ export function createWorkerHost(port: RpcPort): void {
     ks: KeySchedule | undefined;
     confirmed: boolean;
     sigSeq: bigint;
-    guard: Guard;
+    guard: SeqGuard;
     gen: number;
     ended: boolean;
     openChain: Promise<void>;
@@ -407,7 +392,7 @@ export function createWorkerHost(port: RpcPort): void {
     ks: undefined,
     confirmed: false,
     sigSeq: 0n,
-    guard: new Guard(),
+    guard: new SeqGuard(),
     gen: 0,
     ended: false,
     openChain: Promise.resolve(),
