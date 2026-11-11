@@ -1,6 +1,6 @@
 # ADR-0009: Receiver sinks without staging
 
-Status: accepted, 2026-11-10
+Status: accepted, 2026-11-10. Amended by ADR-0010 (OPFS staging for single files on Safari).
 
 ## Decision
 File System Access (Chromium desktop) first, then a service-worker streamed download (Safari, Firefox, phones),

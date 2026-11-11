@@ -37,6 +37,8 @@
     "swKeepAliveMs": 10000,
     "blobMaxBytesDesktop": 1073741824,
     "blobMaxBytesIOS": 314572800,
+    "opfsMinBytes": 134217728,
+    "opfsReserveBytes": 268435456,
     "zip64WarnBytes": 4294967295
   },
   "signalling": {

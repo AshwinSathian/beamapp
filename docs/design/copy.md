@@ -245,6 +245,11 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `recv.review.capNote` | This browser can save up to {size}. For more, open the link on a computer. |
 | `recv.receiving.title` | one: Receiving 1 file · other: Receiving {n} files · text: Receiving a note |
 | `recv.receiving.finalising` | Finalising… |
+| `recv.staged.title` | Ready to save |
+| `recv.staged.lead` | The file arrived intact and is waiting in this tab. Save it to keep it. |
+| `recv.staged.cta` | Save file |
+| `recv.staged.discard` | Discard |
+| `recv.staged.warn` | Keep this tab open until the download finishes. |
 | `recv.done.folder.title` | Saved |
 | `recv.done.folder.lead` | one: 1 file, {size}, is in the folder you chose. Every byte matched what was sent. · other: {n} files, {size}, are in the folder you chose. Every byte matched what was sent. |
 | `recv.done.folder.panel` | Saved to {folder} |

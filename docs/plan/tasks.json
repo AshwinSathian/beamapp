@@ -766,6 +766,81 @@
       "owner": true
     },
     {
+      "id": "SINK-OPFS-SEL",
+      "title": "Capability probe and opfs-file in chooseSink",
+      "milestone": "M1",
+      "deps": [
+        "SINK-SELECT"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/sinks/select.opfs.test.ts",
+          "src/sinks/opfs.probe.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "SINK-OPFS",
+      "title": "OPFS staging sink, worker and orphan sweep",
+      "milestone": "M1",
+      "deps": [
+        "SINK-OPFS-SEL"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/sinks/opfs.test.ts",
+          "src/sinks/opfs.sweep.test.ts",
+          "tests/property/opfs.prop.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "SCR-OPFS",
+      "title": "Receiver flow: Save file step, navGuard, copy",
+      "milestone": "M1",
+      "deps": [
+        "SINK-OPFS",
+        "SCR-RECEIVER"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/flows/receiver.opfs.test.ts",
+          "src/flows/receiver.opfs.loopback.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "E2E-OPFS",
+      "title": "OPFS e2e on Chromium and Firefox",
+      "milestone": "M1",
+      "deps": [
+        "SCR-OPFS"
+      ],
+      "tests": {
+        "go": [],
+        "web": [
+          "e2e/receiver.opfs.spec.ts"
+        ]
+      }
+    },
+    {
+      "id": "OPFS-SAFARI",
+      "title": "Manual Safari run (testing.md 6)",
+      "milestone": "M1",
+      "deps": [
+        "E2E-OPFS"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      },
+      "manual": true,
+      "owner": true
+    },
+    {
       "id": "M1-EXIT",
       "title": "Milestone exit",
       "milestone": "M1",

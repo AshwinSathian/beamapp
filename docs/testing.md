@@ -106,3 +106,20 @@ a wide margin, the budget or the design changes before M1 starts.
 Connect p50/p95, LAN throughput vs iperf3, relayed throughput, receiver heap, initial JS gzip, long tasks during
 transfer, zero hash mismatches. `bench/README.md` gives the exact procedure; results are appended to
 `docs/perf-log.md` with date, devices, network and versions.
+
+## 6. Manual: OPFS staging on Safari (OPFS-SAFARI)
+
+Run on real Safari 17+ on macOS and on an iPhone with iOS 17+, with `OPFS_SINK_ENABLED` on. Record Safari version,
+device, free disk, file size and result for each row in `docs/perf-log.md`.
+
+1. 2 GB then 4 GB single file: the SHA-256 of the saved file equals the sender's; Activity Monitor (or Xcode
+   memory gauge on iOS) stays flat during the transfer and the save.
+2. Tab in background for 60 s mid-transfer: the transfer resumes or fails cleanly; no truncated file saved.
+3. Low disk (free space below 1.5x the file): silent `sw-stream` fallback before accept, or `disk_full` copy mid-
+   transfer; in both cases `estimate().usage` returns to baseline.
+4. Private window: no error, `sw-stream` is used.
+5. Close the tab at 50%, reopen the site: orphan removed (`usage` back to baseline).
+6. Press Close while the browser is still copying a 4 GB file: the saved file is complete (decides whether
+   `OPFS_CLEANUP_DELAY_MS` can shrink).
+7. Click Save twice: two complete downloads, no error. Click Discard: `usage` back to baseline.
+8. With the flag off and `localStorage['beam.opfs']` unset, the receive uses `sw-stream`.

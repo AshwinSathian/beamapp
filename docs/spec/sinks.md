@@ -2,15 +2,16 @@
 
 Status: locked. A sink turns decrypted chunks into a file on the receiver's device. The engine calls the
 `FileSink` interface (engine.md 2) with strictly increasing, contiguous offsets, one file at a time. Code lives
-in `web/src/sinks/`. No sink ever stages a copy in OPFS, and no sink silently buffers a whole file in memory.
+in `web/src/sinks/`. The only OPFS use is the `opfs-file` sink (section 1b, ADR-0010): one staged single file, removed after use.
+No sink silently buffers a whole file in memory.
 
 ## 1. Choosing a sink
 
 `web/src/sinks/select.ts`:
 
 ```ts
-export type SinkKind = 'fsa-file' | 'fsa-dir' | 'sw-stream' | 'sw-zip' | 'blob' | 'refuse';
-export interface SinkCapabilities { fsa: boolean; swStream: boolean; inAppBrowser: boolean; ios: boolean }
+export type SinkKind = 'fsa-file' | 'fsa-dir' | 'opfs-file' | 'sw-stream' | 'sw-zip' | 'blob' | 'refuse';
+export interface SinkCapabilities { fsa: boolean; opfs: boolean; swStream: boolean; inAppBrowser: boolean; ios: boolean }
 export function detectCapabilities(): Promise<SinkCapabilities>;
 export function chooseSink(c: SinkCapabilities, m: { fileCount: number; hasDirs: boolean; totalBytes: number; maxFileBytes: number }): { kind: SinkKind; reason?: string };
 ```
@@ -21,23 +22,59 @@ Rules, first match wins:
 2. `fsa` and one file and no dirs → `fsa-file` (`showSaveFilePicker`).
 3. `fsa` → `fsa-dir` (`showDirectoryPicker`). The receiver also sees a secondary "Download as .zip" button,
    which switches to `sw-zip` when `swStream`.
-4. `swStream` and one file and no dirs → `sw-stream`.
-5. `swStream` → `sw-zip`.
-6. One file, no dirs, and `maxFileBytes <= blob cap` (`sink.blobMaxBytesIOS` on iOS, `sink.blobMaxBytesDesktop`
+4. `opfs` and one file and no dirs and `maxFileBytes >= sink.opfsMinBytes` → `opfs-file`.
+5. `swStream` and one file and no dirs → `sw-stream`.
+6. `swStream` → `sw-zip`.
+7. One file, no dirs, and `maxFileBytes <= blob cap` (`sink.blobMaxBytesIOS` on iOS, `sink.blobMaxBytesDesktop`
    elsewhere) → `blob`.
-7. Otherwise `refuse` with reason `too_large_for_browser` ("Too large for this browser. Open the link on a
+8. Otherwise `refuse` with reason `too_large_for_browser` ("Too large for this browser. Open the link on a
    computer.")
 
 The sender is told the receiver's sink kind and any cap before data flows (it is implicit in `accept` vs
 `decline`; the receiver UI explains). `detectCapabilities`:
 
 - `fsa`: `'showSaveFilePicker' in window && 'showDirectoryPicker' in window` and not iOS/Android.
+- `opfs`: `navigator.storage.getDirectory` and `Worker` exist, not an in-app browser, and the probe passes: a
+  dedicated worker creates a randomly named OPFS file, writes 1 byte through a sync access handle, flushes, closes
+  and removes it. The probe fails in private windows, which then use `sw-stream`. Before `accept`,
+  `estimate().quota - usage` must be at least the file size plus `sink.opfsReserveBytes`, else the choice falls
+  through to rule 5.
 - `swStream`: `navigator.serviceWorker.controller !== null` after registration, and a round-trip ping to the
   worker succeeds within 1 s.
 - `inAppBrowser`: feature tests first (no `serviceWorker`, downloads unsupported), then user-agent patterns for
   WhatsApp, Instagram, Facebook, Messenger, Line, Snapchat, TikTok, WeChat, Telegram, Twitter/X, LinkedIn and
   Android `; wv)` WebViews.
 - `ios`: `/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)`.
+
+## 1b. OPFS staging sink (`opfs-file`)
+
+`web/src/sinks/opfs.ts` and `web/src/workers/opfs.worker.ts`. For one file on a browser without File System Access
+(Safari). Chunks go to a file in the origin private file system through a `FileSystemSyncAccessHandle` owned by
+a dedicated worker; when the transfer is complete the page hands the finished disk-backed `File` to the browser
+with `URL.createObjectURL` and an anchor with `download`.
+
+- The OPFS file is named `beam-` + b64u of 16 random bytes. The real name never enters OPFS; it stays in page
+  memory and goes to `a.download`.
+- `write(offset, data)`: contiguous from 0, else `SinkError('bad_offset')`. The page posts the buffer (transferred)
+  and resolves when the worker answers, so back-pressure reaches the engine.
+- `close()`: written bytes must equal the declared size (`SinkError('size_mismatch')`), then `flush()`, `close()`,
+  `getFile()`. State is `staged`; the file is not yet saved.
+- The download is started by a click on the "Save file" button shown after `close()` (a fresh user gesture; never
+  automatic). The object URL is revoked and the OPFS file removed on Close, on `pagehide`, on abort and by the
+  next-start sweep.
+- `abort()` closes the handle and removes the file; idempotent.
+- Orphan sweep: at page start and before creating a staging file, remove every `beam-` entry except the active one.
+  A quota error on create sweeps once and retries once.
+- Errors: `QuotaExceededError` → `disk_full`; `NotAllowedError`/`SecurityError` → `permission`; any other →
+  `write_failed`. The OPFS file is removed after every error.
+- Read-back verification does not apply (section 6). The done screen uses the streamed-download wording.
+- The sink is gated by `OPFS_SINK_ENABLED` (frontend.md 8). While it is `false`, the owner can enable it on one
+  device by setting `localStorage['beam.opfs'] = '1'` (read once at capability detection, no URL parameter).
+- Staged state shows two actions: "Save file" (stays enabled after a click, so a blocked or failed browser
+  download can be retried) and "Discard" (removes the staged file at once). The page never removes the file
+  because of a Save click alone: removal happens `OPFS_CLEANUP_DELAY_MS` after the Close action, on `pagehide`,
+  on Discard, on abort or error, and at the next-start sweep. `beforeunload` stays armed while a staged file is
+  unsaved or within that delay.
 
 ## 2. File System Access sinks
 
