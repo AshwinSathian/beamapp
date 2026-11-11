@@ -437,7 +437,8 @@
         "go": [],
         "web": [
           "src/net/signalling.test.ts",
-          "src/net/signalling.restart.test.ts"
+          "src/net/signalling.restart.test.ts",
+          "src/net/signalling.rejoin.test.ts"
         ]
       }
     },

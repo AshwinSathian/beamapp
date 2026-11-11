@@ -16,8 +16,14 @@
 //     ADR-0006): onClosed(4004, 'session_lost') at once. closeToErrorCode(4004, 'session_lost') -> host_offline,
 //     whose copy ("It may be restarting… Try again") is right for both sides. A 4004 on the FIRST join stays
 //     slot_not_found.
-//   Stale sockets: the server replaces an existing socket of the same (slot, role) when a valid rejoin arrives
-//     (server.md 6), so the client never gets 4009 for its own rejoin; 4009 on a join stays fatal.
+//   Role taken: a valid rejoin replaces the old socket (server.md 6), but a rejoin socket that died before
+//     `joined` has used the token, and the full-join fallback can meet the server still holding the dead side
+//     (until ping/pong times out). So after a joined session, 4009 on a fallback full join that follows a
+//     rejoin that opened is retried every 4000 ms until min(resumeTokenTtlMs, ROLE_TAKEN_RETRY_TOTAL_MS) have
+//     passed since the first 4009, then it is fatal. 4009 on the first-ever join is fatal at once.
+//   Attempt timeout: every socket attempt that has not reached `joined` within SIGNAL_ATTEMPT_TIMEOUT_MS is
+//     closed and treated like a failed close, so connect() always settles.
+//   Server close 1000 'slot_closed' (slot ended) is final like 'replaced': onClosed(1000,'slot_closed'), no retry.
 //   send(d) and markActive() while not joined are queued in call order and flushed in that order on joined.
 //   bye(reason) sends {t:'bye',reason}, closes with 1000, and never rejoins or calls onClosed.
 //
@@ -33,9 +39,16 @@ import type { SealedSigMessage } from '../engine/messages';
 import { decodeSig, openSig } from '../engine/aead';
 import { b64uDecode } from '../engine/bytes';
 import { ProtocolError } from '../engine/errors';
+import { P } from '../engine/params';
 import { AppError, type ErrorCode } from '../flows/errors';
 
 export const REJOIN_BACKOFF_MS = [250, 500, 1000, 2000, 4000] as const;
+/** A socket that has not reached `joined` this long after being created is closed (Q63). */
+export const SIGNAL_ATTEMPT_TIMEOUT_MS = 10_000;
+/** Delay between role_taken retries (the last backoff step). */
+const ROLE_TAKEN_RETRY_MS = 4000;
+/** Upper bound on retrying 4009 role_taken after a rejoin fallback (the server's ping + pong timeout is 35 s) (Q63). */
+export const ROLE_TAKEN_RETRY_TOTAL_MS = 40_000;
 
 export interface WebSocketLike {
   readonly readyState: number;
@@ -72,7 +85,7 @@ export function closeToErrorCode(code: number, errCode?: string): ErrorCode {
   if (code === 4004 && errCode === 'session_lost') return 'host_offline';
   if (code === 4001 || errCode === 'proto_unsupported') return 'proto_mismatch';
   if (code === 4004 || errCode === 'slot_not_found') return 'slot_not_found';
-  if (errCode === 'slot_expired') return 'slot_expired';
+  if (errCode === 'slot_expired' || errCode === 'slot_closed') return 'slot_expired';
   if (code === 4009 || errCode === 'role_taken') return 'already_claimed';
   if (code === 4008 || errCode === 'rate_limited') return 'rate_limited';
   if (errCode === 'bad_token') return 'unexpected';
@@ -104,8 +117,10 @@ export class SignallingClient {
   private resume = '';
   private attempt = 0;
   private timer: unknown = null;
+  private attemptTimer: unknown = null;
+  private rejoinOpened = false; // a rejoin socket opened since the last joined
+  private roleTakenSince = -1;
   private ended = false; // bye() or onClosed already delivered: no more sockets
-  private lastErr: string | undefined;
   private queue: object[] = [];
   private first: { resolve: (v: { peerPresent: boolean }) => void; reject: (e: unknown) => void } | null =
     null;
@@ -144,6 +159,10 @@ export class SignallingClient {
     if (this.ended) return;
     this.ended = true;
     this.clock.clearTimeout(this.timer);
+    this.clock.clearTimeout(this.attemptTimer);
+    // before the first joined nobody else is waiting: settle connect() rather than leave it pending
+    this.first?.reject(new AppError('unexpected', 'bye before joined'));
+    this.first = null;
     const s = this.sock;
     this.sock = null;
     this.queue = [];
@@ -161,18 +180,28 @@ export class SignallingClient {
     const { slotId, role, token, proto, build } = this.o;
     const Ws = this.o.WebSocket ?? (globalThis.WebSocket as unknown as WebSocketCtor);
     const s = new Ws(wsUrl(this.o.origin));
-    const full = this.fullJoin;
+    const full = this.fullJoin || !this.resume;
     let err: string | undefined;
     this.sock = s;
-    this.lastErr = undefined;
+    this.attemptTimer = this.clock.setTimeout(() => {
+      if (s !== this.sock) return;
+      this.sock = null;
+      try {
+        s.close();
+      } catch {
+        /* already dead */
+      }
+      this.onSockClosed(1006, 'timeout', err, full);
+    }, SIGNAL_ATTEMPT_TIMEOUT_MS);
     s.onopen = () => {
       if (s !== this.sock) return;
       // resume tokens are single use (protocol.md 2): never replay one
       const resume = this.resume;
       this.resume = '';
+      if (!full) this.rejoinOpened = true;
       s.send(
         JSON.stringify(
-          full || !resume
+          full
             ? { t: 'join', slot: slotId, role, tok: token, proto, build }
             : { t: 'rejoin', resume, proto, build },
         ),
@@ -180,16 +209,24 @@ export class SignallingClient {
     };
     s.onmessage = (ev) => {
       if (s !== this.sock || typeof ev.data !== 'string') return;
-      let m: { t?: unknown; d?: unknown; peer?: unknown; state?: unknown; resume?: unknown; code?: unknown };
+      let m: null | {
+        t?: unknown;
+        d?: unknown;
+        peer?: unknown;
+        state?: unknown;
+        resume?: unknown;
+        code?: unknown;
+      };
       try {
         m = JSON.parse(ev.data) as typeof m;
       } catch {
         return;
       }
+      if (m === null || typeof m !== 'object') return;
       if (m.t === 'joined') this.onJoined(m.peer === true, typeof m.resume === 'string' ? m.resume : '');
       else if (m.t === 'msg' && typeof m.d === 'string') this.msgCb(m.d);
       else if (m.t === 'peer') this.peerCb(m.state === 'present');
-      else if (m.t === 'err' && typeof m.code === 'string') err = this.lastErr = m.code;
+      else if (m.t === 'err' && typeof m.code === 'string') err = m.code;
     };
     s.onclose = (ev) => {
       if (s !== this.sock) return;
@@ -200,7 +237,10 @@ export class SignallingClient {
   }
 
   private onJoined(peer: boolean, resume: string): void {
+    this.clock.clearTimeout(this.attemptTimer);
     this.resume = resume;
+    this.rejoinOpened = false;
+    this.roleTakenSince = -1;
     this.joined = true;
     this.fullJoin = false;
     this.attempt = 0;
@@ -221,21 +261,35 @@ export class SignallingClient {
 
   private onSockClosed(code: number, reason: string, err: string | undefined, wasFull: boolean): void {
     this.joined = false;
+    this.clock.clearTimeout(this.attemptTimer);
     if (this.ended) return;
     if (!this.everJoined) {
       this.ended = true;
-      this.first?.reject(new AppError(closeToErrorCode(code, err)));
+      this.first?.reject(
+        new AppError(closeToErrorCode(code, err ?? (reason === 'slot_closed' ? reason : undefined))),
+      );
       this.first = null;
       return;
     }
     // replaced by a newer socket of ours (Q48): another tab owns the slot now, never fight it
-    if (code === 1000 && reason === 'replaced') {
+    if (code === 1000 && (reason === 'replaced' || reason === 'slot_closed')) {
       this.finish(code, reason);
       return;
     }
     if (wasFull && (code === 4004 || err === 'slot_not_found')) {
       this.finish(4004, 'session_lost');
       return;
+    }
+    if (code === 4009 && wasFull && this.rejoinOpened) {
+      // our own dead rejoin socket may still hold the role server-side (Q63)
+      if (this.roleTakenSince < 0) this.roleTakenSince = this.clock.now();
+      const limit = Math.min(P.signalling.resumeTokenTtlMs, ROLE_TAKEN_RETRY_TOTAL_MS);
+      if (this.clock.now() - this.roleTakenSince < limit) {
+        this.timer = this.clock.setTimeout(() => {
+          this.open();
+        }, ROLE_TAKEN_RETRY_MS);
+        return;
+      }
     }
     if (code === 4001 || code === 4004 || code === 4009) {
       this.finish(code, reason);
@@ -276,6 +330,8 @@ export async function openSealedSig(
   if (f.kind !== 1) throw new ProtocolError('bad_kind');
   o.guard.check(f.seq);
   const msg = await openSig(o.key, o.slotId, o.dirTag, f.seq, f.ct);
+  // re-check after the await so two concurrent opens of one seq cannot both succeed; no await between check and commit
+  o.guard.check(f.seq);
   o.guard.commit(f.seq);
   return msg;
 }
