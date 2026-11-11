@@ -23,7 +23,7 @@
     <span class={metaIsSize ? 'size' : 'words'}>{meta}</span>
   </div>
   {#if win.earlier > 0}<p class="note">{earlierText(win.earlier)}</p>{/if}
-  <ul class="list" role="list" aria-labelledby="{id}-h">
+  <ul class="list" role="list">
     {#each shown as row (row.id)}
       <FileRow {row} />
     {/each}

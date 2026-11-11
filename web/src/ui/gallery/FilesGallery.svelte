@@ -10,6 +10,7 @@
   import { readDropped, type Dropped, type FilePickerApi, type Picked } from '../dropEntries';
   import type { FileRowData } from '../fileList';
   import { formatSize } from '../format';
+  import { P } from '../../engine/params';
 
   const noop = () => {};
   let picker: FilePickerApi | undefined = $state();
@@ -19,12 +20,21 @@
 
   let zone = $state<'idle' | 'reading' | 'error'>('idle');
   let readCount = $state(0);
+  let unreadable = $state<FileRowData[]>([]);
   let dropResult = $state('Nothing dropped yet');
   async function onfiles(d: Dropped) {
     zone = 'reading';
-    const r = await readDropped(d, { limit: 100_000, onCount: (n) => (readCount = n) });
+    const r = await readDropped(d, { limit: P.manifest.maxEntries, onCount: (n) => (readCount = n) });
     zone = r.truncated ? 'error' : 'idle';
     dropResult = `Dropped ${r.files.length} files, ${r.emptyDirs.length} empty folders`;
+    unreadable = r.unreadable.map((path, id) => ({
+      id,
+      name: path.split('/').at(-1) ?? path,
+      ...(path.includes('/') && { path: path.slice(0, path.lastIndexOf('/')) }),
+      size: 0,
+      status: 'failed' as const,
+      reason: 'Couldn’t be read', // copy.md files.unreadable
+    }));
   }
 
   const idle: FileRowData[] = [
@@ -57,10 +67,19 @@
       progress: 0.5,
     })),
   );
+  // copy.md recv.fact.*
   const facts = [
-    { icon: 'link', title: 'Works once', body: 'The link stops working after one device uses it.' },
-    { icon: 'lock', title: 'Nothing is stored online', body: 'Files go straight between the two devices.' },
-    { icon: 'check', title: 'Every byte is checked', body: 'You are told if anything does not match.' },
+    { icon: 'link', title: 'This link works once', body: 'After you open it, no one else can use it.' },
+    {
+      icon: 'lock',
+      title: 'Nothing is stored online',
+      body: 'The files never sit on a server, so both of you need to stay on the page.',
+    },
+    {
+      icon: 'check',
+      title: 'Every byte is checked',
+      body: 'What arrives is exactly what was sent, or you’re told it isn’t.',
+    },
   ] as const;
 </script>
 
@@ -86,6 +105,7 @@
     <h2 id="g-live-drop-h" class="t-label">Live drop target (drag anything over the window)</h2>
     <DropZone state={zone} count={readCount} message="Too many items." {onfiles} />
     <p class="t-meta" data-testid="drop-result">{dropResult}</p>
+    {#if unreadable.length}<FileList title="Files" meta="{unreadable.length} failed" rows={unreadable} />{/if}
   </section>
 
   <section id="g-picker" aria-labelledby="g-picker-h">

@@ -23,16 +23,20 @@
   const shownCount = $derived(mode === 'over' ? count : dragCount);
 
   const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files');
+  const accepts = $derived(mode === 'idle' || mode === 'error');
+  // A file drag is always cancelled, also while busy: otherwise the browser opens the file and the tab (and the
+  // transfer) is lost. Only the accepting states react to it.
   function enter(e: DragEvent) {
-    if (!hasFiles(e) || (mode !== 'idle' && mode !== 'error')) return;
+    if (!hasFiles(e)) return;
     e.preventDefault();
+    if (!accepts) return;
     if (depth++ === 0) dragCount = e.dataTransfer?.items.length ?? 0;
     dragging = true;
   }
   function overEv(e: DragEvent) {
-    if (!dragging) return;
+    if (!hasFiles(e)) return;
     e.preventDefault(); // required, or the browser refuses the drop
-    if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    if (e.dataTransfer) e.dataTransfer.dropEffect = accepts ? 'copy' : 'none';
   }
   function leave() {
     if (dragging && --depth <= 0) end();
@@ -42,13 +46,18 @@
     dragging = false;
   }
   function drop(e: DragEvent) {
-    if (!dragging || !e.dataTransfer) return;
+    if (!hasFiles(e)) return;
     e.preventDefault();
+    if (!accepts || !e.dataTransfer) {
+      end();
+      return;
+    }
     const dropped = collectDropped(e.dataTransfer); // before any await: the items die with this event
     end();
     onfiles(dropped);
   }
-  const n = (k: number) => `${formatCount(k)} ${k === 1 ? 'item' : 'items'}`;
+  const plural = new Intl.PluralRules('en'); // copy.md header: select by category, never `=== 1`
+  const n = (k: number) => `${formatCount(k)} ${plural.select(k) === 'one' ? 'item' : 'items'}`;
   const title = $derived(
     over
       ? 'Let go to add them'
@@ -108,7 +117,6 @@
   }
   .title {
     margin: 0;
-    max-width: 24ch;
     font-family: var(--b-font-display);
     font-weight: var(--b-weight-display);
     font-size: var(--b-fs-title);

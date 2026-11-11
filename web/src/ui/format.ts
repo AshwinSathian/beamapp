@@ -2,10 +2,18 @@
 const NBSP = ' ';
 const UNITS = ['B', 'kB', 'MB', 'GB', 'TB'] as const;
 
+// Intl.NumberFormat is costly to build and these run per row per frame: one instance per locale and options.
+const cache = new Map<string, Intl.NumberFormat>();
+const nf = (locale: string | undefined, o: Intl.NumberFormatOptions) => {
+  const k = `${locale ?? ''}|${JSON.stringify(o)}`;
+  let f = cache.get(k);
+  if (!f) cache.set(k, (f = new Intl.NumberFormat(locale, o)));
+  return f;
+};
+
 const sig3 = (n: number, locale?: string) =>
-  new Intl.NumberFormat(locale, { minimumSignificantDigits: 3, maximumSignificantDigits: 3 }).format(n);
-const int = (n: number, locale?: string) =>
-  new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(n);
+  nf(locale, { minimumSignificantDigits: 3, maximumSignificantDigits: 3 }).format(n);
+const int = (n: number, locale?: string) => nf(locale, { maximumFractionDigits: 0 }).format(n);
 
 /** Smallest unit index whose 3-significant-figure value stays below 1000 (so 999.9 kB rolls to 1.00 MB). */
 function unitIndex(bytes: number): number {
@@ -19,11 +27,10 @@ function unitIndex(bytes: number): number {
 }
 
 // One rule (Q54): sizes and speeds keep at most 3 significant figures, trailing zeros dropped (2.4 MB, 1.71 GB).
-const max3 = (n: number, locale?: string) =>
-  new Intl.NumberFormat(locale, { maximumSignificantDigits: 3 }).format(n);
+const max3 = (n: number, locale?: string) => nf(locale, { maximumSignificantDigits: 3 }).format(n);
 const fracDigits = (s: string) => (s.split(/[.,٫]/)[1] ?? '').length;
 const fixed = (n: number, d: number, locale?: string) =>
-  new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d }).format(n);
+  nf(locale, { minimumFractionDigits: d, maximumFractionDigits: d }).format(n);
 
 const clampBytes = (b: number) => (Number.isFinite(b) && b > 0 ? b : 0);
 
@@ -74,7 +81,7 @@ export function formatCountdown(seconds: number): string {
 
 /** The one binary exception: `0.1 KB`, `32 KB` (KB = 1,024 bytes, the text limit is 32,768). */
 export function formatTextSize(bytes: number, locale?: string): string {
-  const n = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(clampBytes(bytes) / 1024);
+  const n = nf(locale, { maximumFractionDigits: 1 }).format(clampBytes(bytes) / 1024);
   return `${n}${NBSP}KB`;
 }
 

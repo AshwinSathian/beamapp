@@ -2,15 +2,20 @@
   import Icon from './Icon.svelte';
   import SizeBadge from './SizeBadge.svelte';
   import { formatSize } from './format';
+  import { percentFloor } from './figures';
   import { rowLabel, splitName, type FileRowData } from './fileList';
 
   let { row }: { row: FileRowData } = $props();
   const parts = $derived(splitName(row.name));
+  const label = $derived(
+    rowLabel(row, formatSize(row.size)) +
+      (row.status === 'active' ? `, ${percentFloor(row.progress ?? 0)}%` : ''),
+  );
   const icon = $derived(row.status === 'done' ? 'check' : row.status === 'failed' ? 'alert' : 'file');
 </script>
 
 <!-- The label carries the whole name, so the stem's ellipsis never hides information from screen readers. -->
-<li class="row {row.status}" aria-label={rowLabel(row, formatSize(row.size))}>
+<li class="row {row.status}" aria-label={label}>
   <span class="icon"><Icon name={icon} /></span>
   <span class="text">
     <span class="name"

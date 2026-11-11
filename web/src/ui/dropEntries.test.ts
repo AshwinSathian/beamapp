@@ -52,4 +52,25 @@ describe('readDropped', () => {
     expect(r.truncated).toBe(true);
     expect(r.files.length).toBeLessThanOrEqual(10);
   });
+
+  it('keeps unreadable files and folders as unreadable paths instead of dropping them', async () => {
+    const bad = {
+      isFile: true,
+      isDirectory: false,
+      name: 'nope.txt',
+      file: (_ok: unknown, err: (e: Error) => void) => err(new Error('x')),
+    } as never as FileSystemEntry;
+    const locked = {
+      isFile: false,
+      isDirectory: true,
+      name: 'Locked',
+      createReader: () => ({ readEntries: (_ok: unknown, err: (e: Error) => void) => err(new Error('x')) }),
+    } as never as FileSystemEntry;
+    const r = await readDropped(
+      { entries: [dir('D', [bad, file('ok')]), locked], files: [] },
+      { limit: 100 },
+    );
+    expect(r.files.map((f) => f.path)).toEqual(['D/ok']);
+    expect(r.unreadable).toEqual(['D/nope.txt', 'Locked']);
+  });
 });

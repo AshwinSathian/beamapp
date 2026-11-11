@@ -16,6 +16,8 @@ export interface ReadResult {
   files: Picked[];
   /** Directories with nothing in them (the manifest keeps them). */
   emptyDirs: string[];
+  /** Paths of files or folders the browser would not hand over; the flow shows them as failed rows (copy files.unreadable). */
+  unreadable: string[];
   /** True when the walk stopped at the limit; `files` then holds what was read so far. */
   truncated: boolean;
 }
@@ -58,7 +60,7 @@ export async function readDropped(
   d: Dropped,
   o: { limit: number; onCount?: (n: number) => void; signal?: AbortSignal },
 ): Promise<ReadResult> {
-  const r: ReadResult = { files: [], emptyDirs: [], truncated: false };
+  const r: ReadResult = { files: [], emptyDirs: [], unreadable: [], truncated: false };
   let seen = 0;
   const bump = () => {
     seen++;
@@ -74,12 +76,17 @@ export async function readDropped(
       try {
         r.files.push({ file: await fileOf(e as FileSystemFileEntry), path });
       } catch {
-        // Unreadable now; the sender's own stat/read check reports it as file_unreadable.
-        seen--;
+        r.unreadable.push(path); // never drop it silently (lossless)
       }
       return;
     }
-    const kids = await children(e as FileSystemDirectoryEntry);
+    let kids: FileSystemEntry[];
+    try {
+      kids = await children(e as FileSystemDirectoryEntry);
+    } catch {
+      r.unreadable.push(path); // e.g. a folder without permission
+      return;
+    }
     if (!kids.length) r.emptyDirs.push(path);
     for (const k of kids) await walk(k, path + '/');
   }
