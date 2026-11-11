@@ -33,14 +33,14 @@
 <div class="msg">
   <!-- Scrollable region: keyboard reachable (WCAG 2.1.1). -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <pre bind:this={pre} role="region" aria-label={label} tabindex="0">{body}</pre>
+  <pre bind:this={pre} dir="auto" role="region" aria-label={label} tabindex="0">{body}</pre>
   <div class="actions"><Button variant="primary" icon="copy" onclick={copy}>{buttonLabel}</Button></div>
 </div>
 
 <style>
   .msg {
     display: grid;
-    gap: var(--b-space-5);
+    gap: var(--b-space-4);
   }
   pre {
     margin: 0;

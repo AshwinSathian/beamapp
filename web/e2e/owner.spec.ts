@@ -79,8 +79,10 @@ test('429 shows the rate limit line with a countdown and blocks another try', as
   await receiver.getByRole('button', { name: 'Sign in' }).click();
   await expect(receiver.getByText('Wait a minute, then try again.')).toBeVisible();
   await expect(receiver.getByText(/^Try again in \d+ s\.$/)).toBeVisible();
+  // The button is disabled for the cooldown (not busy); Enter in the field must not post either.
+  await expect(receiver.getByRole('button', { name: 'Sign in' })).toBeDisabled();
   await field.fill('y');
-  await receiver.getByRole('button', { name: 'Sign in' }).click();
+  await field.press('Enter');
   expect(posts).toBe(1);
 });
 

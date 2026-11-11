@@ -10,6 +10,7 @@
   import Toast from '../Toast.svelte';
   import Button from '../Button.svelte';
   import { errorCopy } from '../errors';
+  import { utf8Bytes } from '../textSize';
   import { P } from '../../engine/params';
 
   const connect = errorCopy('connect_failed', 's');
@@ -25,7 +26,7 @@
   let submitted = $state('Nothing submitted');
   let loginError = $state<'login_failed' | 'rate_limited' | undefined>('login_failed');
   let busy = $state(false);
-  let ready = $derived(tooLong.length <= P.transfer.textMaxBytes);
+  let ready = $derived(utf8Bytes(tooLong) <= P.transfer.textMaxBytes);
 </script>
 
 <div class="gallery">

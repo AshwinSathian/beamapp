@@ -7,23 +7,25 @@
   // Owner passphrase form (components.md LoginForm). The component never talks to the network: `onsubmit` gets the
   // passphrase and the flow or screen posts it. The value is never logged and never held in state: the field is
   // cleared on submit and on unmount. `error` shows the inline line (login_failed, or rate_limited which replaces
-  // it); focus returns to the field whenever an error appears. Paste is allowed. Show/hide is a plain toggle button.
+  // it); focus returns to the field on every failed attempt (the error line is hidden while busy, so a repeat error re-triggers
+  // the effect and the live region). Paste is allowed (WCAG 3.3.8); there is no show/hide toggle.
   interface Props {
     onsubmit: (passphrase: string) => void;
     busy?: boolean;
+    disabled?: boolean;
     error?: 'login_failed' | 'rate_limited' | undefined;
   }
-  let { onsubmit, busy = false, error }: Props = $props();
+  let { onsubmit, busy = false, disabled = false, error }: Props = $props();
 
   const uid = $props.id();
   let input = $state<HTMLInputElement>();
-  let shown = $state(false);
+  const shown = $derived(error && !busy ? error : undefined);
   const line = $derived(
     error === 'login_failed' ? errorCopy(error, 's').title : error ? errorCopy(error, 's').body : '',
   );
 
   $effect(() => {
-    if (error) void tick().then(() => input?.focus());
+    if (error && !busy) void tick().then(() => input?.focus());
   });
   onDestroy(() => {
     if (input) input.value = '';
@@ -41,27 +43,24 @@
 <form class="panel" onsubmit={submit} novalidate>
   <div class="field">
     <label for="{uid}-p">Passphrase</label>
-    <div class="row">
-      <input
-        id="{uid}-p"
-        bind:this={input}
-        name="passphrase"
-        type={shown ? 'text' : 'password'}
-        autocomplete="current-password"
-        autocapitalize="off"
-        autocorrect="off"
-        spellcheck="false"
-        aria-invalid={error ? 'true' : undefined}
-        aria-describedby={error ? `${uid}-e` : undefined}
-      />
-      <Button variant="ghost" size="sm" onclick={() => (shown = !shown)}>{shown ? 'Hide' : 'Show'}</Button>
-    </div>
-    {#if error}
-      <p id="{uid}-e" class="error"><Icon name="alert" size="sm" />{line}</p>
+    <input
+      id="{uid}-p"
+      bind:this={input}
+      name="passphrase"
+      type="password"
+      autocomplete="current-password"
+      autocapitalize="off"
+      autocorrect="off"
+      spellcheck="false"
+      aria-invalid={shown ? 'true' : undefined}
+      aria-describedby={shown ? `${uid}-e` : undefined}
+    />
+    {#if shown}
+      <p id="{uid}-e" class="error"><Icon name="alert" size="md" />{line}</p>
     {/if}
   </div>
   <div class="actions">
-    <Button variant="primary" type="submit" {busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+    <Button variant="primary" type="submit" {busy} {disabled}>{busy ? 'Signing in…' : 'Sign in'}</Button>
   </div>
 </form>
 
@@ -88,12 +87,6 @@
     font-size: var(--b-fs-small);
     font-weight: var(--b-weight-strong);
     color: var(--b-text);
-  }
-  .row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--b-space-2);
-    align-items: center;
   }
   input {
     width: 100%;

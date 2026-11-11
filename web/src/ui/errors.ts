@@ -197,7 +197,13 @@ export interface ErrorCopy {
 }
 
 const fill = (s: string, v: ErrorVars) =>
-  s.replace(/\{(\w+)\}/g, (m, k: keyof ErrorVars) => (v[k] === undefined ? m : String(v[k])));
+  s.replace(/\{(\w+)\}/g, (m, k: keyof ErrorVars) => {
+    if (v[k] !== undefined) return String(v[k]);
+    // A raw {placeholder} must never reach the screen: log in dev (a throw would break the contract tests,
+    // which omit unused vars).
+    if (import.meta.env.DEV) console.error(`errorCopy: missing variable ${m}`);
+    return m;
+  });
 const text = (t: Text | undefined, who: Who, v: ErrorVars) =>
   fill(t === undefined ? '' : typeof t === 'string' ? t : typeof t === 'function' ? t(v) : (t[who] ?? ''), v);
 const action = (a: Entry['primary'], who: Who) => {

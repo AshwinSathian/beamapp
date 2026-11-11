@@ -18,5 +18,5 @@
 </script>
 
 <Notice center title="Sign in to send" meta={wait}>
-  <LoginForm onsubmit={submit} busy={owner.busy} error={owner.loginError} />
+  <LoginForm onsubmit={submit} busy={owner.busy} error={owner.loginError} disabled={owner.waitLeft > 0} />
 </Notice>

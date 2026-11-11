@@ -27,7 +27,7 @@ for (const size of SIZES) {
   });
 }
 
-test('login: password field attributes, error focus, show/hide, clear on submit, rate limit line', async ({
+test('login: password field attributes, error focus, no show toggle, clear on submit, rate limit line', async ({
   receiver,
 }) => {
   await receiver.goto('/?gallery&misc');
@@ -40,10 +40,7 @@ test('login: password field attributes, error focus, show/hide, clear on submit,
   await expect(field).toHaveAccessibleDescription('That passphrase didn’t match. Try again.');
   await expect(field).toBeFocused();
   await field.fill('correct horse');
-  await receiver.getByRole('button', { name: 'Show', exact: true }).click();
-  await expect(field).toHaveAttribute('type', 'text');
-  await receiver.getByRole('button', { name: 'Hide', exact: true }).click();
-  await expect(field).toHaveAttribute('type', 'password');
+  await expect(receiver.getByRole('button', { name: /^(Show|Hide)$/ })).toHaveCount(0);
   await field.press('Enter');
   await expect(receiver.getByTestId('login-result')).toHaveText('Submitted 13 characters');
   await expect(field).toHaveValue('');

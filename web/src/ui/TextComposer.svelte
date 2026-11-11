@@ -4,7 +4,7 @@
 
   // Labelled textarea with a live byte count (components.md TextComposer). Over the limit the hint becomes a
   // danger field error; the screen disables Create link with `utf8Bytes(value) > maxBytes` and shows that sentence
-  // beside it. Copy: send.text.label, send.text.count, send.text.tooLong (verbatim, Q53). The value is never logged.
+  // beside it. Spellcheck is off (autocorrect is spread because svelte's textarea type omits it): the note may be a password and browser spellcheck can send text off-device. Copy: send.text.label, send.text.count, send.text.tooLong (verbatim, Q53). The value is never logged.
   interface Props {
     value: string;
     maxBytes: number;
@@ -30,10 +30,13 @@
     bind:value
     aria-invalid={over || undefined}
     aria-describedby="{uid}-h"
-    spellcheck="true"></textarea>
+    dir="auto"
+    spellcheck="false"
+    autocapitalize="off"
+    {...{ autocorrect: 'off' }}></textarea>
   {#if over}
     <p id="{uid}-h" class="error">
-      <Icon name="alert" size="sm" />That’s over 32 KB. Send it as a file instead.
+      <Icon name="alert" size="md" />That’s over 32 KB. Send it as a file instead.
     </p>
   {:else}
     <p id="{uid}-h" class="hint">{textCount(used, maxBytes)}</p>
