@@ -591,7 +591,11 @@
       ],
       "tests": {
         "go": [],
-        "web": []
+        "web": [
+          "src/ui/format.test.ts",
+          "src/ui/fileList.test.ts",
+          "src/ui/dropEntries.test.ts"
+        ]
       },
       "manual": true
     },

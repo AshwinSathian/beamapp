@@ -421,21 +421,21 @@ Depends: APP-ROUTER.
 - [x] Step 4: `make verify`; dispatch `ui-reviewer`; on PASS add screenshot baselines; commit
   `ui: foundation components (UI-FOUNDATION)`.
 
-- [x] **UI-BEAM** BeamLine, PathTag, StageHeader, ProgressFigure and Stats, ProgressRing
+- [x] **UI-BEAM** BeamLine, PathTag, StageHeader, ProgressFigure and Stats
 
-**Files:** Create `web/src/ui/{BeamLine,PathTag,StageHeader,ProgressFigure,Stats,ProgressRing}.svelte`.
+**Files:** Create `web/src/ui/{BeamLine,PathTag,StageHeader,ProgressFigure,Stats}.svelte`.
 Depends: UI-FOUNDATION.
 - [x] Steps as UI-FOUNDATION. Motion per `docs/design/motion.md`: the beam fill animates `transform: scaleX()`
   only, updated at most once per animation frame; reduced motion removes the glint and the draw.
   Commit `ui: beam and progress (UI-BEAM)`.
 
-- [ ] **UI-FILES** DropZone, FilePicker, FileList/FileRow (virtualised above 200 rows), SizeBadge, Facts list
+- [x] **UI-FILES** DropZone, FilePicker, FileList/FileRow (virtualised above 200 rows), SizeBadge, Facts list
 
 **Files:** Create the matching `.svelte` files and `web/src/ui/format.ts` (sizes, durations, speeds exactly as
 copy.md formats them) with `web/src/ui/format.test.ts`. Depends: UI-FOUNDATION.
-- [ ] Step 1: Write `format.test.ts` (add it to UI-FILES's `tests.web`) from copy.md's number formats (bytes: 1 decimal from KB up, binary or
+- [x] Step 1: Write `format.test.ts` (add it to UI-FILES's `tests.web`) from copy.md's number formats (bytes: 1 decimal from KB up, binary or
   decimal exactly as copy.md says; ETA `m:ss` / `h:mm:ss`).
-- [ ] Steps as UI-FOUNDATION. DropZone collects `webkitGetAsEntry()` for every item synchronously in the drop
+- [x] Steps as UI-FOUNDATION. DropZone collects `webkitGetAsEntry()` for every item synchronously in the drop
   handler before any `await` (DataTransferItems die after the first await), then walks directories with
   repeated `readEntries` calls until empty. Commit `ui: file selection and lists (UI-FILES)`.
 

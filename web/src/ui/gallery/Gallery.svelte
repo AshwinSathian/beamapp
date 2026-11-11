@@ -10,9 +10,11 @@
   import Toast from '../Toast.svelte';
   import Dialog from '../Dialog.svelte';
   import BeamGallery from './BeamGallery.svelte';
+  import FilesGallery from './FilesGallery.svelte';
   import { ICON_NAMES } from '../icons';
 
   const beam = new URLSearchParams(location.search).has('beam');
+  const files = new URLSearchParams(location.search).has('files');
   const owner = !new URLSearchParams(location.search).has('visitor');
   const variants = ['primary', 'secondary', 'ghost', 'danger'] as const;
   const sizes = ['sm', 'md', 'default', 'lg'] as const;
@@ -31,6 +33,8 @@
 
   {#if beam}
     <BeamGallery />
+  {:else if files}
+    <FilesGallery />
   {:else}
     <div class="gallery">
       <h1 class="t-title">Gallery: foundation</h1>
