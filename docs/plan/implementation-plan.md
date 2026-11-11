@@ -421,11 +421,11 @@ Depends: APP-ROUTER.
 - [x] Step 4: `make verify`; dispatch `ui-reviewer`; on PASS add screenshot baselines; commit
   `ui: foundation components (UI-FOUNDATION)`.
 
-- [ ] **UI-BEAM** BeamLine, PathTag, StageHeader, ProgressFigure and Stats, ProgressRing
+- [x] **UI-BEAM** BeamLine, PathTag, StageHeader, ProgressFigure and Stats, ProgressRing
 
 **Files:** Create `web/src/ui/{BeamLine,PathTag,StageHeader,ProgressFigure,Stats,ProgressRing}.svelte`.
 Depends: UI-FOUNDATION.
-- [ ] Steps as UI-FOUNDATION. Motion per `docs/design/motion.md`: the beam fill animates `transform: scaleX()`
+- [x] Steps as UI-FOUNDATION. Motion per `docs/design/motion.md`: the beam fill animates `transform: scaleX()`
   only, updated at most once per animation frame; reduced motion removes the glint and the draw.
   Commit `ui: beam and progress (UI-BEAM)`.
 

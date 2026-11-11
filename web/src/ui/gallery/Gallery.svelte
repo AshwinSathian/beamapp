@@ -9,8 +9,10 @@
   import Banner from '../Banner.svelte';
   import Toast from '../Toast.svelte';
   import Dialog from '../Dialog.svelte';
+  import BeamGallery from './BeamGallery.svelte';
   import { ICON_NAMES } from '../icons';
 
+  const beam = new URLSearchParams(location.search).has('beam');
   const owner = !new URLSearchParams(location.search).has('visitor');
   const variants = ['primary', 'secondary', 'ghost', 'danger'] as const;
   const sizes = ['sm', 'md', 'default', 'lg'] as const;
@@ -27,100 +29,105 @@
     <Banner icon="screen" text="Keep this screen open until it’s done." always />
   {/snippet}
 
-  <div class="gallery">
-    <h1 class="t-title">Gallery: foundation</h1>
-    <p class="t-meta" data-testid="signouts">Sign out clicks: {signedOut}</p>
+  {#if beam}
+    <BeamGallery />
+  {:else}
+    <div class="gallery">
+      <h1 class="t-title">Gallery: foundation</h1>
+      <p class="t-meta" data-testid="signouts">Sign out clicks: {signedOut}</p>
 
-    <section id="g-icon" aria-labelledby="g-icon-h">
-      <h2 id="g-icon-h" class="t-label">Icon</h2>
-      <ul role="list" class="grid">
-        {#each ICON_NAMES as name (name)}
-          <li class="cell"><Icon {name} /><span class="t-meta">{name}</span></li>
-        {/each}
-      </ul>
-      <ul role="list" class="row">
-        {#each sizes as s (s)}
-          <li class="cell">
-            <Icon name="link" size={s} /><span class="t-meta">{s}</span>
-          </li>
-        {/each}
-      </ul>
-    </section>
+      <section id="g-icon" aria-labelledby="g-icon-h">
+        <h2 id="g-icon-h" class="t-label">Icon</h2>
+        <ul role="list" class="grid">
+          {#each ICON_NAMES as name (name)}
+            <li class="cell"><Icon {name} /><span class="t-meta">{name}</span></li>
+          {/each}
+        </ul>
+        <ul role="list" class="row">
+          {#each sizes as s (s)}
+            <li class="cell">
+              <Icon name="link" size={s} /><span class="t-meta">{s}</span>
+            </li>
+          {/each}
+        </ul>
+      </section>
 
-    <section id="g-button" aria-labelledby="g-button-h">
-      <h2 id="g-button-h" class="t-label">Button</h2>
-      {#each variants as v (v)}
+      <section id="g-button" aria-labelledby="g-button-h">
+        <h2 id="g-button-h" class="t-label">Button</h2>
+        {#each variants as v (v)}
+          <div class="actions">
+            <Button variant={v} icon="file" onclick={() => clicks++}>{v}</Button>
+            <Button variant={v} size="sm">{v} small</Button>
+            <Button variant={v} disabled>{v} disabled</Button>
+            <Button variant={v} busy>{v} busy…</Button>
+          </div>
+        {/each}
         <div class="actions">
-          <Button variant={v} icon="file" onclick={() => clicks++}>{v}</Button>
-          <Button variant={v} size="sm">{v} small</Button>
-          <Button variant={v} disabled>{v} disabled</Button>
-          <Button variant={v} busy>{v} busy…</Button>
+          <Button variant="primary" href="#g-button">Link as button</Button>
+          <Button
+            variant="primary"
+            {busy}
+            onclick={() => {
+              busy = true;
+              setTimeout(() => (busy = false), 600);
+            }}>{busy ? 'Signing in…' : 'Sign in'}</Button
+          >
+          <Button variant="secondary" icon="plus"
+            >A long label that wraps on a narrow phone at 200% zoom</Button
+          >
+          <Button variant="ghost">Ghost first in the row</Button>
         </div>
-      {/each}
-      <div class="actions">
-        <Button variant="primary" href="#g-button">Link as button</Button>
-        <Button
-          variant="primary"
-          {busy}
-          onclick={() => {
-            busy = true;
-            setTimeout(() => (busy = false), 600);
-          }}>{busy ? 'Signing in…' : 'Sign in'}</Button
-        >
-        <Button variant="secondary" icon="plus">A long label that wraps on a narrow phone at 200% zoom</Button
-        >
-        <Button variant="ghost">Ghost first in the row</Button>
-      </div>
-      <p class="t-meta" data-testid="clicks">Clicks: {clicks}</p>
-    </section>
+        <p class="t-meta" data-testid="clicks">Clicks: {clicks}</p>
+      </section>
 
-    <section id="g-iconbutton" aria-labelledby="g-iconbutton-h">
-      <h2 id="g-iconbutton-h" class="t-label">IconButton</h2>
-      <div class="row">
-        <IconButton icon="close" label="Close" onclick={noop} />
-        <IconButton icon="copy" label="Copy link" onclick={() => (toast = 'Link copied')} />
-        <IconButton icon="share" label="Share" onclick={noop} />
-      </div>
-    </section>
+      <section id="g-iconbutton" aria-labelledby="g-iconbutton-h">
+        <h2 id="g-iconbutton-h" class="t-label">IconButton</h2>
+        <div class="row">
+          <IconButton icon="close" label="Close" onclick={noop} />
+          <IconButton icon="copy" label="Copy link" onclick={() => (toast = 'Link copied')} />
+          <IconButton icon="share" label="Share" onclick={noop} />
+        </div>
+      </section>
 
-    <section id="g-badge" aria-labelledby="g-badge-h">
-      <h2 id="g-badge-h" class="t-label">Badge</h2>
-      <div class="row">
-        <Badge tone="positive" icon="check" text="Checked after saving" />
-        <Badge tone="positive" icon="check" text="Used" />
-        <Badge tone="danger" icon="alert" text="Couldn’t be saved" />
-        <Badge tone="positive" text="No icon" />
-      </div>
-    </section>
+      <section id="g-badge" aria-labelledby="g-badge-h">
+        <h2 id="g-badge-h" class="t-label">Badge</h2>
+        <div class="row">
+          <Badge tone="positive" icon="check" text="Checked after saving" />
+          <Badge tone="positive" icon="check" text="Used" />
+          <Badge tone="danger" icon="alert" text="Couldn’t be saved" />
+          <Badge tone="positive" text="No icon" />
+        </div>
+      </section>
 
-    <section id="g-banner" aria-labelledby="g-banner-h">
-      <h2 id="g-banner-h" class="t-label">Banner (forced visible; keepOpen is touch-only in the app)</h2>
-      <div class="stack">
-        <Banner icon="screen" text="Keep this screen open until it’s done." always />
-        <Banner icon="alert" text="Connection dropped. Keep both pages open." always />
-      </div>
-    </section>
+      <section id="g-banner" aria-labelledby="g-banner-h">
+        <h2 id="g-banner-h" class="t-label">Banner (forced visible; keepOpen is touch-only in the app)</h2>
+        <div class="stack">
+          <Banner icon="screen" text="Keep this screen open until it’s done." always />
+          <Banner icon="alert" text="Connection dropped. Keep both pages open." always />
+        </div>
+      </section>
 
-    <section id="g-toast" aria-labelledby="g-toast-h">
-      <h2 id="g-toast-h" class="t-label">Toast</h2>
-      <div class="stack">
-        <Toast text="Link copied" icon="check" inline />
-        <Toast text="Stopped" inline />
-      </div>
-      <div class="actions">
-        <Button onclick={() => (toast = 'Link copied')}>Show toast</Button>
-      </div>
-      <Toast bind:text={toast} icon="check" />
-    </section>
+      <section id="g-toast" aria-labelledby="g-toast-h">
+        <h2 id="g-toast-h" class="t-label">Toast</h2>
+        <div class="stack">
+          <Toast text="Link copied" icon="check" inline />
+          <Toast text="Stopped" inline />
+        </div>
+        <div class="actions">
+          <Button onclick={() => (toast = 'Link copied')}>Show toast</Button>
+        </div>
+        <Toast bind:text={toast} icon="check" />
+      </section>
 
-    <section id="g-dialog" aria-labelledby="g-dialog-h">
-      <h2 id="g-dialog-h" class="t-label">Dialog and sheet</h2>
-      <div class="actions">
-        <Button onclick={() => (sheet = 'allow')}>Open allow-style dialog</Button>
-        <Button onclick={() => (sheet = 'confirm')}>Open confirmation</Button>
-      </div>
-    </section>
-  </div>
+      <section id="g-dialog" aria-labelledby="g-dialog-h">
+        <h2 id="g-dialog-h" class="t-label">Dialog and sheet</h2>
+        <div class="actions">
+          <Button onclick={() => (sheet = 'allow')}>Open allow-style dialog</Button>
+          <Button onclick={() => (sheet = 'confirm')}>Open confirmation</Button>
+        </div>
+      </section>
+    </div>
+  {/if}
 
   <Dialog
     open={sheet === 'allow'}

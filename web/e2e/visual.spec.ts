@@ -95,7 +95,7 @@ for (const size of SIZES) {
   test.describe(`baselines ${size.name}`, () => {
     // Baselines exist only for darwin Chromium and Firefox (Q53); other platforms/projects skip instead of failing in CI.
     test.skip(
-      ({}, ti) => process.platform !== 'darwin' || !['chromium', 'firefox'].includes(ti.project.name),
+      ({ browserName }) => process.platform !== 'darwin' || !['chromium', 'firefox'].includes(browserName),
       'baselines: darwin chromium/firefox only',
     );
     test.beforeEach(async ({ receiver }) => {

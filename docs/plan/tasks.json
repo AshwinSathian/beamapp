@@ -575,7 +575,10 @@
       ],
       "tests": {
         "go": [],
-        "web": []
+        "web": [
+          "src/ui/figures.test.ts",
+          "src/ui/rafLatch.test.ts"
+        ]
       },
       "manual": true
     },
