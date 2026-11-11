@@ -2,13 +2,15 @@
   import { onDestroy } from 'svelte';
   import { Router, type Route } from '../app/router';
   import { OwnerFlow } from '../flows/owner.svelte';
+  import { SenderSession } from '../flows/sender.session.svelte';
+  import { browserSenderEnv } from '../flows/sender.browser';
   import { createApi } from '../net/api';
-  import Notice from './Notice.svelte';
   import Shell from './Shell.svelte';
   import Failed from './screens/Failed.svelte';
   import Login from './screens/Login.svelte';
   import NotFound from './screens/NotFound.svelte';
   import Visitor from './screens/Visitor.svelte';
+  import SendFrame from './screens/send/SendFrame.svelte';
 
   // Test builds (VITE_BEAM_TEST=1) mount the component gallery at /?gallery (docs/testing.md 3). Production
   // builds drop the branch and the chunk.
@@ -32,7 +34,9 @@
     route = r;
   });
 
-  const owner = new OwnerFlow(createApi({ fetch: (u, i) => fetch(u, i) }));
+  const api = createApi({ fetch: (u, i) => fetch(u, i) });
+  const owner = new OwnerFlow(api);
+  const sender = new SenderSession(browserSenderEnv(api));
   // Only owner pages ask the server who this is; a receiver link touches no network before Receive (screens.md 3).
   if (router && ['home', 'login', 'invites'].includes(router.current.name)) void owner.check();
   onDestroy(() => {
@@ -52,6 +56,15 @@
     if (route.name === 'login' && owner.session === 'owner') router?.replace('/');
   });
   const checking = $derived(owner.session === 'checking' && !owner.fatal);
+
+  // The owner's home is the sender journey, with its own BeamLine and banner (SendFrame).
+  const sending = $derived(!gallery && route.name === 'home' && owner.session === 'owner' && !owner.fatal);
+  // Session expired mid-send: keep the files, sign in again, land back on the review.
+  async function signInAgain() {
+    sender.again();
+    await owner.check();
+    nav('/login');
+  }
 </script>
 
 <svelte:window ondragover={guardFiles} ondrop={guardFiles} />
@@ -60,6 +73,18 @@
   {#await gallery then m}
     <m.default />
   {/await}
+{:else if sending}
+  <SendFrame
+    session={sender}
+    onsignout={() => {
+      sender.dispatch({ type: 'cancel' }); // never leave a transfer running behind a signed-out page
+      sender.startOver();
+      void owner.signOut().then(() => {
+        nav('/');
+      });
+    }}
+    onsignin={() => void signInAgain()}
+  />
 {:else}
   <Shell
     owner={owner.session === 'owner'}
@@ -81,18 +106,7 @@
     {:else if checking && (route.name === 'home' || route.name === 'login')}
       <!-- session check in flight: nothing to show yet -->
     {:else if route.name === 'home'}
-      {#key owner.session}
-        {#if owner.session === 'owner'}
-          <!-- SCR-SENDER replaces this with the send screens -->
-          <Notice
-            center
-            title="Send files straight to another device"
-            lead="Pick what to send and you get a one-time link. Nothing is stored on a server, so keep this page open until it’s done."
-          />
-        {:else}
-          <Visitor onnavigate={nav} />
-        {/if}
-      {/key}
+      <Visitor onnavigate={nav} />
     {:else if route.name === 'login'}
       <Login
         {owner}

@@ -452,11 +452,11 @@ copy.md formats them) with `web/src/ui/format.test.ts`. Depends: UI-FOUNDATION.
 recovery action from copy.md, with `web/src/ui/errors.test.ts` asserting every code has an entry (add it to UI-MISC's `tests.web`). Depends:
 UI-FOUNDATION. Commit `ui: errors, notices, text, login (UI-MISC)`.
 
-- [ ] **SCR-SENDER** Sender screens wired to the sender flow
+- [x] **SCR-SENDER** Sender screens wired to the sender flow
 
 **Files:** Create `web/src/ui/screens/send/*.svelte` per screens.md section 2. Depends: UI-BEAM, UI-FILES,
 UI-SHARE, UI-MISC, FLOW-SENDER, WRK-CRYPTO, NET-PEER.
-- [ ] Steps: one screen per flow state as screens.md 1 maps them; components only read flow state and dispatch
+- [x] Steps: one screen per flow state as screens.md 1 maps them; components only read flow state and dispatch
   events; focus moves to the stage heading on stage change; wake lock and keep-screen-open banner per
   frontend.md 6. Verify with `make dev` and two browser windows; then `ui-reviewer`. Commit
   `ui: sender screens (SCR-SENDER)`.

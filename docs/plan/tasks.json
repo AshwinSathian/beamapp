@@ -650,7 +650,14 @@
       ],
       "tests": {
         "go": [],
-        "web": []
+        "web": [
+          "src/app/deviceLabel.test.ts",
+          "src/app/wakeLock.test.ts",
+          "src/flows/meter.test.ts",
+          "src/flows/senderRows.test.ts",
+          "src/flows/sender.deps.test.ts",
+          "src/flows/sender.loopback.test.ts"
+        ]
       },
       "manual": true
     },

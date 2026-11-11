@@ -6,7 +6,7 @@
   interface Props {
     variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
     size?: 'md' | 'sm';
-    icon?: IconName;
+    icon?: IconName | undefined;
     busy?: boolean;
     disabled?: boolean;
     type?: 'button' | 'submit';

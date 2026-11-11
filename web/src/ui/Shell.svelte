@@ -8,8 +8,8 @@
   interface Props {
     owner?: boolean;
     onsignout?: () => void;
-    beamline?: Snippet;
-    banner?: Snippet;
+    beamline?: Snippet | undefined;
+    banner?: Snippet | undefined;
     children: Snippet;
   }
   // Literals below are copy.md keys shell.skip, app.name, shell.signOut until copy.ts exists.
