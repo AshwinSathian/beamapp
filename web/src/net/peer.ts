@@ -234,6 +234,12 @@ export class PeerLink {
       this.#rejectChannel = rej;
     });
     this.#channel.catch(() => undefined); // a never-awaited rejection must not be unhandled
+    // Test builds only (docs/testing.md 3, scenario 8): drive the real rebuild path that ICE `failed` after a
+    // restart would take, because headless browsers cannot make loopback ICE fail. Dead code in production.
+    if (import.meta.env.VITE_BEAM_TEST === '1' && o.role === 's')
+      (globalThis as { __beamTest?: Record<string, unknown> }).__beamTest = {
+        rebuild: () => this.#run(() => this.#rebuild()),
+      };
   }
 
   get channel(): Promise<RTCDataChannel> {

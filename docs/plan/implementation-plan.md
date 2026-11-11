@@ -476,17 +476,17 @@ Commit `ui: owner screens and app shell (SCR-OWNER)`.
 
 ### End to end and hardening
 
-- [ ] **E2E-CORE** The eleven scenarios in docs/testing.md section 3, plus Review Focus 4
+- [x] **E2E-CORE** The eleven scenarios in docs/testing.md section 3, plus Review Focus 4
 
 **Files:** Create `web/e2e/{send-receive,folders,edge-sizes,text,decline,link-reuse,no-claim-without-click,resume,server-restart,proto-mismatch,a11y,claim-race}.spec.ts`
 using `web/e2e/fixtures.ts`. Depends: SCR-SENDER, SCR-RECEIVER, SCR-OWNER, SRV-MAIN.
-- [ ] Step 1: Write each spec with the assertions testing.md lists (SHA-256 equality of every file, zero enforced
+- [x] Step 1: Write each spec with the assertions testing.md lists (SHA-256 equality of every file, zero enforced
   CSP violations via the `csp` fixture, accessible names from copy.md). Test hooks needed for scenarios 8 and 9
   are exposed only in test builds (`VITE_BEAM_TEST=1`) as `window.__beamTest` (documented in the spec file header).
   Scenario 9 uses `startServer()` from fixtures.ts (its own restartable server), not the shared webServer.
-- [ ] Step 2: `make e2e` → all pass on Chromium and Firefox. Run `PROJECT=webkit make e2e` on the Mac and record
+- [x] Step 2: `make e2e` → all pass on Chromium and Firefox. Run `PROJECT=webkit make e2e` on the Mac and record
   the result in the commit message.
-- [ ] Step 3: Commit `e2e: core scenarios (E2E-CORE)`.
+- [x] Step 3: Commit `e2e: core scenarios (E2E-CORE)`.
 
 - [ ] **SEC-TT** Trusted Types decision
 
