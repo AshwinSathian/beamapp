@@ -26,6 +26,8 @@ const entries = (zip: string) =>
 const entry = (zip: string, name: string) =>
   execFileSync('unzip', ['-p', zip, name], { maxBuffer: 16 * 1024 * 1024 });
 
+test.fixme('empty directory: only a drag entry can list one (Q69)', () => {});
+
 test('nested folders and an RTL-override name: sanitised names, identical bytes', async ({
   sender,
   receiver,

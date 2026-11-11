@@ -1,7 +1,16 @@
-// E2E-CORE scenario 6 (docs/testing.md 3): a link that was used cannot be used again. Once for a link another
-// device already claimed (the first receiver is still waiting), once for a link whose transfer has finished.
+// E2E-CORE scenario 6 (docs/testing.md 3): a link whose transfer has finished cannot be used again on another
+// device. (The claimed-while-waiting case is claim-race.spec.ts; a real expiry is a fixme in proto-mismatch.)
 import { test, expect } from './fixtures';
-import { connect, createLink, failOnDialog, heading, noPickers, release, WEBKIT_NO_P2P } from './helpers';
+import {
+  connect,
+  createLink,
+  failOnDialog,
+  heading,
+  noPickers,
+  release,
+  watchCsp,
+  WEBKIT_NO_P2P,
+} from './helpers';
 
 test.skip(({ browserName }) => browserName === 'webkit', WEBKIT_NO_P2P);
 
@@ -10,6 +19,7 @@ test('a finished transfer: the same link on another device is refused', async ({
   receiver,
   browser,
   makeFile,
+  csp,
 }) => {
   const check = failOnDialog(receiver);
   await noPickers(receiver);
@@ -22,13 +32,12 @@ test('a finished transfer: the same link on another device is refused', async ({
   await expect(heading(sender, 'Sent')).toBeVisible();
 
   const ctx = await browser.newContext();
+  await watchCsp(ctx, csp);
   const other = await ctx.newPage();
   await other.goto(link);
   await other.getByRole('button', { name: 'Receive' }).click();
-  // the slot is closed (or still marked claimed): either way the link no longer works and nothing is delivered
-  await expect(
-    other.getByRole('heading', { level: 1, name: /already opened|doesn’t work|expired/ }),
-  ).toBeVisible();
+  // the finished slot is gone (slot_expired, copy.md 9) or still marked claimed: either way the link no longer works and nothing is delivered
+  await expect(other.getByRole('heading', { level: 1, name: /already opened|has expired/ })).toBeVisible();
   await expect(other.getByRole('button', { name: 'Download' })).toHaveCount(0);
   await ctx.close();
   check();

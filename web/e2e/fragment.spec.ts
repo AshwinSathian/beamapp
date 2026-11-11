@@ -1,4 +1,4 @@
-// Threat T4 (security.md): the key in the link fragment never leaves the browser. During a REAL transfer, on the
+// Threats T1/T3 (security.md, key confidentiality): the key in the link fragment never leaves the browser. During a REAL transfer, on the
 // receiver and the sender: no request URL, Referer, WebSocket URL, console line or page error contains the key, no
 // API call is made before the fragment has been stripped from the address bar, and a fetch is never made with the
 // fragment still showing. (Server logs are not readable from here; the server never receives a fragment, and
@@ -38,28 +38,38 @@ test('the key never appears in a request, a Referer, a socket URL or the console
     } as typeof WebSocket;
   });
 
+  // Listeners go on BEFORE createLink: the sender's signalling socket and console output start there.
+  const bufs: [string, string][] = [];
+  const pending: Promise<void>[] = [];
+  const rec = (what: string, v: string) => void bufs.push([what, v]);
+  for (const p of [sender, receiver]) {
+    p.on('request', (r) => {
+      rec('url', r.url());
+      rec('post', r.postData() ?? '');
+      pending.push(
+        r.allHeaders().then(
+          (h) => Object.entries(h).forEach(([k, v]) => rec(`header ${k}`, v)),
+          () => undefined,
+        ),
+      );
+    });
+    p.on('websocket', (w) => {
+      rec('ws url', w.url());
+      w.on('framesent', (e) =>
+        rec('ws frame', typeof e.payload === 'string' ? e.payload : e.payload.toString('latin1')),
+      );
+    });
+    p.on('console', (m) => rec('console', m.text()));
+    p.on('pageerror', (e) => rec('pageerror', e.message));
+  }
+
   const f = await makeFile('secret.bin', 200_000, 63);
   const link = await createLink(sender, [f.path]);
   const key = link.split('#')[1]!;
   expect(key).toMatch(/^[\w-]{22}$/);
-
-  const leaks: string[] = [];
-  const look = (what: string, s: string) => {
-    if (s.includes(key)) leaks.push(`${what}: ${s.slice(0, 80)}`);
-  };
-  for (const p of [sender, receiver]) {
-    p.on('request', async (r) => {
-      look('url', r.url());
-      look('post', r.postData() ?? '');
-      for (const [k, v] of Object.entries(await r.allHeaders().catch(() => ({})))) look(`header ${k}`, v);
-    });
-    p.on('websocket', (w) => {
-      look('ws url', w.url());
-      w.on('framesent', (e) => look('ws frame', typeof e.payload === 'string' ? e.payload : ''));
-    });
-    p.on('console', (m) => look('console', m.text()));
-    p.on('pageerror', (e) => look('pageerror', e.message));
-  }
+  const raw = Buffer.from(key, 'base64url');
+  expect(raw).toHaveLength(16);
+  const forms = [key, raw.toString('hex'), raw.toString('base64'), raw.toString('base64').replace(/=+$/, '')];
 
   await connect(sender, receiver, link);
   const dl = receiver.waitForEvent('download');
@@ -67,6 +77,11 @@ test('the key never appears in a request, a Referer, a socket URL or the console
   expect(await hashDownload(await dl, workdir)).toBe(f.sha256);
   await expect(heading(sender, 'Sent')).toBeVisible();
 
+  await Promise.all(pending);
+  const leaks = bufs
+    .filter(([, v]) => forms.some((k) => v.includes(k)))
+    .map(([what, v]) => `${what}: ${v.slice(0, 80)}`);
+  expect(bufs.length).toBeGreaterThan(0);
   expect(leaks).toEqual([]);
   expect(new URL(receiver.url()).hash).toBe('');
   const seen = await receiver.evaluate(
@@ -74,7 +89,7 @@ test('the key never appears in a request, a Referer, a socket URL or the console
   );
   expect(seen.length).toBeGreaterThan(0);
   expect(seen.filter((s) => s.hash !== '')).toEqual([]); // nothing was fetched while the fragment still showed
-  expect(seen.filter((s) => s.url.includes(key))).toEqual([]);
+  expect(seen.filter((s) => forms.some((k) => s.url.includes(k)))).toEqual([]);
   check();
   await release(sender, receiver);
 });

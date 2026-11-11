@@ -1,5 +1,5 @@
 // E2E-CORE scenario 8 and Review Focus 1 (docs/testing.md 3, implementation-plan.md): the channel is killed at
-// about 30 %, the transfer resumes from the receiver's position, and the bytes are identical (SHA-256).
+// about 50 %, the transfer resumes from the receiver's position, and the bytes are identical (SHA-256).
 //
 // HOW THE DROP IS MADE (honest limits): headless browsers cannot make loopback ICE fail or background a tab, so the
 // test build exposes `window.__beamTest.rebuild()` (net/peer.ts, VITE_BEAM_TEST=1 only, absent from production
@@ -33,7 +33,7 @@ async function countPeerConnections(p: import('@playwright/test').Page) {
 
 const pct = () => Number(document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow') ?? 0);
 
-test('the channel is killed at 30 %: the transfer resumes and the file is byte-identical', async ({
+test('the channel is killed at 50 %: the transfer resumes and the file is byte-identical', async ({
   sender,
   receiver,
   makeFile,
@@ -48,13 +48,13 @@ test('the channel is killed at 30 %: the transfer resumes and the file is byte-i
   const dl = receiver.waitForEvent('download');
   await receiver.getByRole('button', { name: 'Download' }).click();
   await sender.waitForFunction(() => {
-    return Number(document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow') ?? 0) >= 30;
+    return Number(document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow') ?? 0) >= 50;
   });
   expect(await pcCount(sender)).toBe(1);
   await sender.evaluate(() =>
     (window as unknown as { __beamTest: { rebuild(): Promise<void> } }).__beamTest.rebuild(),
   );
-  expect(await sender.evaluate(pct)).toBeGreaterThanOrEqual(30); // never restarts from zero
+  expect(await sender.evaluate(pct)).toBeGreaterThanOrEqual(50); // never restarts from zero
   const d = await dl;
   expect(await hashDownload(d, workdir)).toBe(f.sha256);
   await expect(heading(receiver, 'Handed to your browser')).toBeVisible({ timeout: 90_000 });

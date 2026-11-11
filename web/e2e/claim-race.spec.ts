@@ -1,18 +1,20 @@
 // Review Focus 4 (implementation-plan.md): two tabs of the same receiver open the link at once, exactly one claim
 // wins and the other shows already_claimed.
 import { test, expect } from './fixtures';
-import { createLink, heading, noPickers, release } from './helpers';
+import { createLink, heading, noPickers, release, watchCsp } from './helpers';
 
 test('two devices press Receive at the same time: one wins, one is told the link was opened', async ({
   sender,
   receiver,
   browser,
   makeFile,
+  csp,
 }) => {
   await noPickers(receiver);
   const f = await makeFile('race.bin', 800, 64);
   const link = await createLink(sender, [f.path]);
   const ctx = await browser.newContext();
+  await watchCsp(ctx, csp);
   const second = await ctx.newPage();
   await Promise.all([receiver.goto(link), second.goto(link)]);
   const a = receiver.getByRole('button', { name: 'Receive' });

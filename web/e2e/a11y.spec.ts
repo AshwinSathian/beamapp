@@ -19,7 +19,6 @@ test('axe: every screen of a real transfer, sender and receiver', async ({
   makeFile,
   browserName,
 }) => {
-  test.skip(browserName === 'webkit', WEBKIT_NO_P2P); // the last screens need the data channel
   const check = failOnDialog(receiver);
   await noPickers(receiver);
   await settled(sender);
@@ -45,6 +44,7 @@ test('axe: every screen of a real transfer, sender and receiver', async ({
   await expect(sender.getByRole('alertdialog')).toBeVisible();
   await settled(sender);
   await axeClean(sender); // allow dialog
+  test.skip(browserName === 'webkit', WEBKIT_NO_P2P); // the rest needs the data channel
   await sender.getByRole('alertdialog').getByRole('button', { name: 'Allow' }).click();
   await expect(heading(receiver, '1 file, 150 kB')).toBeFocused();
   await settled(receiver);
