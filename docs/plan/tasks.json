@@ -680,6 +680,9 @@
         "web": [
           "src/flows/receiverRows.test.ts",
           "src/flows/receiver.loopback.test.ts",
+          "src/flows/receiver.fixes.test.ts",
+          "src/net/channelBridge.sinks.test.ts",
+          "src/workers/crypto.worker.verifygate.test.ts",
           "src/sinks/readback.test.ts",
           "src/sinks/zip.transfer.test.ts"
         ]

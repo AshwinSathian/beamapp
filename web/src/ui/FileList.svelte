@@ -4,14 +4,16 @@
 
   interface Props {
     title: string;
-    meta: string;
+    meta?: string;
+    /** Untrusted name shown after the title (a folder the user chose): isolated for bidi, wraps anywhere. */
+    name?: string;
     rows: FileRowData[];
     /** Rows rendered at once. Longer lists show a slice (screens.md 5); the rest is counted, not mounted. */
     max?: number;
     /** `meta` is a total size (mono, like the row sizes) rather than words. */
     metaIsSize?: boolean;
   }
-  let { title, meta, rows, max = 200, metaIsSize = false }: Props = $props();
+  let { title, meta = '', name = '', rows, max = 200, metaIsSize = false }: Props = $props();
   const id = $props.id();
   const win = $derived(listWindow(rows, max));
   const shown = $derived(rows.slice(win.start, win.end));
@@ -19,8 +21,10 @@
 
 <section class="panel" aria-labelledby="{id}-h">
   <div class="head">
-    <h2 id="{id}-h" class="title">{title}</h2>
-    <span class={metaIsSize ? 'size' : 'words'}>{meta}</span>
+    <h2 id="{id}-h" class="title">
+      {title}{#if name}<bdi>{name}</bdi>{/if}
+    </h2>
+    {#if meta}<span class={metaIsSize ? 'size' : 'words'}>{meta}</span>{/if}
   </div>
   {#if win.earlier > 0}<p class="note">{earlierText(win.earlier)}</p>{/if}
   <ul class="list" role="list">
@@ -57,6 +61,8 @@
     font-weight: var(--b-weight-display);
     font-size: var(--b-fs-panel);
     letter-spacing: var(--b-track-title);
+    overflow-wrap: anywhere;
+    min-inline-size: 0;
   }
   .size {
     font-family: var(--b-font-figure);

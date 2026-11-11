@@ -18,7 +18,7 @@
   ];
   const TOTAL = 1_716_500_000;
   const SAS = ['🦊', '🌵', '🚲', '🍋', '🪁'];
-  const LABEL = state.endsWith('-phone') ? 'Safari on iPhone' : 'Chrome on Windows';
+  const LABEL = ['text', 'error-expired'].includes(state) ? 'Safari on iPhone' : 'Chrome on Windows'; // the prototype's phone states
   const inApp = state === 'in-app';
 
   const session = new ReceiverSession({
@@ -31,7 +31,7 @@
     inAppName: inApp ? 'Instagram' : null,
     inAppBrowser: inApp,
     webrtc: true,
-    verifyAvailable: true,
+    verifyAvailable: state === 'review-verify' || state === 'done-folder-checked', // the feature is off in production (Q66)
     history: { replaceState: noop, pushState: noop },
     newWorker: () => ({
       rpc: { call: () => hang, emit: noop, on: noop, close: noop } as never,
@@ -60,8 +60,12 @@
       now: () => new Date(2026, 10, 11, 9, 5),
     },
   });
+  // Through session.dispatch so the production side effects apply (claimed wipes the link key, so connect_failed
+  // shows what production shows). Progress and destinationReady only feed the meter and its 1 s timer: the
+  // figures below are fixed, so those two skip the session.
   const d = (e: ReceiverEvent) => {
-    session.flow.dispatch(e);
+    if (e.type === 'progress' || e.type === 'destinationReady') session.flow.dispatch(e);
+    else session.dispatch(e);
   };
   const summary = (kind: SinkKind, files = ENTRIES, total = TOTAL) => ({
     fileCount: files.length,
@@ -134,6 +138,9 @@
       case 'review':
         toReview('fsa-dir');
         return;
+      case 'review-verify':
+        toReview('fsa-dir');
+        return;
       case 'review-file':
         toReview('fsa-file', [ENTRIES[0] as ReceiveEntry]);
         return;
@@ -148,14 +155,17 @@
       case 'receiving':
         toReceiving('fsa-dir');
         return;
+      case 'receiving-relayed':
+        toReceiving('fsa-dir');
+        d({ type: 'path', path: 'relayed' });
+        return;
       case 'reconnecting':
         toReceiving('fsa-dir');
         session.reconnecting = true;
         session.figures = { ...session.figures, bytesPerSec: null, secondsLeft: null };
         return;
       case 'done-folder':
-        toDone('fsa-dir', { kind: 'fsa-dir', folder: 'Downloads/Lisbon' }, true);
-        d({ type: 'verified', fileIdx: 0, ok: true });
+        toDone('fsa-dir', { kind: 'fsa-dir', folder: 'Downloads/Lisbon' });
         return;
       case 'done-folder-checked':
         toReview('fsa-dir');
@@ -166,6 +176,33 @@
         session.destination = { kind: 'fsa-dir', folder: 'Downloads/Lisbon' };
         d({ type: 'done' });
         for (const f of ENTRIES) d({ type: 'verified', fileIdx: f.i, ok: true });
+        return;
+      case 'cancel-partial': // cancelled after the first file was saved to the folder
+        toReceiving('fsa-dir');
+        d({ type: 'fileDone', fileIdx: 0 });
+        session.destination = { kind: 'fsa-dir', folder: 'Downloads/Lisbon' };
+        d({ type: 'cancel' });
+        return;
+      case 'cancel-none':
+        toReview('fsa-dir');
+        d({ type: 'save', verify: false });
+        d({ type: 'destinationReady' });
+        d({ type: 'cancel' });
+        return;
+      case 'closed-partial': // done with one failed file, then Close that could not close the tab
+        toReceiving('fsa-dir');
+        d({ type: 'fileDone', fileIdx: 0 });
+        d({ type: 'fileFailed', fileIdx: 1, reason: 'write_failed' });
+        d({ type: 'fileDone', fileIdx: 2 });
+        written(TOTAL);
+        session.destination = { kind: 'fsa-dir', folder: 'Downloads/Lisbon' };
+        d({ type: 'done' });
+        session.closed = true;
+        return;
+      case 'closed-error':
+        toReceiving('fsa-dir');
+        d({ type: 'error', code: 'disk_full' });
+        session.closed = true;
         return;
       case 'done-download':
         toDone('sw-zip', { kind: 'sw-zip' });

@@ -38,6 +38,12 @@
   );
 </script>
 
+<!-- Polite announcements: the symbols appearing and the 60 s swap (WCAG 4.1.3). -->
+<p class="visually-hidden" role="status" aria-live="polite">
+  {#if still}Still waiting. Ask the sender to check their screen.{:else if names.length > 0}Your five symbols: {names.join(
+      ', ',
+    )}.{/if}
+</p>
 {#snippet stage()}
   <div class="head" data-reveal style:--i={0}>
     <StageHeader title="Waiting for the sender to allow you" {lead} />

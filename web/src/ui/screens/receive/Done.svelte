@@ -27,10 +27,21 @@
   const rows = $derived(receiverRows(session.entries, s));
   const total = $derived(s.manifest?.fileCount ?? 0);
   const failed = $derived(s.failedFiles.length);
-  const ok = $derived(total - failed);
+  // A cancel after some files finished (fsa-dir) lands here too: only the finished ones count as arrived.
+  const cancelled = $derived(s.phase === 'cancelled');
+  const ok = $derived(
+    cancelled
+      ? s.doneFiles.filter((i) => !s.failedFiles.some((f) => f.fileIdx === i)).length
+      : total - failed,
+  );
   const okBytes = $derived(
     session.entries
-      .filter((e) => e.kind === 'file' && !s.failedFiles.some((f) => f.fileIdx === e.i))
+      .filter(
+        (e) =>
+          e.kind === 'file' &&
+          !s.failedFiles.some((f) => f.fileIdx === e.i) &&
+          (!cancelled || s.doneFiles.includes(e.i)),
+      )
       .reduce((n, e) => n + e.size, 0),
   );
   const one = $derived(ok === 1);
@@ -40,7 +51,7 @@
     s.verify && ok > 0 && Object.keys(s.verified).length === ok && Object.values(s.verified).every(Boolean),
   );
   const partial = $derived(
-    failed > 0
+    failed > 0 || cancelled
       ? `${formatCount(ok)} of ${formatCount(total)} files arrived. The list shows why the others didn’t.`
       : '',
   );
@@ -94,7 +105,9 @@
     <div class="head" data-reveal style:--i={0}>
       <StageHeader
         title="You can close this tab"
-        lead="Everything arrived. Nothing else will happen on this page."
+        lead={failed > 0 || cancelled
+          ? undefined
+          : 'Everything arrived. Nothing else will happen on this page.'}
       />
     </div>
   {/snippet}
@@ -109,14 +122,16 @@
     </div>
   {/snippet}
   {#snippet noteObject()}
-    <TextMessage
-      body={s.text ?? ''}
-      label="A note for you"
-      buttonLabel="Copy text"
-      copiedText="Text copied"
-      fallbackText="Press Ctrl+C or ⌘C to copy"
-      bind:message={session.toast}
-    />
+    <div class="panel">
+      <TextMessage
+        body={s.text ?? ''}
+        label="A note for you"
+        buttonLabel="Copy text"
+        copiedText="Text copied"
+        fallbackText="Press Ctrl+C or ⌘C to copy"
+        bind:message={session.toast}
+      />
+    </div>
   {/snippet}
   <Screen stage={noteStage} object={noteObject} />
 {:else}
@@ -138,13 +153,7 @@
   {/snippet}
   {#snippet object()}
     {#if folderSave}
-      <FileList
-        title={folder ? `Saved to ${folder}` : 'Saved'}
-        meta="{formatCount(rows.filter((r) => r.status === 'done').length)} of {formatCount(
-          rows.length,
-        )} done"
-        {rows}
-      />
+      <FileList title={folder ? 'Saved to ' : 'Saved'} name={folder ?? ''} {rows} />
     {:else}
       {#if failed > 0}<FileList title="Files" meta={formatSize(okBytes)} metaIsSize {rows} />{/if}
       {#if facts.length > 0}<Facts panel items={facts} />{/if}
@@ -160,5 +169,15 @@
   }
   .head p {
     margin: 0;
+  }
+  .panel {
+    padding: var(--b-space-6);
+    border-radius: var(--b-radius);
+    background: var(--b-surface-1);
+  }
+  @media (min-width: 960px) {
+    .panel {
+      padding: var(--b-space-8);
+    }
   }
 </style>

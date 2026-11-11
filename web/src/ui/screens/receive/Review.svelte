@@ -60,7 +60,9 @@
     <StageHeader title={reviewTitle(n, total)} {lead} />
   </div>
   {#if s.notice === 'folder_blocked'}
-    <div data-reveal style:--i={1}><ErrorPanel heading={blockedBody.title} body={blockedBody.body} /></div>
+    <div role="alert" data-reveal style:--i={1}>
+      <ErrorPanel heading={blockedBody.title} body={blockedBody.body} />
+    </div>
   {/if}
   {#if offerVerify}
     <label class="verify" data-reveal style:--i={1}>

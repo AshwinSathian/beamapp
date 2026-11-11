@@ -19,6 +19,8 @@
     android: boolean;
   }
   let { session, browser, ios, android }: Props = $props();
+  const FSI = String.fromCharCode(0x2068); // isolate an untrusted folder name for bidi
+  const PDI = String.fromCharCode(0x2069);
   const s = $derived(session.state);
   const code = $derived(s.error ?? 'unexpected');
   const c = $derived(
@@ -30,7 +32,9 @@
         code === 'too_large_for_browser'
           ? formatSize(Math.max(0, ...session.entries.map((e) => e.size))) // the reducer drops a refused manifest
           : formatSize(Math.max(0, s.progress.totalBytes - s.progress.writtenBytes)),
-      folder: session.destination?.folder ?? 'the folder you chose',
+      folder: session.destination?.folder
+        ? `${FSI}${session.destination.folder}${PDI}`
+        : 'the folder you chose',
       n: s.doneFiles.length,
     }),
   );
@@ -64,11 +68,21 @@
       },
     }),
   });
+  // connect_failed: the claim is used and the key is gone, so Try again / Start over cannot work; Close is all there is.
+  const closeOnly = $derived(code === 'connect_failed' || code === 'connect_failed_relay_off');
   const actions = $derived(
-    [c.primary, c.secondary].filter((a) => a !== undefined && handlers[a.id] !== undefined),
+    closeOnly
+      ? [{ id: 'close' as const, label: 'Close' }]
+      : [c.primary, c.secondary].filter((a) => a !== undefined && handlers[a.id] !== undefined),
   );
 </script>
 
+{#snippet closedStage()}
+  <!-- recv-closed on an error screen: the tab would not close; no "everything arrived" lead. -->
+  <div class="head" data-reveal style:--i={0}>
+    <StageHeader title="You can close this tab" />
+  </div>
+{/snippet}
 {#snippet stage()}
   <div class="head" data-reveal style:--i={0}>
     <StageHeader title={c.title} lead={c.body} />
@@ -78,7 +92,7 @@
       {#each actions as a, i (a?.id)}
         {#if a}
           <Button
-            variant={i === 0 ? (a.id === 'close' ? 'secondary' : 'primary') : 'ghost'}
+            variant={i === 0 ? (a.id === 'close' ? 'secondary' : 'primary') : 'secondary'}
             icon={a.id === 'copyLink' ? 'copy' : a.id === 'tryAgain' ? 'retry' : undefined}
             onclick={() => {
               handlers[a.id]?.();
@@ -94,7 +108,11 @@
   {#if c.detail}<ErrorPanel heading={c.detail.heading} body={c.detail.body} />{/if}
 {/snippet}
 
-<Screen {stage} object={c.detail ? object : undefined} />
+{#if session.closed}
+  <Screen stage={closedStage} />
+{:else}
+  <Screen {stage} object={c.detail ? object : undefined} />
+{/if}
 
 <style>
   .head {

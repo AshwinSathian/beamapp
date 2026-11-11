@@ -36,6 +36,20 @@ async function axe(page: Page) {
   expect(res.violations).toEqual([]);
 }
 
+// Playwright accepts dialogs by itself, which hid a "Leave site?" prompt on the download start (Q68): any dialog fails.
+const dialogs = new WeakMap<Page, string[]>();
+test.beforeEach(({ receiver }) => {
+  const seen: string[] = [];
+  dialogs.set(receiver, seen);
+  receiver.on('dialog', (d) => {
+    seen.push(`${d.type()}: ${d.message()}`);
+    void d.dismiss().catch(() => undefined); // Stay: a download that needs the page to leave will not start
+  });
+});
+test.afterEach(({ receiver }) => {
+  expect(dialogs.get(receiver)).toEqual([]);
+});
+
 // ---- every receiver screen, from the gallery ----
 const STATES = [
   { id: 'landing', h: 'Someone is sending you files' },
@@ -45,8 +59,10 @@ const STATES = [
   { id: 'review', h: '3 files, 1.72 GB' },
   { id: 'review-file', h: '1 file, 1.71 GB' },
   { id: 'review-download', h: '3 files, 1.72 GB' },
+  { id: 'review-verify', h: '3 files, 1.72 GB' },
   { id: 'review-blocked', h: '3 files, 1.72 GB' },
   { id: 'receiving', h: 'Receiving 3 files' },
+  { id: 'receiving-relayed', h: 'Receiving 3 files' },
   { id: 'reconnecting', h: 'Receiving 3 files' },
   { id: 'done-folder', h: 'Saved' },
   { id: 'done-folder-checked', h: 'Saved' },
@@ -98,9 +114,8 @@ test('screens: the heading takes focus; the folder done lead never claims read-b
   await receiver.goto('/?gallery&recv=done-folder');
   await expect(heading(receiver, 'Saved')).toBeFocused();
   await expect(receiver.getByText('Every byte matched what was sent.')).toBeVisible();
-  // one file verified of three: no badge; only that row says Verified
-  await expect(receiver.getByText('Checked after saving')).toHaveCount(0);
-  await expect(receiver.getByText('Verified', { exact: true })).toHaveCount(1);
+  // verification is off in production (Q66): the plain folder done screen never shows read-back words
+  await expect(receiver.getByText(/Checked after saving|Verified/)).toHaveCount(0);
   await receiver.goto('/?gallery&recv=done-folder-checked');
   await expect(receiver.getByText('Checked after saving')).toBeVisible();
   await expect(receiver.getByText('Verified', { exact: true })).toHaveCount(3);
@@ -108,20 +123,31 @@ test('screens: the heading takes focus; the folder done lead never claims read-b
   await expect(receiver.getByText(/Verified|Saved|Checked after saving/)).toHaveCount(0);
 });
 
-test('review: Verify is offered for a folder save, off by default; the zip option and the zip note', async ({
+// One test per screen: leaving a review page raises the leave warning, which the dialog guard above would flag.
+test('review: Verify is not offered (disabled, Q66); the folder choices and Decline', async ({
   receiver,
 }) => {
   await receiver.goto('/?gallery&recv=review');
-  const box = receiver.getByRole('checkbox', { name: 'Verify after saving' });
-  await expect(box).not.toBeChecked();
+  await expect(receiver.getByRole('checkbox')).toHaveCount(0);
   await expect(receiver.getByRole('button', { name: 'Save to a folder' })).toBeVisible();
   await expect(receiver.getByRole('button', { name: 'Download as zip' })).toBeVisible();
   await expect(receiver.getByRole('button', { name: 'Decline' })).toBeVisible();
+});
+
+test('review: the Verify checkbox of the disabled feature is off by default', async ({ receiver }) => {
+  await receiver.goto('/?gallery&recv=review-verify');
+  await expect(receiver.getByRole('checkbox', { name: 'Verify after saving' })).not.toBeChecked();
+});
+
+test('review: a zip download offers no read-back', async ({ receiver }) => {
   await receiver.goto('/?gallery&recv=review-download');
   await expect(receiver.getByRole('checkbox')).toHaveCount(0); // no read-back without File System Access
   await expect(receiver.getByText('They’ll download as one zip through your browser.')).toBeVisible();
+});
+
+test('review: a blocked folder is announced as an alert', async ({ receiver }) => {
   await receiver.goto('/?gallery&recv=review-blocked');
-  await expect(receiver.getByText('Choose a different folder')).toBeVisible();
+  await expect(receiver.getByRole('alert').getByText('Choose a different folder')).toBeVisible(); // WCAG 4.1.3
 });
 
 test('closed: Close that cannot close the tab says so', async ({ receiver }) => {
@@ -131,6 +157,55 @@ test('closed: Close that cannot close the tab says so', async ({ receiver }) => 
   await receiver.goto('/?gallery&recv=done-download');
   await receiver.getByRole('button', { name: 'Close' }).click();
   await expect(heading(receiver, 'You can close this tab')).toBeVisible();
+});
+
+test('closed: an error screen shows the close stage with no "everything arrived" lead', async ({
+  receiver,
+}) => {
+  await receiver.addInitScript(() => {
+    window.close = () => {};
+  });
+  await receiver.goto('/?gallery&recv=error-disk');
+  await receiver.getByRole('button', { name: 'Close' }).click();
+  await expect(heading(receiver, 'You can close this tab')).toBeVisible();
+  await expect(receiver.getByText('Everything arrived')).toHaveCount(0);
+  await expect(receiver.getByRole('button')).toHaveCount(0);
+  await receiver.goto('/?gallery&recv=closed-error');
+  await expect(heading(receiver, 'You can close this tab')).toBeVisible();
+  await expect(receiver.getByText('Everything arrived')).toHaveCount(0);
+});
+
+test('closed: with a failed file the close stage drops the lead; without one it keeps it', async ({
+  receiver,
+}) => {
+  await receiver.goto('/?gallery&recv=closed-partial');
+  await expect(heading(receiver, 'You can close this tab')).toBeVisible();
+  await expect(receiver.getByText('Everything arrived')).toHaveCount(0);
+  await receiver.goto('/?gallery&recv=closed');
+  await expect(
+    receiver.getByText('Everything arrived. Nothing else will happen on this page.'),
+  ).toBeVisible();
+});
+
+test('cancel after a file was saved shows what arrived, not "You declined"; with nothing saved it declines', async ({
+  receiver,
+}) => {
+  await receiver.goto('/?gallery&recv=cancel-partial');
+  await expect(heading(receiver, 'Saved')).toBeVisible();
+  await expect(receiver.getByText('1 of 3 files arrived.')).toBeVisible();
+  await expect(receiver.getByText('You declined')).toHaveCount(0);
+  await receiver.goto('/?gallery&recv=cancel-none');
+  await expect(heading(receiver, 'You declined')).toBeVisible();
+});
+
+test('connect_failed offers a single Close (the claim is used and the key is gone)', async ({ receiver }) => {
+  await receiver.goto('/?gallery&recv=error-connect');
+  await expect(receiver.getByRole('button')).toHaveText(['Close']);
+});
+
+test('the waiting screen announces the symbols politely', async ({ receiver }) => {
+  await receiver.goto('/?gallery&recv=waiting');
+  await expect(receiver.getByRole('status').filter({ hasText: 'Your five symbols' })).toBeAttached();
 });
 
 test('in-app browser: Copy link keeps the key; the address bar is restored', async ({ receiver }) => {

@@ -88,9 +88,10 @@ export function beamView(v: ReceiverView): BeamProps {
       };
     case 'reviewing':
     case 'choosingDestination':
+      return { from: sender('Ready to send'), to: me(v.label), track: 'rest' };
     case 'declined':
     case 'cancelled':
-      return { from: sender('Ready to send'), to: me(v.label), track: 'rest' };
+      return { from: sender('Stopped'), to: me(v.label), track: 'rest' }; // 'Ready to send' would read wrong after this
     case 'receiving': {
       const f = v.figures;
       const r = v.reconnecting;
@@ -121,7 +122,7 @@ export function beamView(v: ReceiverView): BeamProps {
       const stage = e.stops && pct > 0 ? `Stopped at ${pct}%` : e.stage;
       const claimed = s.peer !== null;
       const from = sender(claimed ? (s.manifest ? 'Ready to send' : 'Deciding') : 'Waiting for you');
-      const to = me(v.label, claimed ? 'present' : 'empty');
+      const to = me(v.label, claimed || code === 'slot_expired' ? 'present' : 'empty'); // screens.md 3: expired still shows this device
       const mark = (end: End, state: string | undefined) => {
         end.node = 'error';
         if (state) end.state = state;

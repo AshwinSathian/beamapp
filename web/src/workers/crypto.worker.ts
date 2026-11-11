@@ -3,6 +3,7 @@
 // WorkerMethods, emits WorkerEvents and calls MainMethods for sink operations. Thin wiring over engine/ and
 // rpc.ts; behaviour is covered by engine tests, crypto.worker.test.ts and e2e. Task WRK-CRYPTO.
 // Raw keys, K_link and the private key live only in this module's state (crypto.md 10, security.md 1).
+import { VERIFY_AFTER_SAVING } from '../app/verify';
 import { clearAeadKeyCache, decodeSig, encodePlainSig, sealSig } from '../engine/aead';
 import { b64uDecode, b64uEncode } from '../engine/bytes';
 import { HandshakeError, ProtocolError } from '../engine/errors';
@@ -133,7 +134,7 @@ const failReason = (r: string): FileFailReason =>
   (FILE_FAIL_REASONS as readonly string[]).includes(r) ? (r as FileFailReason) : 'write_failed';
 
 /** Wires one worker (one transfer session). Exported for tests; the worker entry below calls it once. */
-export function createWorkerHost(port: RpcPort): void {
+export function createWorkerHost(port: RpcPort, o: { allowVerify?: boolean } = {}): void {
   const rpc: Rpc = new RpcPeer<WorkerMethods, MainMethods, WorkerEvents, MainEvents>(port, {
     init: async (p) => {
       live();
@@ -266,6 +267,7 @@ export function createWorkerHost(port: RpcPort): void {
         paths,
         ...(text !== undefined && { text }),
         clock,
+        allowVerify: o.allowVerify ?? true,
         events: {
           onProgress: (done, acked, totalBytes) => {
             total = totalBytes;
@@ -511,5 +513,6 @@ class MainSink implements FileSink {
 
 // Worker entry. Under Vitest (no WorkerGlobalScope) the module is only imported.
 if (typeof WorkerGlobalScope !== 'undefined' && self instanceof WorkerGlobalScope) {
-  createWorkerHost(self as unknown as RpcPort);
+  // Q68: the page's CSP forbids the BLAKE3 WebAssembly, so a receiver's accept{verify:true} must not reach it.
+  createWorkerHost(self as unknown as RpcPort, { allowVerify: VERIFY_AFTER_SAVING });
 }

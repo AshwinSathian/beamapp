@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import Toast from '../../Toast.svelte';
+  import { leaveGuardOff } from '../../../app/navGuard';
   import { detectEnv, readGlobals } from '../../../app/env';
   import type { ReceiverSession } from '../../../flows/receiver.session.svelte';
   import Declined from './Declined.svelte';
@@ -42,8 +43,13 @@
         return 'done';
       case 'failed':
         return 'error';
-      case 'declined':
       case 'cancelled':
+        // Files already saved (folder or per-file download) before the cancel: say what arrived, not "nothing".
+        return s.doneFiles.length > 0 &&
+          ['fsa-dir', 'fsa-file', 'blob'].includes(session.destination?.kind ?? '')
+          ? 'done'
+          : 'declined';
+      case 'declined':
         return 'declined';
     }
   });
@@ -53,6 +59,7 @@
     if (env.mobile || !['connecting', 'reviewing', 'choosingDestination', 'receiving'].includes(s.phase))
       return;
     const h = (e: BeforeUnloadEvent) => {
+      if (leaveGuardOff()) return; // the download's own navigation (navGuard.ts)
       e.preventDefault();
     };
     addEventListener('beforeunload', h);

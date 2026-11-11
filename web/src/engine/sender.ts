@@ -37,6 +37,8 @@ export interface SenderOptions {
   text?: string;
   clock: Clock;
   events: SenderEvents;
+  /** false: an accept{verify:true} is treated as false (no digests, no WebAssembly). Default true. */
+  allowVerify?: boolean;
 }
 
 export type SenderState = 'idle' | 'offering' | 'sending' | 'done' | 'failed' | 'cancelled';
@@ -79,7 +81,10 @@ export class SenderEngine {
   private again = false;
   private seals: Promise<void>[] = [];
 
+  private readonly allowVerify: boolean;
+
   constructor(o: SenderOptions) {
+    this.allowVerify = o.allowVerify !== false;
     this.ks = o.ks;
     this.usedKeys = [o.ks.keys['data/s2r'].slice()];
     this.files = o.files;
@@ -213,8 +218,9 @@ export class SenderEngine {
       case 'accept':
         if (this.st !== 'offering') return; // repeated accept
         // The digests must fit one done frame; refuse rather than send done without them (Q-digest).
-        if (msg.verify && this.files.length > maxDigestFiles) throw new ProtocolError('bad_message');
-        this.accepted = { window: msg.window, verify: msg.verify };
+        if (msg.verify && this.allowVerify && this.files.length > maxDigestFiles)
+          throw new ProtocolError('bad_message');
+        this.accepted = { window: msg.window, verify: msg.verify && this.allowVerify };
         this.st = 'sending';
         this.mustStat = true;
         void this.pump();

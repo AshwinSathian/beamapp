@@ -111,7 +111,7 @@ export interface ReceiverDepsEnv {
 
 type Dispatch = (e: ReceiverEvent) => void;
 type Dest =
-  | { kind: 'fsa-file'; handle: FsaFileHandleLike }
+  | { kind: 'fsa-file'; handle: FsaFileHandleLike; used: boolean }
   | { kind: 'fsa-dir'; target: FsaDirTarget }
   | { kind: 'sw-stream'; out: FileSink; used: boolean }
   | { kind: 'sw-zip'; zip: ZipSink }
@@ -274,15 +274,19 @@ export class ReceiverDeps implements ReceiverFlowDeps {
   async #connect(run: Run, dispatch: Dispatch): Promise<void> {
     const { rpc } = run.worker;
     const kLink = run.kLink as Uint8Array;
-    const { hello } = await rpc.call('init', {
-      role: 'r',
-      kLink,
-      slotId: b64uDecode(run.slotId),
-      proto: P.protocol.version,
-      build: this.env.build,
-    });
-    kLink.fill(0);
-    run.kLink = undefined;
+    let hello: string;
+    try {
+      ({ hello } = await rpc.call('init', {
+        role: 'r',
+        kLink,
+        slotId: b64uDecode(run.slotId),
+        proto: P.protocol.version,
+        build: this.env.build,
+      }));
+    } finally {
+      kLink.fill(0); // also when init rejects
+      run.kLink = undefined;
+    }
 
     const sig = this.env.newSignalling({
       origin: this.env.origin,
@@ -509,7 +513,7 @@ export class ReceiverDeps implements ReceiverFlowDeps {
       case 'fsa-file': {
         const picked = this.env.sinks.pickSaveFile(files[0]?.name ?? '_');
         return picked.then((handle) => {
-          run.dest = { kind, handle };
+          run.dest = { kind, handle, used: false };
           ready({ kind });
         }, cancelled);
       }
@@ -580,6 +584,8 @@ export class ReceiverDeps implements ReceiverFlowDeps {
     const d = run.dest;
     switch (d?.kind) {
       case 'fsa-file': {
+        if (d.used) throw new SinkError('write_failed'); // createWritable would truncate the saved file
+        d.used = true;
         const s = await FsaFileSink.open(d.handle, null);
         run.handles.set(p.fileIdx, s.file);
         return s;
@@ -656,6 +662,8 @@ export class ReceiverDeps implements ReceiverFlowDeps {
   }
 
   #teardown(run: Run): void {
+    run.kLink?.fill(0); // a claim whose connect never ran
+    run.kLink = undefined;
     run.bridge?.release();
     run.peer?.close();
     run.worker.rpc.close();

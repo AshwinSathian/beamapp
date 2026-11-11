@@ -133,6 +133,7 @@ export function sinkHandlers(
   open: (p: { fileIdx: number; segments: string[]; size: number; mtime?: number }) => Promise<FileSink>,
 ): { [K in keyof MainMethods]: (p: MainMethods[K]['params']) => Promise<null> } {
   const sinks = new Map<number, FileSink>();
+  const opening = new Set<number>();
   const get = (i: number): FileSink => {
     const s = sinks.get(i);
     if (!s) throw new Error('no sink');
@@ -140,8 +141,15 @@ export function sinkHandlers(
   };
   return {
     sinkOpen: async (p) => {
-      if (sinks.has(p.fileIdx)) throw new Error('duplicate sink');
-      sinks.set(p.fileIdx, await open(p));
+      // Reserve the index before awaiting the open: two concurrent opens for one index must not both pass. The
+      // contract test (peerlink.harden) lets a closed or aborted index open again, so the reservation ends with the open.
+      if (sinks.has(p.fileIdx) || opening.has(p.fileIdx)) throw new Error('duplicate sink');
+      opening.add(p.fileIdx);
+      try {
+        sinks.set(p.fileIdx, await open(p));
+      } finally {
+        opening.delete(p.fileIdx);
+      }
       return null;
     },
     sinkWrite: async ({ fileIdx, offset, data }) => {
