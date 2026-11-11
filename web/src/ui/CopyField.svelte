@@ -20,6 +20,7 @@
       message = copiedText;
       return;
     }
+    valueEl?.focus();
     valueEl?.select();
     message = fallbackText;
   }
@@ -47,6 +48,7 @@
     letter-spacing: 0.02em;
     color: var(--b-text);
     min-width: 0;
+    padding: 0;
     border: 0;
     background: transparent;
     text-overflow: ellipsis;

@@ -30,7 +30,7 @@
 </script>
 
 <Dialog {open} title="Someone opened your link" describedby="{bodyId}-body" onescape={ondeny}>
-  <p class="t-meta device">It says it’s <bdi translate="no">{device}</bdi></p>
+  <p class="t-meta">It says it’s <bdi translate="no">{device}</bdi></p>
   <p id="{bodyId}-body" class="t-body">{body}</p>
   <div class="field">
     <p class="t-label">Ask them which five symbols they see</p>
@@ -48,12 +48,9 @@
     display: grid;
     gap: var(--b-space-2);
   }
-  /* --b-text-3 on the dialog surface is 4.46:1 (axe, AA needs 4.5), so these two lines use --b-text-2 (Q56). */
-  .hint,
-  .device {
-    color: var(--b-text-2);
-  }
+  /* --b-text-3 on --b-surface-3 is 4.77:1 (contrast-report.md), as in the prototype's .c-field__hint. */
   .hint {
+    color: var(--b-text-3);
     font-size: var(--b-fs-meta);
   }
 </style>

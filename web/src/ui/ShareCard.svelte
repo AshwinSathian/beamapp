@@ -34,6 +34,7 @@
   .link {
     color: var(--b-text-2);
     font-size: var(--b-fs-small);
+    -webkit-user-select: all;
     user-select: all;
   }
 </style>

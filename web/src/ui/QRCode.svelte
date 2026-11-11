@@ -2,7 +2,8 @@
   import { qrPath } from './qrPath';
 
   // The link is encoded locally: `uqr` is imported lazily and nothing leaves the page. Error correction M and a
-  // 4 module quiet zone come from components.md. Until the import resolves the tile keeps its size, empty.
+  // 4 module quiet zone (already inside `size`) come from components.md. Until the import resolves a same-size
+  // placeholder shows, without the image role.
   interface Props {
     value: string;
     label: string;
@@ -17,7 +18,7 @@
       .then(({ encode }) => {
         if (!live) return;
         const r = encode(v, { ecc: 'M', border: 4 });
-        qr = { d: qrPath(r.data), n: r.size + 8 };
+        qr = { d: qrPath(r.data), n: r.size };
       })
       // A failed import leaves the tile empty; the link text under it still works.
       .catch(() => undefined);
@@ -25,7 +26,7 @@
   });
 </script>
 
-<div class="qr" role="img" aria-label={label}>
+<div class="qr" role={qr ? 'img' : undefined} aria-label={qr ? label : undefined}>
   <svg viewBox="0 0 {qr?.n ?? 1} {qr?.n ?? 1}" shape-rendering="crispEdges" aria-hidden="true">
     {#if qr}<path fill="currentColor" d={qr.d} />{/if}
   </svg>

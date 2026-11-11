@@ -9,7 +9,7 @@
   let { symbols, names, size = 'md' }: Props = $props();
 </script>
 
-<ul class="sas" class:sm={size === 'sm'} role="list">
+<ul class="sas" class:sm={size === 'sm'} role="list" translate="no">
   {#each symbols as s, i (i)}
     <li>
       <span class="glyph" aria-hidden="true">{s}</span><span class="name">{names[i]?.toLowerCase()}</span>

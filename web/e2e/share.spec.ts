@@ -73,6 +73,8 @@ test('allow prompt: title focus, no default, described by the body only, Esc den
   const dlg = receiver.getByRole('alertdialog', { name: 'Someone opened your link' });
   await expect(dlg).toBeVisible();
   await expect(dlg.getByRole('heading', { name: 'Someone opened your link' })).toBeFocused();
+  // axe samples colours mid-fade (@starting-style opacity), which reads below the static contrast.
+  await expect.poll(() => dlg.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
   await expect(dlg).toHaveAccessibleDescription(
     'If they read out the same five symbols, allow them to receive 3 files.',
   );
