@@ -40,6 +40,7 @@ export class SenderSession {
   #text: string | undefined;
   #sizes: number[] = [];
   #denied = false;
+  readonly #deps: SenderDeps;
   #meter = new Meter();
   #startedAt = 0;
   #tick: ReturnType<typeof setInterval> | undefined;
@@ -48,7 +49,7 @@ export class SenderSession {
   });
 
   constructor(env: Env) {
-    const deps = new SenderDeps({
+    const deps = (this.#deps = new SenderDeps({
       ...env,
       selection: () => ({
         files: this.#files,
@@ -60,7 +61,7 @@ export class SenderSession {
         this.reconnecting = on;
         this.#refresh();
       },
-    });
+    }));
     this.flow = new SenderFlow({
       run: (fx, dispatch) =>
         deps.run(fx, (e) => {
@@ -245,6 +246,7 @@ export class SenderSession {
       case 'peerLeft':
       case 'peerCancelled':
       case 'reset':
+        this.#deps.abort(); // a slot request still in flight must not outlive this send
         this.#stop();
         break;
     }
@@ -256,7 +258,8 @@ export class SenderSession {
   #refresh(sent = this.figures.doneBytes, total = this.figures.totalBytes): void {
     const m = this.#meter.read(performance.now(), total, this.reconnecting);
     this.#latch.push({
-      percent: percentOf(sent, total),
+      // never 100 before `done` (figure and valuetext read the same value)
+      percent: Math.min(99, percentOf(sent, total)),
       doneBytes: sent,
       totalBytes: total,
       ...m,

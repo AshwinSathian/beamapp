@@ -10,6 +10,10 @@
 //     terminal phase that has something to clean up carries `bye`. A finished sender keeps relaying until the
 //     receiver closes the channel or SENDER_DONE_GRACE_MS (the bridge then calls worker `cancel`), and is torn
 //     down one second after that.
+//   - after `done` the Run is only `muted` (no events into the flow), not `dead`: the receiver may still need a
+//     rebuilt channel to get the sealed done frame (engine.md 6 rule 4, lossless parity), so sdp/ice and a rebuilt
+//     channel are still served until the receiver is gone (channel closed AND signalling peer left) or
+//     SENDER_DONE_GRACE_MS; only then does the worker end, signalling `bye('done')` leave and teardown run (Q67).
 //   - signalling `onClosed` is ignored while a data channel is open (the server is not on the data path).
 //   - the engine has no `accepted` event: the first progress/fileFailed/done after startTransfer means the
 //     receiver accepted (a text-only send ends with `done` straight from `offering`).
@@ -86,7 +90,14 @@ class Run {
   dc: RTCDataChannel | undefined; // the newest channel; a late close of an older one is not a loss
   accepted = false;
   finished = false; // terminal phase reached
-  dead = false; // no more events into the flow
+  muted = false; // no more events into the flow (set at every bye)
+  dead = false; // no more work at all (cancel/error bye, or the end of the done grace)
+  postDone = false; // done: relaying for a possible rebuilt channel until the receiver is gone
+  bridgeSpent = false; // the bridge released after done (first channel close): a rebuilt channel needs a new one
+  workerEnded = false;
+  byeReason: 'done' | 'cancel' | 'error' = 'cancel';
+  byeSent = false;
+  graceTimer: ReturnType<typeof setTimeout> | undefined;
   peerPresent = true;
   chanEver = false;
   chanOpen = false;
@@ -103,13 +114,25 @@ class Run {
 
 export class SenderDeps implements SenderFlowDeps {
   #run: Run | undefined;
+  #gen = 0; // bumped at every terminal: a createSlot answer from an older generation is discarded
   constructor(private readonly env: SenderDepsEnv) {}
 
-  run(fx: SenderEffect, dispatch: (e: SenderEvent) => void): unknown {
+  /** The flow went terminal (or was reset) without a bye effect, e.g. sign-out while `creating`. */
+  abort(): void {
+    this.#gen++;
+  }
+
+  run(fx: SenderEffect, flowDispatch: (e: SenderEvent) => void): unknown {
     const run = this.#run;
+    // A muted run (done) never reaches the flow again: a late event must not land in the next send.
+    const dispatch = run
+      ? (e: SenderEvent) => {
+          if (!run.muted) flowDispatch(e);
+        }
+      : flowDispatch;
     switch (fx.type) {
       case 'createSlot':
-        return this.#createSlot(dispatch);
+        return this.#createSlot(flowDispatch);
       case 'connectSignalling':
         return run && this.#connect(run, dispatch);
       case 'sendAllow':
@@ -134,6 +157,7 @@ export class SenderDeps implements SenderFlowDeps {
         this.env.wakeLock.release();
         return;
       case 'bye':
+        this.#gen++;
         if (run) this.#bye(run, fx.reason);
         return;
     }
@@ -141,13 +165,17 @@ export class SenderDeps implements SenderFlowDeps {
 
   async #createSlot(dispatch: (e: SenderEvent) => void): Promise<void> {
     if (!this.env.webrtc) throw new AppError('webrtc_unavailable');
+    const gen = ++this.#gen;
     const s = await this.env.api.createSlot();
+    if (gen !== this.#gen) return; // the flow ended while the request was pending: no key, no worker, no event
     const kLink = this.env.randomBytes(16);
     const link = `${this.env.origin}/r/${s.slotId}#${b64uEncode(kLink)}`;
     const run = new Run(s.slotId, s.senderToken, this.env.newWorker());
     run.kLink = kLink;
     this.#run = run;
-    this.#wireWorker(run, dispatch);
+    this.#wireWorker(run, (e) => {
+      if (!run.muted) dispatch(e);
+    });
     dispatch({
       type: 'slotCreated',
       slotId: s.slotId,
@@ -198,6 +226,7 @@ export class SenderDeps implements SenderFlowDeps {
     });
     kLink.fill(0);
     run.kLink = undefined;
+    if (isDead(run)) return; // stopped while init was pending: never join, never send HELLO
 
     const sig = this.env.newSignalling({
       origin: this.env.origin,
@@ -218,6 +247,7 @@ export class SenderDeps implements SenderFlowDeps {
       run.peerPresent = present;
       if (present && !run.dead) dispatch({ type: 'peerJoined' });
       this.#watchLoss(run, dispatch);
+      this.#maybeFinish(run);
     });
     sig.onClosed((code, reason) => {
       // The server is not on the data path: a closed socket does not stop an open channel (architecture.md 4).
@@ -294,12 +324,7 @@ export class SenderDeps implements SenderFlowDeps {
         (await this.env.api.turn({ slotId: run.slotId, role: 's', token: run.token })).iceServers,
     });
     run.peer = peer;
-    const bridge = new ChannelBridge({
-      role: 's',
-      rpc: run.worker.rpc,
-      graceMs: this.env.graceMs ?? SENDER_DONE_GRACE_MS,
-    });
-    run.bridge = bridge;
+    run.bridge = this.#newBridge(run);
     peer.onError((e) => {
       if (!run.dead) dispatch({ type: 'error', code: toErrorCode(e) });
     });
@@ -314,15 +339,37 @@ export class SenderDeps implements SenderFlowDeps {
     await peer.start();
   }
 
+  #newBridge(run: Run): ChannelBridge {
+    const { rpc } = run.worker;
+    // After done the bridge's own `cancel` (first channel close) is held back: it cannot tell a dropped channel from
+    // the receiver closing, and the worker must stay alive to re-send done on a rebuilt channel. #finishDone ends it.
+    const held: SenderRpc = {
+      emit: rpc.emit.bind(rpc), // RpcPeer is a class: its methods are not own properties, so no spread
+      on: rpc.on.bind(rpc),
+      close: rpc.close.bind(rpc),
+      call: ((m: string, p: unknown) =>
+        m === 'cancel' && run.postDone && !run.workerEnded
+          ? Promise.resolve(null)
+          : (rpc.call as (m: string, p: unknown) => Promise<unknown>)(m, p)) as SenderRpc['call'],
+    };
+    return new ChannelBridge({ role: 's', rpc: held, graceMs: this.env.graceMs ?? SENDER_DONE_GRACE_MS });
+  }
+
   async #attach(run: Run, dc: RTCDataChannel, dispatch: (e: SenderEvent) => void): Promise<void> {
     if (run.dead) return;
     run.dc = dc;
     dc.addEventListener('close', () => {
       if (run.dc !== dc) return;
       run.chanOpen = false;
-      if (run.finished) this.#scheduleTeardown(run, 1000);
-      else if (!run.dead) this.#watchLoss(run, dispatch);
+      if (run.postDone) {
+        run.bridgeSpent = true;
+        this.#maybeFinish(run);
+      } else if (!run.dead) this.#watchLoss(run, dispatch);
     });
+    if (run.bridgeSpent) {
+      run.bridge = this.#newBridge(run);
+      run.bridgeSpent = false;
+    }
     await run.bridge?.attach(dc);
     if (isDead(run)) return; // torn down while the channel was attaching
     run.chanEver = true;
@@ -367,23 +414,56 @@ export class SenderDeps implements SenderFlowDeps {
 
   #bye(run: Run, reason: 'done' | 'cancel' | 'error'): void {
     this.#run = undefined;
-    run.dead = true; // no more events into the flow; relaying and teardown carry on
+    run.muted = true; // no more events into the flow; relaying and teardown carry on
     run.finished = true;
+    run.byeReason = reason;
     clearTimeout(run.lostTimer);
     this.env.onReconnecting?.(false);
+    if (reason === 'done') {
+      // Keep the post-done reconnect path alive (see header); the end comes from #maybeFinish or the grace.
+      run.postDone = true;
+      run.graceTimer = setTimeout(() => {
+        this.#finishDone(run);
+      }, this.env.graceMs ?? SENDER_DONE_GRACE_MS);
+      return;
+    }
+    run.dead = true;
     // Before the data channel exists the receiver learns of a stop through a sealed cancel (protocol.md 3.2).
-    if (reason !== 'done' && !run.chanEver && run.confirmed && !run.denied) {
+    if (!run.chanEver && run.confirmed && !run.denied) {
       void this.#seal(run, { type: 'cancel', reason: 'user' }, () => undefined);
     }
-    void run.out.then(() => run.sig?.bye(reason));
-    // done: keep relaying until the receiver closes the channel (bridge) or the grace passes; otherwise a moment
-    // for the cancel frame to leave.
-    this.#scheduleTeardown(run, reason === 'done' ? (this.env.graceMs ?? SENDER_DONE_GRACE_MS) + 1000 : 1000);
+    this.#sigBye(run);
+    this.#scheduleTeardown(run, 1000); // a moment for the cancel frame to leave
+  }
+
+  /** Receiver gone = channel closed and the signalling peer left; a dropped channel keeps the peer present. */
+  #maybeFinish(run: Run): void {
+    if (run.postDone && !run.dead && !run.chanOpen && !run.peerPresent) this.#finishDone(run);
+  }
+
+  #finishDone(run: Run): void {
+    if (run.dead) return;
+    run.dead = true;
+    clearTimeout(run.graceTimer);
+    run.workerEnded = true;
+    void run.worker.rpc.call('cancel', null).catch(() => undefined); // ends the worker and wipes its keys
+    this.#sigBye(run);
+    this.#scheduleTeardown(run, 1000);
+  }
+
+  /** Idempotent; after the queued sealed messages left. */
+  #sigBye(run: Run): void {
+    void run.out.then(() => {
+      if (run.byeSent || !run.sig) return;
+      run.byeSent = true;
+      run.sig.bye(run.byeReason);
+    });
   }
 
   #scheduleTeardown(run: Run, ms: number): void {
     clearTimeout(run.teardownTimer);
     run.teardownTimer = setTimeout(() => {
+      run.sig?.bye(run.byeReason); // backstop (a join that raced a stop never stays open); bye is idempotent
       run.bridge?.release();
       run.peer?.close();
       run.worker.rpc.close();

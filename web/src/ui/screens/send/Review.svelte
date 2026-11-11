@@ -47,6 +47,7 @@
         {title}
         lead="Create a link and send it to the other device. It works once, for one device."
       />
+      {#if blobCap}<p class="t-meta">{blobCap}</p>{/if}
     </div>
     <div class="actions" data-reveal style:--i={1}>
       <Button
@@ -66,7 +67,6 @@
         }}>Clear</Button
       >
     </div>
-    {#if blobCap}<p class="t-meta" data-reveal style:--i={2}>{blobCap}</p>{/if}
     {#if session.tooMany}
       <p class="t-meta" data-reveal style:--i={2}>
         That’s more than 100,000 items. Send a smaller folder, or zip it first.

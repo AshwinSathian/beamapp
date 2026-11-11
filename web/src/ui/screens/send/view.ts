@@ -3,6 +3,7 @@
 import type { ErrorCode } from '../../../flows/errors';
 import type { SenderState } from '../../../flows/sender';
 import type { Figures } from '../../../flows/sender.session.svelte';
+import { percentOf } from '../../figures';
 import { formatCount, formatProgress } from '../../format';
 
 const NBSP = '\u00a0';
@@ -144,8 +145,7 @@ export function beamView(v: SenderView): BeamProps {
     case 'cancelled': {
       const code = s.error ?? 'unexpected';
       const e = ERR[code] ?? { stage: 'Page error', end: 'from' as const, state: 'Stopped', stops: true };
-      const sent =
-        s.progress.totalBytes > 0 ? Math.floor((s.progress.ackedBytes * 100) / s.progress.totalBytes) : 0;
+      const sent = percentOf(s.progress.sentBytes, s.progress.totalBytes);
       const stage = e.stops && sent > 0 ? `Stopped at ${sent}%` : e.stage;
       const farKnown = s.peer?.label ?? 'Waiting for them';
       const from = me(ready, e.end === 'from' ? 'error' : 'beam');
@@ -164,7 +164,7 @@ export function beamView(v: SenderView): BeamProps {
         from,
         to,
         track: 'error',
-        progress: e.stops ? s.progress.sentBytes / Math.max(1, s.progress.totalBytes) : 0,
+        progress: e.stops ? sent / 100 : 0,
         stage: { text: stage, tone: 'error' },
       };
     }

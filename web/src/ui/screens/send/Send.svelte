@@ -66,9 +66,13 @@
     if (s.phase === 'done' || s.phase === 'partial' || s.phase === 'failed') composing = false;
   });
 
+  // Device labels are untrusted: isolate them from the surrounding text (Unicode FSI ... PDI).
+  const FSI = String.fromCharCode(0x2068);
+  const PDI = String.fromCharCode(0x2069);
   // The tab title calls the sender back while the Allow prompt waits (copy doc.title.*).
   $effect(() => {
-    document.title = s.phase === 'allowPrompt' && s.peer ? `Allow ${s.peer.label}? · BeamApp` : 'BeamApp';
+    document.title =
+      s.phase === 'allowPrompt' && s.peer ? `Allow ${FSI}${s.peer.label}${PDI}? · BeamApp` : 'BeamApp';
     return () => {
       document.title = 'BeamApp';
     };

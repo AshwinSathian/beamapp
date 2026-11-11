@@ -25,14 +25,29 @@
   const opened = $derived(s.phase === 'allowPrompt');
 
   let left = $state(0);
+  // screens.md 2: a hidden page may have missed events; on becoming visible the state is re-read first, and only
+  // then may the Allow dialog open, so the prompt never shows stale.
+  let visibleSynced = $state(document.visibilityState === 'visible');
   onMount(() => {
     const tick = () => {
       left = Math.max(0, Math.round(((s.slot?.expiresAt ?? 0) - Date.now()) / 1000));
     };
     tick();
     const t = setInterval(tick, 1000);
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') {
+        visibleSynced = false;
+        return;
+      }
+      tick();
+      queueMicrotask(() => {
+        visibleSynced = true;
+      });
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   });
 
@@ -92,7 +107,7 @@
 </Screen>
 
 <AllowPrompt
-  open={opened}
+  open={opened && visibleSynced}
   device={s.peer?.label ?? ''}
   count={s.text !== null ? 0 : session.fileItems.length}
   {symbols}

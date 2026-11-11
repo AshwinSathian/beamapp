@@ -141,6 +141,8 @@ describe('SenderDeps', () => {
     await tick();
     expect(flow.state.phase).toBe('done');
     expect(r.sent).toContain('WL-');
+    expect(r.sent).not.toContain('BYE:done'); // held until the receiver is gone or the grace (Q67)
+    await new Promise((x) => setTimeout(x, 80));
     expect(r.sent).toContain('BYE:done');
     expect(flow.state.slot).toBeNull();
   });

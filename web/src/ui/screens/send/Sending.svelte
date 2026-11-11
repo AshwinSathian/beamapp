@@ -27,7 +27,7 @@
 <Screen>
   {#snippet stage()}
     <div class="head" data-reveal style:--i={0}>
-      <StageHeader compact title="Sending to {s.peer?.label ?? ''}" />
+      <StageHeader compact title={'Sending to {device}'} device={s.peer?.label ?? ''} />
     </div>
     <div class="figures" data-reveal style:--i={1}>
       <ProgressFigure percent={f.percent} />

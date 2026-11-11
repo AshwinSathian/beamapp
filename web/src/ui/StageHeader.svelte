@@ -7,8 +7,10 @@
     lead?: string | undefined;
     focusOnMount?: boolean;
     compact?: boolean;
+    /** Untrusted device label; replaces `{device}` in title and lead, isolated for bidi and kept out of translation. */
+    device?: string;
   }
-  let { title, lead, focusOnMount = true, compact = false }: Props = $props();
+  let { title, lead, focusOnMount = true, compact = false, device = '' }: Props = $props();
   const leadId = $props.id();
   let heading: HTMLHeadingElement;
 
@@ -24,9 +26,13 @@
   tabindex="-1"
   aria-describedby={lead ? leadId : undefined}
 >
-  {title}
+  {@render fill(title)}
 </h1>
-{#if lead}<p id={leadId} class="t-lead">{lead}</p>{/if}
+{#if lead}<p id={leadId} class="t-lead">{@render fill(lead)}</p>{/if}
+
+{#snippet fill(text: string)}{#each text.split('{device}') as part, i (i)}{#if i > 0}<bdi translate="no"
+        >{device}</bdi
+      >{/if}{part}{/each}{/snippet}
 
 <style>
   h1:focus {

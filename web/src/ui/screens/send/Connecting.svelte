@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import Button from '../../Button.svelte';
   import FileList from '../../FileList.svelte';
   import Screen from '../../Screen.svelte';
@@ -19,7 +18,9 @@
   const total = $derived(files.reduce((n, f) => n + f.size, 0));
 
   let slow = $state(false);
-  onMount(() => {
+  // Only while connecting: in `offering` the receiver is reviewing, so the lead stays as it was (screens.md 2).
+  $effect(() => {
+    if (s.phase !== 'connecting') return;
     const t = setTimeout(() => {
       slow = true;
     }, 8000);
@@ -32,7 +33,8 @@
 {#snippet stage()}
   <div class="head" data-reveal style:--i={0}>
     <StageHeader
-      title="Connecting to {s.peer?.label ?? ''}"
+      title={'Connecting to {device}'}
+      device={s.peer?.label ?? ''}
       lead={slow
         ? 'Still trying. Their network is making this harder than usual.'
         : 'Finding the fastest path between your devices. This usually takes a second or two.'}

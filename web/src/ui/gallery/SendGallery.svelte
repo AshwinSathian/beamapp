@@ -2,6 +2,7 @@
   // SCR-SENDER gallery (/?gallery&send=<state>): the sender screens in every state, driven through the real
   // reducer with fake deps (no network, no worker). Test builds only. The link is fixed so the QR is stable.
   import { SenderSession } from '../../flows/sender.session.svelte';
+  import type { ErrorCode } from '../../flows/errors';
   import type { SenderEvent } from '../../flows/sender';
   import SendFrame from '../screens/send/SendFrame.svelte';
 
@@ -75,6 +76,7 @@
     d({ type: 'allow' });
     if (state === 'connecting') return;
     d({ type: 'connected', path: 'direct' });
+    if (state === 'offering') return;
     d({ type: 'accepted' });
     const sent = (n: number) => ({
       type: 'progress' as const,
@@ -111,7 +113,11 @@
     d({ type: 'peerJoined' });
     d({ type: 'peerInfo', label: 'Chrome on Android', sas: SAS });
     d({ type: 'allow' });
-    d({ type: 'error', code: state === 'error-relay' ? 'connect_failed_relay_off' : 'connect_failed' });
+    const codes: Record<string, ErrorCode> = {
+      'error-relay': 'connect_failed_relay_off',
+      'error-rate': 'rate_limited',
+    };
+    d({ type: 'error', code: codes[state] ?? 'connect_failed' });
   }
   void (state.startsWith('error') ? driveError() : drive());
 </script>

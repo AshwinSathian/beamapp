@@ -29,10 +29,10 @@
         : 'Sent',
   );
   const lead = $derived.by(() => {
-    if (s.text !== null) return `Your note reached ${device}.`;
+    if (s.text !== null) return 'Your note reached {device}.';
     if (!partial) {
       const n = plural.select(files.length) === 'one' ? '1 file' : `${formatCount(files.length)} files`;
-      return `${n}, ${formatSize(total)}, reached ${device} in ${formatElapsed(session.elapsedSeconds)}.`;
+      return `${n}, ${formatSize(total)}, reached {device} in ${formatElapsed(session.elapsedSeconds)}.`;
     }
     if (failed === 1 && s.failedFiles[0]?.reason === 'changed') {
       return 'One file changed on this device while it was sending, so it was skipped. Send it again with a new link.';
@@ -45,7 +45,7 @@
 
 {#snippet stage()}
   <div class="head" data-reveal style:--i={0}>
-    <StageHeader {title} {lead} />
+    <StageHeader {title} {lead} {device} />
   </div>
   <div class="actions" data-reveal style:--i={1}>
     {#if partial}
