@@ -40,6 +40,21 @@ interface Item {
   stream?: ReadableStream<Uint8Array>;
 }
 
+/**
+ * Loads client-zip, trying a few times: Firefox has been seen to fail the first dynamic import of the chunk
+ * ("Loading failed for the module") right after a large download, which would otherwise end the save (Q66).
+ */
+export async function loadClientZip(): Promise<typeof import('client-zip')> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await import('client-zip');
+    } catch (e) {
+      if (attempt >= 3) throw e;
+      await new Promise((r) => setTimeout(r, 250 * attempt));
+    }
+  }
+}
+
 const writeFailed = (): SinkError => new SinkError('write_failed');
 
 export class ZipSink {
@@ -208,7 +223,7 @@ export class ZipSink {
   private async pump(): Promise<void> {
     try {
       // Dynamic import keeps client-zip out of the main chunk (plan SINK-ZIP).
-      const { downloadZip } = await import('client-zip');
+      const { downloadZip } = await loadClientZip();
       const body = downloadZip(this.entries(), { buffersAreUTF8: true }).body;
       if (!body) throw writeFailed();
       this.reader = body.getReader();
@@ -216,7 +231,11 @@ export class ZipSink {
       for (;;) {
         const { done, value } = await this.reader.read();
         if (done) break;
-        await this.out.write(off, value);
+        // A sink may transfer the buffer it is given (SwStreamSink does, Q51(10)), which empties the view. client-zip
+        // still reads its own chunk after yielding it (it sums the central directory's size that way), so the sink
+        // gets a copy: handing over the chunk itself wrote a zip whose central directory size was 0 (Q66).
+        const chunk = value.slice();
+        await this.out.write(off, chunk);
         off += value.byteLength;
       }
       if (!this.err) await this.out.close();
