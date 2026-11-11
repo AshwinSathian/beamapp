@@ -107,10 +107,12 @@ export class ReceiverEngine {
     }
     if (this.closing) {
       // The cancel{user} queued under the old channel is dropped by the Pipe: say it again, do not resume.
+      // The sender rejects any frame before `open` (bad_state), so open goes first (Q34, crypto.md 8).
       const g = this.pipe.attach(channel, ks !== undefined);
       channel.onClose(() => {
         if (g === this.pipe.gen) this.pipe.dead = true;
       });
+      this.pipe.ctrl(openMsg(this.ks));
       this.pipe.ctrl({ type: 'cancel', reason: 'user' });
       return this.pipe.flushed();
     }

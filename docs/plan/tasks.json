@@ -213,6 +213,7 @@
           "src/engine/transfer.hardening.test.ts",
           "src/engine/transfer.hardening2.test.ts",
           "src/engine/transfer.framesize.test.ts",
+          "src/engine/transfer.cancelreattach.test.ts",
           "tests/property/transfer.property.test.ts"
         ]
       }

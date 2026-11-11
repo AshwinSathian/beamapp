@@ -569,7 +569,8 @@ describe('round 3: resume race, fatal race, flood caps, attach', () => {
     const second = collect(pair2, h.ks, 'ctrl/r2s');
     await h.rx.attach(pair2.b);
     await settle(() => [second.length], 80);
-    expect(second.map((m) => m.msg)).toEqual([{ type: 'cancel', reason: 'user' }]);
+    expect(second.map((m) => m.msg.type)).toEqual(['open', 'cancel']);
+    expect(second[1]!.msg).toEqual({ type: 'cancel', reason: 'user' });
   });
 
   it('a key schedule used earlier cannot come back (A, B, A)', async () => {

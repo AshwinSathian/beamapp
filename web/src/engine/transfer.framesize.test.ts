@@ -81,9 +81,12 @@ describe('attach while closing', () => {
     rx.cancel();
     const pair = channelPair();
     const got: Promise<unknown>[] = [];
-    pair.a.onFrame((f) => got.push(openCtrl(ks2.keys['ctrl/r2s'], 2, f, 0n)));
+    let seq = 0n;
+    pair.a.onFrame((f) => got.push(openCtrl(ks2.keys['ctrl/r2s'], 2, f, seq++)));
     await rx.attach(pair.b, ks2);
     await settle(() => [got.length], 80);
-    expect(await got[0]).toMatchObject({ seq: 0n, msg: { type: 'cancel', reason: 'user' } });
+    // open first (the sender rejects anything before it, Q34), then the repeated cancel, both under the new keys
+    expect(await got[0]).toMatchObject({ seq: 0n, msg: { type: 'open' } });
+    expect(await got[1]).toMatchObject({ seq: 1n, msg: { type: 'cancel', reason: 'user' } });
   });
 });
