@@ -1,12 +1,10 @@
 <script lang="ts">
-  // UI-BEAM gallery (/?gallery&beam): every state of BeamLine, PathTag, StageHeader, ProgressFigure, Stats and
-  // ProgressRing. A separate view so the UI-FOUNDATION gallery baselines stay as they were.
+  // UI-BEAM gallery (/?gallery&beam): every state of BeamLine, PathTag, StageHeader, ProgressFigure, and Stats. A separate view so the UI-FOUNDATION gallery baselines stay as they were.
   import BeamLine from '../BeamLine.svelte';
   import PathTag from '../PathTag.svelte';
   import StageHeader from '../StageHeader.svelte';
   import ProgressFigure from '../ProgressFigure.svelte';
   import Stats from '../Stats.svelte';
-  import ProgressRing from '../ProgressRing.svelte';
   import Button from '../Button.svelte';
 
   const me = { name: 'This device', state: '3 files ready', node: 'beam' } as const;
@@ -173,15 +171,6 @@
         secondsLeft={4360}
         role="r"
       />
-    </div>
-  </section>
-
-  <section id="g-ring" aria-labelledby="g-ring-h">
-    <h2 id="g-ring-h" class="t-label">ProgressRing (not used by any screen)</h2>
-    <div class="row">
-      <ProgressRing value={0} label="Ring 0 percent" />
-      <ProgressRing value={0.64} label="Ring 64 percent" />
-      <ProgressRing value={1} label="Ring 100 percent" />
     </div>
   </section>
 </div>

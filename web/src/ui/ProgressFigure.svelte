@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { percentFloor } from './figures';
-
   // `percent` is 0..100; shown as an integer floor. `finalising` (additive, Q54) adds "Finalising…" underneath
   // while the last file's close() runs.
   interface Props {
@@ -8,7 +6,7 @@
     finalising?: boolean;
   }
   let { percent, finalising = false }: Props = $props();
-  const shown = $derived(percentFloor(percent / 100));
+  const shown = $derived(Math.floor(Math.min(100, Math.max(0, Number.isFinite(percent) ? percent : 0))));
 </script>
 
 <!-- aria-hidden: the BeamLine progressbar is the accessible source. -->
