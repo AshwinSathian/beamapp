@@ -1,5 +1,5 @@
 // Component gallery (/?gallery, test build): axe, CSP and behaviour for the UI-FOUNDATION components.
-// Screenshot baselines are added after the ui-reviewer passes (plan UI-FOUNDATION step 4).
+// Screenshot baselines: gallery and allow dialog at 390 and 1440 px (reduced motion, animations off).
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from './fixtures';
 
@@ -80,3 +80,38 @@ test('toast announces in a persistent status region and goes away', async ({ rec
   await expect(receiver.getByRole('status').filter({ hasText: 'Link copied' }).last()).toBeVisible();
   await expect(receiver.locator('.toast:not(.inline *)')).toHaveCount(0, { timeout: 5000 });
 });
+
+test('toast with the same text shows and announces every time', async ({ receiver }) => {
+  await receiver.goto('/?gallery');
+  const live = receiver.locator('.toast:not(.inline *)');
+  for (let i = 0; i < 2; i++) {
+    await receiver.getByRole('button', { name: 'Show toast' }).click();
+    await expect(live).toHaveCount(1);
+    await expect(live).toHaveCount(0, { timeout: 5000 });
+  }
+});
+
+for (const size of SIZES) {
+  test.describe(`baselines ${size.name}`, () => {
+    test.beforeEach(async ({ receiver }) => {
+      await receiver.emulateMedia({ reducedMotion: 'reduce' });
+      await receiver.setViewportSize({ width: size.width, height: size.height });
+      await receiver.goto('/?gallery');
+      await expect(receiver.getByRole('heading', { name: 'Gallery: foundation' })).toBeVisible();
+      await receiver.evaluate(() => document.fonts.ready);
+    });
+
+    test('gallery', async ({ receiver }) => {
+      await expect(receiver).toHaveScreenshot(`gallery-${size.name}.png`, {
+        fullPage: true,
+        animations: 'disabled',
+      });
+    });
+
+    test('allow dialog', async ({ receiver }) => {
+      await receiver.getByRole('button', { name: 'Open allow-style dialog' }).click();
+      await expect(receiver.getByRole('alertdialog')).toBeVisible();
+      await expect(receiver).toHaveScreenshot(`allow-${size.name}.png`, { animations: 'disabled' });
+    });
+  });
+}

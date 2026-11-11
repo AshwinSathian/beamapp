@@ -26,9 +26,11 @@
     children,
   }: Props = $props();
 
-  // Busy keeps the button enabled-looking but inert (components.md Button).
+  // Busy keeps the button enabled-looking but inert (components.md Button). A disabled link has no
+  // `disabled` attribute, so it is blocked here and marked aria-disabled.
+  // Busy does not lock the width: the prototype (proto.css .c-btn) does not either; labels are meant to match.
   function click(e: MouseEvent) {
-    if (busy) e.preventDefault();
+    if (busy || (href !== undefined && disabled)) e.preventDefault();
     else onclick?.(e);
   }
 </script>
@@ -40,8 +42,12 @@
 
 <!-- `btn`, `btn--ghost` and `actions` are also global hooks for actions.css (the action-row layout). -->
 {#if href !== undefined}
-  <a class="btn btn--{variant} btn--{size}" {href} aria-busy={busy || undefined} onclick={click}
-    >{@render inner()}</a
+  <a
+    class="btn btn--{variant} btn--{size}"
+    {href}
+    aria-busy={busy || undefined}
+    aria-disabled={disabled || undefined}
+    onclick={click}>{@render inner()}</a
   >
 {:else}
   <button
@@ -145,10 +151,15 @@
     }
   }
 
-  .btn:disabled {
+  .btn:disabled,
+  .btn[aria-disabled='true'] {
     background: var(--b-surface-2);
     color: var(--b-text-disabled);
     box-shadow: none;
+  }
+
+  .btn[aria-disabled='true'] {
+    transform: none !important;
   }
 
   .btn[aria-busy='true'] {

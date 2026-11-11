@@ -12,6 +12,7 @@
     banner?: Snippet;
     children: Snippet;
   }
+  // Literals below are copy.md keys shell.skip, app.name, shell.signOut until copy.ts exists.
   let { owner = false, onsignout, beamline, banner, children }: Props = $props();
 </script>
 

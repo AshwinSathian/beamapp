@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ICONS, ICON_NAMES } from './icons';
 
 const svg = readFileSync(new URL('../../../design/icons/icons.svg', import.meta.url), 'utf8');
-const symbols = [...svg.matchAll(/<symbol id="i-([a-z]+)"([^>]*)>([\s\S]*?)<\/symbol>/g)];
+const symbols = [...svg.matchAll(/<symbol id="i-([^"]+)"([^>]*)>([\s\S]*?)<\/symbol>/g)];
 
 describe('icons', () => {
   it('has exactly the sprite symbols', () => {
@@ -22,6 +22,8 @@ describe('icons', () => {
       if (m[1] === 'rect') return ['rect', ...['x', 'y', 'width', 'height', 'rx'].map((k) => Number(a(k)))];
       return ['circle', ...['cx', 'cy', 'r'].map((k) => Number(a(k)))];
     });
+    // every drawn element must have been parsed (a self-closing-only regex would silently skip others)
+    expect(shapes.length).toBe([...(body ?? '').matchAll(/<(path|rect|circle)\b/g)].length);
     expect(shapes).toEqual(def.shapes.map((s) => [...s]));
   });
 });

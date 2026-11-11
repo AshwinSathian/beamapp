@@ -110,7 +110,7 @@
       <div class="actions">
         <Button onclick={() => (toast = 'Link copied')}>Show toast</Button>
       </div>
-      <Toast text={toast} icon="check" />
+      <Toast bind:text={toast} icon="check" />
     </section>
 
     <section id="g-dialog" aria-labelledby="g-dialog-h">
@@ -122,9 +122,14 @@
     </section>
   </div>
 
-  <Dialog open={sheet === 'allow'} title="Someone opened your link" onescape={() => (sheet = '')}>
+  <Dialog
+    open={sheet === 'allow'}
+    title="Someone opened your link"
+    describedby="g-allow-body"
+    onescape={() => (sheet = '')}
+  >
     <p class="t-meta">It says it’s <bdi>Chrome on Android</bdi></p>
-    <p>If they read out the same five symbols, allow them to receive 3 files.</p>
+    <p id="g-allow-body">If they read out the same five symbols, allow them to receive 3 files.</p>
     {#snippet actions()}
       <Button variant="secondary" onclick={() => (sheet = '')}>Deny</Button>
       <Button variant="primary" onclick={() => (sheet = '')}>Allow</Button>

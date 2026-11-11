@@ -3,17 +3,18 @@
 
   // Native <dialog> + showModal(). Esc never closes by itself: it calls `onescape`, the documented action
   // (Deny, or the safe choice); the owner of `open` decides. Allow prompt: focus = title, no default button.
+  // `describedby` = id of the element inside `children` that describes the dialog (none by default).
   // Confirmations: `focus="safe"` puts focus on the first action, which is always the safe one (components.md).
   interface Props {
     open: boolean;
     title: string;
     onescape: () => void;
-    role?: 'dialog' | 'alertdialog';
+    describedby?: string;
     focus?: 'title' | 'safe';
     children?: Snippet;
     actions: Snippet;
   }
-  let { open, title, onescape, role = 'alertdialog', focus = 'title', children, actions }: Props = $props();
+  let { open, title, onescape, describedby, focus = 'title', children, actions }: Props = $props();
 
   const uid = $props.id();
   let el = $state<HTMLDialogElement>();
@@ -35,16 +36,19 @@
 <dialog
   bind:this={el}
   class="dialog"
-  {role}
+  role="alertdialog"
   aria-labelledby="{uid}-t"
-  aria-describedby={children ? `${uid}-d` : undefined}
+  aria-describedby={describedby}
+  onclose={() => {
+    if (open) onescape(); // closed by the browser (close watcher): keep the owner's state in step
+  }}
   oncancel={(e) => {
     e.preventDefault();
     onescape();
   }}
 >
   <h2 id="{uid}-t" class="dialog__title" tabindex="-1" bind:this={titleEl}>{title}</h2>
-  {#if children}<div id="{uid}-d" class="dialog__body">{@render children()}</div>{/if}
+  {@render children?.()}
   <div class="actions" bind:this={actionsEl}>{@render actions()}</div>
 </dialog>
 
@@ -120,10 +124,6 @@
     font-size: var(--b-fs-title);
     line-height: var(--b-lh-title);
     letter-spacing: var(--b-track-title);
-  }
-  .dialog__body {
-    display: grid;
-    gap: var(--b-space-4);
   }
   .dialog :global(.actions) {
     justify-content: flex-end;

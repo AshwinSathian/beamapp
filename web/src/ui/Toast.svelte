@@ -1,19 +1,21 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import { cssMs } from './cssTime';
 
-  // `text` empty = no toast. A new text replaces the old one; it hides itself after --b-dur-toast.
-  // `inline` (gallery only) keeps it in the flow and visible.
+  // `text` empty = no toast. Callers `bind:text`: the toast clears it when it is gone, so showing the same
+  // text again is a change and re-announces. A new text replaces the old one; it hides itself after
+  // --b-dur-toast. `inline` (gallery only) keeps it in the flow and visible.
   interface Props {
     text: string;
     icon?: 'check';
     inline?: boolean;
   }
-  let { text, icon, inline = false }: Props = $props();
+  let { text = $bindable(), icon, inline = false }: Props = $props();
 
   let phase = $state<'in' | 'out' | 'gone'>('gone');
 
-  const ms = (token: string) =>
-    parseFloat(getComputedStyle(document.documentElement).getPropertyValue(token)) || 0;
+  const ms = (token: string, fallback: number) =>
+    cssMs(getComputedStyle(document.documentElement).getPropertyValue(token), fallback);
 
   $effect(() => {
     if (!text || inline) {
@@ -22,10 +24,19 @@
     }
     phase = 'in';
     let t2: ReturnType<typeof setTimeout>;
-    const t1 = setTimeout(() => {
-      phase = 'out';
-      t2 = setTimeout(() => (phase = 'gone'), ms('--b-dur-fast'));
-    }, ms('--b-dur-toast'));
+    const t1 = setTimeout(
+      () => {
+        phase = 'out';
+        t2 = setTimeout(
+          () => {
+            phase = 'gone';
+            text = '';
+          },
+          ms('--b-dur-fast', 160),
+        );
+      },
+      ms('--b-dur-toast', 2400),
+    );
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
@@ -61,7 +72,7 @@
     box-shadow: var(--b-shadow-float);
     font-size: var(--b-fs-small);
     font-weight: var(--b-weight-strong);
-    animation: b-dialog-in var(--b-dur-base) var(--b-ease-out) both;
+    animation: b-dialog-in var(--b-dur-base) var(--b-ease-out) backwards;
     transition: opacity var(--b-dur-fast) var(--b-ease-out);
   }
   .out {

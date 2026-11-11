@@ -560,7 +560,8 @@
       "tests": {
         "go": [],
         "web": [
-          "src/ui/icons.test.ts"
+          "src/ui/icons.test.ts",
+          "src/ui/cssTime.test.ts"
         ]
       },
       "manual": true
