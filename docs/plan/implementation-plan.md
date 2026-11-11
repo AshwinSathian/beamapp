@@ -350,7 +350,7 @@ order; resume tokens are single use. After a server restart the client must surf
 `onClosed(4004,'session_lost')` (signalling.ts header); `openSealedSig` is the only way sealed signalling is opened.
 SeqGuard resets when a new key schedule is installed (engine.md 6).
 
-- [ ] **NET-PEER** Peer connection, TURN fallback, path tag
+- [x] **NET-PEER** Peer connection, TURN fallback, path tag
 
 **Files:** Modify `web/src/net/peer.ts`. Test: `web/src/net/peer.test.ts`. Depends: NET-SIGNAL.
 Notes: the pure policy functions carry the logic; the `PeerLink` class wires them to `RTCPeerConnection` and is

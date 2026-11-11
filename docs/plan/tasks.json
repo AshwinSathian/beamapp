@@ -451,7 +451,8 @@
       "tests": {
         "go": [],
         "web": [
-          "src/net/peer.test.ts"
+          "src/net/peer.test.ts",
+          "src/net/peerlink.test.ts"
         ]
       }
     },
