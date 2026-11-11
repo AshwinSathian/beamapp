@@ -2,7 +2,7 @@
 import { test, expect } from './fixtures';
 
 const slow = /^Still trying\./;
-const fast = /^Finding the fastest path/;
+const fast = /^Finding the quickest route/;
 
 test('rate_limited: Try again is disabled with a countdown, enabled after 60 s', async ({ receiver }) => {
   await receiver.clock.install();

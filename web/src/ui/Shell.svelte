@@ -60,8 +60,8 @@
     text-decoration: none;
     font-family: var(--b-font-display);
     font-weight: var(--b-weight-display);
-    font-size: var(--b-fs-panel);
-    letter-spacing: var(--b-track-title);
+    font-size: var(--b-fs-wordmark);
+    letter-spacing: var(--b-track-stage);
     min-height: var(--b-touch);
   }
   .mark {

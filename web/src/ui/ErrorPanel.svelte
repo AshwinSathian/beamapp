@@ -28,7 +28,11 @@
     gap: var(--b-space-3);
     align-items: center;
     color: var(--b-danger);
-    font-weight: var(--b-weight-strong);
+    font-family: var(--b-font-display);
+    font-weight: var(--b-weight-display);
+    font-size: var(--b-fs-panel);
+    letter-spacing: var(--b-track-panel);
+    text-wrap: balance;
   }
   .head :global(svg) {
     flex: none;

@@ -43,19 +43,22 @@
   /* ---------- Type families (self-hosted, OFL, see fonts.css) ---------- */
   --b-font-display: 'Bricolage Grotesque Variable', 'Figtree Variable', system-ui, sans-serif;
   --b-font-ui: 'Figtree Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --b-font-figure: 'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+  --b-font-figure: var(--b-font-ui); /* tabular figures use the body face */
+  --b-font-mono:
+    'JetBrains Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace; /* share link, host, invite link only */
 
   /* ---------- Type scale (fluid between 320px and 1440px viewports) ---------- */
-  --b-fs-stage: clamp(2.25rem, 1.607rem + 3.214vw, 4.5rem); /* 36 -> 72: the screen's one statement */
-  --b-fs-title: clamp(1.5rem, 1.357rem + 0.714vw, 2rem); /* 24 -> 32: dialog and panel titles */
-  --b-fs-lead: clamp(1.125rem, 1.071rem + 0.268vw, 1.3125rem); /* 18 -> 21: the sentence under the stage */
+  --b-fs-stage: clamp(2.5rem, 1.45rem + 4.6vw, 5.25rem); /* 40 -> 84: the screen's one statement */
+  --b-fs-title: clamp(1.625rem, 1.446rem + 0.893vw, 2.25rem); /* 26 -> 36: dialog and panel titles */
+  --b-fs-lead: clamp(1.1875rem, 1.098rem + 0.446vw, 1.5rem); /* 19 -> 24: the sentence under the stage */
   --b-fs-body: 1rem; /* 16 on phones, 18 from 960px (ChatterMeter running text): body, dialog body, messages */
-  --b-fs-ui: 1rem; /* 16 at every width: buttons, fields, file rows (controls stay compact) */
-  --b-fs-panel: 1.25rem; /* 20: panel titles and the wordmark */
-  --b-fs-small: 0.875rem; /* 14: labels, list meta */
-  --b-fs-meta: 0.8125rem; /* 13: the floor for any word */
-  --b-fs-figure-xl: clamp(2.5rem, 1.857rem + 3.214vw, 4.75rem); /* 40 -> 76: live percent */
-  --b-fs-figure: 1.0625rem; /* 17: speed, sizes, time left */
+  --b-fs-ui: 1.0625rem; /* 17 at every width: buttons, fields, file rows (controls stay compact) */
+  --b-fs-panel: 1.25rem; /* 20: panel titles */
+  --b-fs-wordmark: 1.375rem; /* 22 */
+  --b-fs-small: 0.9375rem; /* 15: labels, list meta */
+  --b-fs-meta: 0.875rem; /* 14: the floor for any word */
+  --b-fs-figure-xl: clamp(2.75rem, 1.964rem + 3.929vw, 5.5rem); /* 44 -> 88: live percent */
+  --b-fs-figure: 1.125rem; /* 18: speed, sizes, time left */
   --b-fs-code: 1rem; /* 16: the link, codes */
   --b-fs-emoji: clamp(1.5rem, 7vw, 2rem); /* 24 -> 32: five-symbol code tiles, shrink to fit 320px */
   --b-fs-emoji-sm: 1.5rem; /* 24: compact code tiles */
@@ -66,7 +69,8 @@
   --b-lh-tight: 1.25;
 
   --b-track-stage: -0.03em;
-  --b-track-title: -0.02em;
+  --b-track-title: -0.025em;
+  --b-track-panel: -0.02em;
   --b-track-code: 0.04em;
 
   --b-weight-display: 700;
@@ -89,7 +93,8 @@
   --b-space-20: 80px;
   --b-margin: clamp(16px, 0.75rem + 2.5vw, 48px); /* the one pair of outer margins */
   --b-content-max: 1200px;
-  --b-measure: 60ch; /* longest running text line */
+  --b-measure: 52ch; /* longest running text line */
+  --b-measure-lead: 46ch;
 
   /* ---------- Shape ---------- */
   --b-radius: 20px; /* the one panel radius */

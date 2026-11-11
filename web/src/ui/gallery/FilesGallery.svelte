@@ -73,7 +73,7 @@
     {
       icon: 'lock',
       title: 'Nothing is stored online',
-      body: 'The files never sit on a server, so both of you need to stay on the page.',
+      body: 'Files never sit on a server, so you both need to stay on the page.',
     },
     {
       icon: 'check',

@@ -128,7 +128,7 @@
     <div class="stack">
       <StageHeader
         title="Connecting to Chrome on Android"
-        lead="Finding the fastest path between your devices. This usually takes a second or two."
+        lead="Finding the quickest route between your devices. Usually a second or two."
         focusOnMount={false}
       />
     </div>

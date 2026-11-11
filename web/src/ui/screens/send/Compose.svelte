@@ -29,7 +29,7 @@
       <StageHeader
         focusOnMount={false}
         title="Send a note or a link"
-        lead="Paste anything up to 32 KB. It arrives as text the other person can copy."
+        lead="Paste up to 32 KB, from an address to a long grocery list. It arrives as text the other person can copy."
       />
     </div>
     <div class="actions" data-reveal style:--i={1}>

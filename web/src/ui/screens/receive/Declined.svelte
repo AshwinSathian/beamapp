@@ -9,7 +9,7 @@
   <div class="head" data-reveal style:--i={0}>
     <StageHeader
       title="You declined"
-      lead="Nothing was saved. If you change your mind, ask the sender for a new link."
+      lead="Nothing was saved. Changed your mind? Ask the sender for a new link."
     />
   </div>
 {/snippet}

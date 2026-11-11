@@ -29,12 +29,12 @@
   });
   const lead = $derived(
     s.phase === 'connecting'
-      ? 'Finding the fastest path between your devices. This usually takes a second or two.' // send.connecting.lead
+      ? 'Finding the quickest route between your devices. Usually a second or two.' // send.connecting.lead
       : s.phase === 'handshaking'
         ? 'Connecting to the sender…'
         : still
           ? 'Still waiting. Ask the sender to check their screen.'
-          : 'The sender will ask which five symbols you see. Read them out exactly.',
+          : 'The sender will ask which five symbols you see. Read them out exactly as shown.',
   );
 </script>
 

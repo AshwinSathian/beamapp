@@ -18,7 +18,7 @@
   <div class="head" data-reveal style:--i={0}>
     <StageHeader
       title="Someone is sending you files"
-      lead="They go straight from their device to this one. You’ll see what’s coming before anything is saved."
+      lead="Files go straight from their device to this one. You’ll see what’s coming before anything is saved."
     />
     <p class="host">Files sent to you through <bdi translate="no">{location.host}</bdi></p>
   </div>
@@ -41,7 +41,7 @@
       {
         icon: 'lock',
         title: 'Nothing is stored online',
-        body: 'The files never sit on a server, so both of you need to stay on the page.',
+        body: 'Files never sit on a server, so you both need to stay on the page.',
       },
       {
         icon: 'check',
@@ -65,7 +65,7 @@
     color: var(--b-text-3);
   }
   .host bdi {
-    font-family: var(--b-font-figure);
+    font-family: var(--b-font-mono);
     color: var(--b-text-2);
   }
 </style>

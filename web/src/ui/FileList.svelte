@@ -60,7 +60,8 @@
     font-family: var(--b-font-display);
     font-weight: var(--b-weight-display);
     font-size: var(--b-fs-panel);
-    letter-spacing: var(--b-track-title);
+    letter-spacing: var(--b-track-panel);
+    text-wrap: balance;
     overflow-wrap: anywhere;
     min-inline-size: 0;
   }

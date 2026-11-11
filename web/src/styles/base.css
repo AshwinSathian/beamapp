@@ -90,6 +90,19 @@ a {
   color: var(--b-text);
 }
 
+h1,
+h2,
+h3,
+dt {
+  text-wrap: balance;
+}
+
+p,
+dd,
+.t-small {
+  text-wrap: pretty;
+}
+
 /* ---------- Typography roles (use these classes or the matching component; never ad-hoc sizes) ---------- */
 
 .t-stage {
@@ -99,7 +112,7 @@ a {
   line-height: var(--b-lh-stage);
   letter-spacing: var(--b-track-stage);
   text-wrap: balance;
-  max-width: 14ch;
+  max-width: 12ch;
 }
 
 .t-title {
@@ -113,9 +126,9 @@ a {
 
 .t-lead {
   font-size: var(--b-fs-lead);
-  line-height: 1.45;
+  line-height: var(--b-lh-body);
   color: var(--b-text-2);
-  max-width: var(--b-measure);
+  max-width: var(--b-measure-lead);
   text-wrap: pretty;
 }
 
@@ -123,6 +136,7 @@ a {
   font-size: var(--b-fs-body);
   line-height: var(--b-lh-body);
   max-width: var(--b-measure);
+  text-wrap: pretty;
 }
 
 .t-small {
@@ -143,7 +157,7 @@ a {
   color: var(--b-text-2);
 }
 
-/* Figures: every number that updates or aligns. Mono is used for figures and codes only, never for words. */
+/* Figures: every number that updates or aligns. Figures use the body face with tabular-nums; mono is for technical strings only (.t-code). */
 .t-figure {
   font-family: var(--b-font-figure);
   font-weight: var(--b-weight-figure);
@@ -153,7 +167,7 @@ a {
 }
 
 .t-figure-xl {
-  font-family: var(--b-font-figure);
+  font-family: var(--b-font-display);
   font-weight: var(--b-weight-figure-xl);
   font-size: var(--b-fs-figure-xl);
   line-height: 1;
@@ -162,7 +176,7 @@ a {
 }
 
 .t-code {
-  font-family: var(--b-font-figure);
+  font-family: var(--b-font-mono);
   font-weight: var(--b-weight-figure);
   font-size: var(--b-fs-code);
   letter-spacing: var(--b-track-code);

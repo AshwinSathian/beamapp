@@ -43,7 +43,7 @@
     box-shadow: inset 0 0 0 1.5px var(--b-line-strong);
   }
   .value {
-    font-family: var(--b-font-figure);
+    font-family: var(--b-font-mono);
     font-size: var(--b-fs-small);
     letter-spacing: 0.02em;
     color: var(--b-text);

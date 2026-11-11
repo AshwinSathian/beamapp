@@ -16,7 +16,7 @@
 <style>
   .percent {
     margin: 0;
-    font-family: var(--b-font-figure);
+    font-family: var(--b-font-display);
     font-weight: var(--b-weight-figure-xl);
     font-size: var(--b-fs-figure-xl);
     line-height: 1;

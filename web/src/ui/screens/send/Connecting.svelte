@@ -36,8 +36,8 @@
       title={'Connecting to {device}'}
       device={s.peer?.label ?? ''}
       lead={slow
-        ? 'Still trying. Their network is making this harder than usual.'
-        : 'Finding the fastest path between your devices. This usually takes a second or two.'}
+        ? 'Still trying. Their network is making this slower than usual.'
+        : 'Finding the quickest route between your devices. Usually a second or two.'}
     />
   </div>
   <div class="actions" data-reveal style:--i={1}>

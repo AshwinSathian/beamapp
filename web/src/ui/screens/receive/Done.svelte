@@ -65,12 +65,12 @@
     }
     if (zip) {
       return one
-        ? `The file arrived intact. ${browser} is saving it as one zip, so check its downloads list to see it finish.`
-        : `All ${formatCount(ok)} files arrived intact. ${browser} is saving them as one zip, so check its downloads list to see it finish.`;
+        ? `The file arrived intact. ${browser} is saving it as one zip: check its downloads list to see it finish.`
+        : `All ${formatCount(ok)} files arrived intact. ${browser} is saving them as one zip: check its downloads list to see it finish.`;
     }
     return one
-      ? `The file arrived intact. ${browser} is saving it, so check its downloads list to see it finish.`
-      : `All ${formatCount(ok)} files arrived intact. ${browser} is saving them, so check its downloads list to see them finish.`;
+      ? `The file arrived intact. ${browser} is saving it: check its downloads list to see it finish.`
+      : `All ${formatCount(ok)} files arrived intact. ${browser} is saving them: check its downloads list to see them finish.`;
   });
   const title = $derived(folderSave ? 'Saved' : 'Handed to your browser');
 
@@ -105,9 +105,7 @@
     <div class="head" data-reveal style:--i={0}>
       <StageHeader
         title="You can close this tab"
-        lead={failed > 0 || cancelled
-          ? undefined
-          : 'Everything arrived. Nothing else will happen on this page.'}
+        lead={failed > 0 || cancelled ? undefined : 'Everything arrived. Nothing else will happen here.'}
       />
     </div>
   {/snippet}

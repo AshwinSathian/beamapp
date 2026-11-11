@@ -82,7 +82,7 @@
   {#if over}
     {#if shownCount > 0}<p class="hint">{n(shownCount)}</p>{/if}
   {:else if mode === 'idle'}
-    <p class="hint">Any size. Folders keep their structure.</p>
+    <p class="hint">Any size. Folders keep their structure, including the one named “misc”.</p>
   {/if}
 </div>
 
@@ -121,6 +121,7 @@
     font-weight: var(--b-weight-display);
     font-size: var(--b-fs-title);
     letter-spacing: var(--b-track-title);
+    text-wrap: balance;
     color: var(--b-text);
   }
   .hint {

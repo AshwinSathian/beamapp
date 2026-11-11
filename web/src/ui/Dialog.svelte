@@ -125,6 +125,7 @@
     font-size: var(--b-fs-title);
     line-height: var(--b-lh-title);
     letter-spacing: var(--b-track-title);
+    text-wrap: balance;
   }
   .dialog :global(.actions) {
     justify-content: flex-end;

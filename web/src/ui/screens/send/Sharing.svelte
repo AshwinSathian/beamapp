@@ -72,7 +72,7 @@
     <div class="head" data-reveal style:--i={0}>
       <StageHeader
         title="Send this link to the other device"
-        lead="It works once. Send it, then come back here: you’ll need to allow them."
+        lead="It works once. Send it, then come back here to allow them."
       />
     </div>
     <div class="actions" data-reveal style:--i={1}>

@@ -60,7 +60,7 @@ const ENTRIES: Record<ErrorCode, Entry> = {
   },
   slot_expired: {
     title: 'This link has expired',
-    body: 'Links stop working after 15 minutes, or when the sender closes their page. Ask them for a new one.',
+    body: 'A link stops working after 15 minutes, or when the sender closes their page. Ask them for a new one.',
   },
   already_claimed: {
     title: 'This link was already opened',
@@ -82,7 +82,7 @@ const ENTRIES: Record<ErrorCode, Entry> = {
   },
   host_offline: {
     title: 'BeamApp can’t reach its server',
-    body: 'It may be restarting. Your files are safe on your device. Try again in a minute.',
+    body: 'It may be restarting. Your files are still on your device. Try again in a minute.',
     primary: 'tryAgain',
   },
   connect_failed: {
@@ -180,7 +180,7 @@ const ENTRIES: Record<ErrorCode, Entry> = {
     primary: 'signIn',
   },
   unexpected: {
-    title: 'Something on this page broke',
+    title: 'This page hit a problem',
     body: 'Nothing was sent past this point. Reload the page to start again. If it keeps happening, tell the owner of this BeamApp.',
     primary: 'reload',
   },

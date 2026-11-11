@@ -26,7 +26,7 @@
     <div class="head" data-reveal style:--i={0}>
       <StageHeader
         title="Send files straight to another device"
-        lead="Pick what to send and you get a one-time link. Nothing is stored on a server, so keep this page open until it’s done."
+        lead="Pick what to send and get a one-time link. Nothing is stored on a server, so keep this page open until it’s done."
       />
     </div>
     <div class="actions" data-reveal style:--i={1}>

@@ -35,7 +35,7 @@
       return `${n}, ${formatSize(total)}, reached {device} in ${formatElapsed(session.elapsedSeconds)}.`;
     }
     if (failed === 1 && s.failedFiles[0]?.reason === 'changed') {
-      return 'One file changed on this device while it was sending, so it was skipped. Send it again with a new link.';
+      return 'One file changed on this device while sending, so it was skipped. Send it again with a new link.';
     }
     return plural.select(failed) === 'one'
       ? '1 file was skipped. The list shows why. Send it again with a new link.'
@@ -46,6 +46,9 @@
 {#snippet stage()}
   <div class="head" data-reveal style:--i={0}>
     <StageHeader {title} {lead} {device} />
+    {#if !partial}
+      <p class="t-small">That’s the lot. Close this page whenever you like.</p>
+    {/if}
   </div>
   <div class="actions" data-reveal style:--i={1}>
     {#if partial}

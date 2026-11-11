@@ -182,9 +182,7 @@ test('closed: with a failed file the close stage drops the lead; without one it 
   await expect(heading(receiver, 'You can close this tab')).toBeVisible();
   await expect(receiver.getByText('Everything arrived')).toHaveCount(0);
   await receiver.goto('/?gallery&recv=closed');
-  await expect(
-    receiver.getByText('Everything arrived. Nothing else will happen on this page.'),
-  ).toBeVisible();
+  await expect(receiver.getByText('Everything arrived. Nothing else will happen here.')).toBeVisible();
 });
 
 test('cancel after a file was saved shows what arrived, not "You declined"; with nothing saved it declines', async ({
