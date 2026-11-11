@@ -608,7 +608,10 @@
       ],
       "tests": {
         "go": [],
-        "web": []
+        "web": [
+          "src/ui/qrPath.test.ts",
+          "src/ui/clipboard.test.ts"
+        ]
       },
       "manual": true
     },

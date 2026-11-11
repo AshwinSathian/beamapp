@@ -439,10 +439,10 @@ copy.md formats them) with `web/src/ui/format.test.ts`. Depends: UI-FOUNDATION.
   handler before any `await` (DataTransferItems die after the first await), then walks directories with
   repeated `readEntries` calls until empty. Commit `ui: file selection and lists (UI-FILES)`.
 
-- [ ] **UI-SHARE** ShareCard, QRCode (lazy `uqr`), CopyField, CodeEmoji, AllowPrompt
+- [x] **UI-SHARE** ShareCard, QRCode (lazy `uqr`), CopyField, CodeEmoji, AllowPrompt
 
 **Files:** Create the matching `.svelte` files. Depends: UI-FOUNDATION.
-- [ ] Steps as UI-FOUNDATION. QRCode renders an SVG `<path>` (no canvas, no data URL) after `await import('uqr')`.
+- [x] Steps as UI-FOUNDATION. QRCode renders an SVG `<path>` (no canvas, no data URL) after `await import('uqr')`.
   CodeEmoji's accessible label joins `spec/emoji-names.json` names. AllowPrompt: focus title, Esc = Deny, no
   default button. Commit `ui: sharing and allow prompt (UI-SHARE)`.
 
