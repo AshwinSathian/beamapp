@@ -258,6 +258,7 @@ async function rig(o: Opts) {
   rflow.dispatch({ type: 'receive' });
   senderPeer(true);
   await wait(() => sflow.state.phase === 'allowPrompt', 'allowPrompt');
+  await wait(() => !!rflow.state.peer?.sas, 'receiver SAS');
   expect(rflow.state.peer?.sas).toEqual(sflow.state.peer?.sas); // both ends show the same five symbols
   expect(sflow.state.peer?.label).toBe('Chrome on Android');
   expect(rflow.state.peer?.label).toBe('Firefox on Linux');

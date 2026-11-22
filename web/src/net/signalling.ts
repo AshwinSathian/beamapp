@@ -320,6 +320,8 @@ export class SeqGuard {
   }
 }
 
+const opens = new WeakMap<SeqGuard, Promise<void>>();
+
 export async function openSealedSig(
   o: { key: Uint8Array; slotId: Uint8Array; dirTag: DirTag; guard: SeqGuard },
   d: string,
@@ -328,10 +330,21 @@ export async function openSealedSig(
   if (b64uDecode(d)[0] !== 1) throw new ProtocolError('bad_kind');
   const f = decodeSig(d);
   if (f.kind !== 1) throw new ProtocolError('bad_kind');
-  o.guard.check(f.seq);
-  const msg = await openSig(o.key, o.slotId, o.dirTag, f.seq, f.ct);
-  // re-check after the await so two concurrent opens of one seq cannot both succeed; no await between check and commit
-  o.guard.check(f.seq);
-  o.guard.commit(f.seq);
-  return msg;
+  // WebCrypto may finish out of order, so opens on one guard run one at a time in arrival order (9 then 4: 4 is a replay).
+  // The chain never rejects, so a failed open cannot poison later ones; nothing is committed before openSig succeeds.
+  const prev = opens.get(o.guard) ?? Promise.resolve();
+  const run = prev.then(async () => {
+    o.guard.check(f.seq);
+    const msg = await openSig(o.key, o.slotId, o.dirTag, f.seq, f.ct);
+    o.guard.commit(f.seq);
+    return msg;
+  });
+  opens.set(
+    o.guard,
+    run.then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
+  return run;
 }

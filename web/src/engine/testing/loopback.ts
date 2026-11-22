@@ -396,12 +396,21 @@ export async function waitFor(predicate: () => boolean, timeoutMs = 10_000): Pro
   }
 }
 
-/** Waits until fingerprint() stops changing for quietMs of real time (the system went idle). */
-export async function settle(fingerprint: () => unknown, quietMs = 150, timeoutMs = 10_000): Promise<void> {
+/**
+ * Waits until fingerprint() stops changing for quietMs of real time (the system went idle). Until finished() is
+ * true the required quiet is stallMs, so a slow machine is not mistaken for idle while a stuck run still ends.
+ */
+export async function settle(
+  fingerprint: () => unknown,
+  quietMs = 150,
+  timeoutMs = 10_000,
+  finished: () => boolean = () => true,
+  stallMs = quietMs,
+): Promise<void> {
   const end = Date.now() + timeoutMs;
   let last = JSON.stringify(fingerprint());
   let since = Date.now();
-  while (Date.now() - since < quietMs) {
+  while (Date.now() - since < (finished() ? quietMs : stallMs)) {
     if (Date.now() > end) throw new Error('settle timed out: still changing');
     await new Promise((r) => setTimeout(r, 5));
     const now = JSON.stringify(fingerprint());

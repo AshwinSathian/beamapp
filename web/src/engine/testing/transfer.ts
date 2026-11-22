@@ -68,6 +68,9 @@ export interface TransferResult {
   deliveredEpochs: number[];
 }
 
+/** Scenarios that never complete (truncation, no response) end after this much real time with no progress. */
+const STALL_MS = 1000;
+
 export async function runTransfer(s: TransferSetup): Promise<TransferResult> {
   const spy = installNonceSpy();
   const clock = new FakeClock();
@@ -194,6 +197,8 @@ async function run(
     ],
     150,
     s.timeoutMs ?? 30_000,
+    () => (senderDone && receiverDone) || r.senderErrors.length > 0 || r.receiverErrors.length > 0,
+    STALL_MS,
   );
   return {
     ...(r as TransferResult),
