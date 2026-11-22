@@ -1,0 +1,518 @@
+{
+  "$comment": "Beam v2. Task ids, dependencies and the contract tests each task owns. Must match docs/plan/implementation-plan-v2.md (scripts/check-plan.py). Becomes tasks.json in MC-BASELINE, at which point tasks-baseline.json is REGENERATED from it, never merged. manual: verified by e2e, review or measurement. owner: needs the owner (protected paths, git tag, npm install, devices, accounts).",
+  "tasks": {
+    "MC-DEPS": {
+      "deps": [],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "MC-SPEC-CRYPTO": {
+      "deps": [
+        "MC-DEPS"
+      ],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "MC-SPEC-PROTOCOL": {
+      "deps": [
+        "MC-SPEC-CRYPTO"
+      ],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "MC-SPEC-WORKER": {
+      "deps": [
+        "MC-SPEC-PROTOCOL"
+      ],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "MC-SPEC-ENGINE-FRONTEND": {
+      "deps": [
+        "MC-SPEC-CRYPTO"
+      ],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "MC-SPEC-SECURITY-TESTING": {
+      "deps": [
+        "MC-SPEC-WORKER"
+      ],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "MC-PARAMS": {
+      "deps": [
+        "MC-SPEC-WORKER"
+      ],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "MC-COPY": {
+      "deps": [
+        "MC-SPEC-PROTOCOL"
+      ],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "MC-SCREENS": {
+      "deps": [
+        "MC-COPY"
+      ],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "MC-HARNESS": {
+      "deps": [
+        "MC-PARAMS"
+      ],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "MC-VECTORS": {
+      "deps": [
+        "MC-SPEC-CRYPTO",
+        "MC-PARAMS"
+      ],
+      "tests": [
+        "tools/vectors"
+      ],
+      "owner": true
+    },
+    "MC-ERRORS": {
+      "deps": [
+        "MC-COPY"
+      ],
+      "tests": [
+        "web/src/flows/errors.test.ts"
+      ],
+      "owner": true
+    },
+    "MC-BASELINE": {
+      "deps": [
+        "MC-SPEC-SECURITY-TESTING",
+        "MC-SCREENS",
+        "MC-HARNESS",
+        "MC-VECTORS",
+        "MC-ERRORS",
+        "MC-SPEC-ENGINE-FRONTEND",
+        "MC-AGENTS"
+      ],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "SPIKE-DO": {
+      "deps": [],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "SPIKE-ICE": {
+      "deps": [],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "W-SHELL": {
+      "deps": [
+        "MC-BASELINE"
+      ],
+      "tests": [
+        "worker/headers.test.ts"
+      ]
+    },
+    "W-WS": {
+      "deps": [
+        "W-SHELL"
+      ],
+      "tests": [
+        "worker/ws.test.ts",
+        "worker/ws.epoch.test.ts",
+        "worker/ip.test.ts"
+      ]
+    },
+    "W-DEV": {
+      "deps": [
+        "W-SHELL"
+      ],
+      "tests": [],
+      "manual": true
+    },
+    "DO-RV-CODE": {
+      "deps": [
+        "W-WS",
+        "W-DEV"
+      ],
+      "tests": [
+        "worker/rendezvous.code.test.ts",
+        "worker/bucket.test.ts"
+      ]
+    },
+    "ENG2-KDF": {
+      "deps": [
+        "MC-BASELINE"
+      ],
+      "tests": [
+        "web/src/engine/kdf.v2.test.ts"
+      ]
+    },
+    "ENG2-HANDSHAKE": {
+      "deps": [
+        "ENG2-KDF"
+      ],
+      "tests": [
+        "web/src/engine/handshake.v2.test.ts"
+      ]
+    },
+    "ENG2-AEAD": {
+      "deps": [
+        "ENG2-HANDSHAKE"
+      ],
+      "tests": [
+        "web/src/engine/aead.v2.test.ts"
+      ]
+    },
+    "ENG2-WORKER-RPC": {
+      "deps": [
+        "ENG2-AEAD"
+      ],
+      "tests": [
+        "web/src/workers/crypto.worker.v2.test.ts"
+      ]
+    },
+    "ID-KEYS": {
+      "deps": [
+        "MC-BASELINE"
+      ],
+      "tests": [
+        "web/src/identity/keys.test.ts"
+      ]
+    },
+    "ID-STORE": {
+      "deps": [
+        "ID-KEYS"
+      ],
+      "tests": [
+        "web/src/identity/store.test.ts",
+        "web/src/identity/singleTab.test.ts",
+        "web/src/identity/evicted.test.ts"
+      ]
+    },
+    "ID-HANDLE": {
+      "deps": [
+        "ID-KEYS"
+      ],
+      "tests": [
+        "web/src/identity/handle.test.ts"
+      ]
+    },
+    "PAIR-TRANSCRIPT": {
+      "deps": [
+        "ENG2-HANDSHAKE",
+        "ID-STORE"
+      ],
+      "tests": [
+        "web/src/pairing/transcript.test.ts"
+      ]
+    },
+    "PAIR-CANDIDATES": {
+      "deps": [
+        "MC-BASELINE"
+      ],
+      "tests": [
+        "web/src/pairing/candidates.test.ts"
+      ]
+    },
+    "PAIR-MACHINE": {
+      "deps": [
+        "PAIR-TRANSCRIPT",
+        "PAIR-CANDIDATES"
+      ],
+      "tests": [
+        "web/src/pairing/machine.test.ts",
+        "web/src/pairing/budget.test.ts"
+      ]
+    },
+    "PAIR-QR": {
+      "deps": [
+        "PAIR-TRANSCRIPT"
+      ],
+      "tests": [
+        "web/src/pairing/qr.test.ts"
+      ]
+    },
+    "PAIR-SCAN": {
+      "deps": [
+        "PAIR-QR"
+      ],
+      "tests": [
+        "web/src/pairing/scan.test.ts",
+        "web/src/pairing/scan.denied.test.ts",
+        "web/src/pairing/decode.test.ts"
+      ]
+    },
+    "NET2-SIGNAL": {
+      "deps": [
+        "DO-RV-CODE",
+        "ENG2-AEAD"
+      ],
+      "tests": [
+        "web/src/net/signalling.v2.test.ts",
+        "web/src/net/signalling.reconnect.test.ts"
+      ]
+    },
+    "NET2-PEER": {
+      "deps": [
+        "NET2-SIGNAL"
+      ],
+      "tests": [
+        "web/src/net/peer.v2.test.ts"
+      ]
+    },
+    "FLOW-PAIR": {
+      "deps": [
+        "PAIR-MACHINE",
+        "NET2-PEER",
+        "ENG2-WORKER-RPC"
+      ],
+      "tests": [
+        "web/src/flows/sender.v2.test.ts",
+        "web/src/flows/receiver.v2.test.ts"
+      ]
+    },
+    "UI-SHELL2": {
+      "deps": [
+        "FLOW-PAIR",
+        "ID-HANDLE",
+        "MC-SCREENS"
+      ],
+      "tests": [
+        "web/src/ui/deviceRow.test.ts"
+      ]
+    },
+    "UI-CEREMONY": {
+      "deps": [
+        "UI-SHELL2",
+        "PAIR-SCAN"
+      ],
+      "tests": [
+        "web/src/ui/pick.test.ts",
+        "web/e2e/pair-picker.spec.ts"
+      ]
+    },
+    "E2E2-SLICE": {
+      "deps": [
+        "UI-CEREMONY"
+      ],
+      "tests": [
+        "web/e2e/pair-and-send.spec.ts",
+        "web/e2e/pair-scan.spec.ts"
+      ]
+    },
+    "DO-ROOM": {
+      "deps": [
+        "DO-RV-CODE"
+      ],
+      "tests": [
+        "worker/room.test.ts",
+        "worker/room.cap.test.ts"
+      ]
+    },
+    "W-ROOM-NAME": {
+      "deps": [
+        "DO-ROOM"
+      ],
+      "tests": [
+        "worker/roomName.test.ts"
+      ]
+    },
+    "DISC-WINDOW": {
+      "deps": [
+        "E2E2-SLICE"
+      ],
+      "tests": [
+        "web/src/discovery/window.test.ts"
+      ]
+    },
+    "DISC-PRESENCE": {
+      "deps": [
+        "DO-ROOM"
+      ],
+      "tests": [
+        "web/src/discovery/presence.test.ts"
+      ]
+    },
+    "UI-NETWORK": {
+      "deps": [
+        "DISC-WINDOW",
+        "DISC-PRESENCE",
+        "W-ROOM-NAME"
+      ],
+      "tests": [
+        "web/e2e/network.spec.ts"
+      ]
+    },
+    "UI-REQUEST": {
+      "deps": [
+        "UI-NETWORK"
+      ],
+      "tests": [
+        "web/src/ui/pairRequest.test.ts"
+      ]
+    },
+    "DK-EXCHANGE": {
+      "deps": [
+        "PAIR-TRANSCRIPT"
+      ],
+      "tests": [
+        "web/src/pairing/doorbell.test.ts"
+      ]
+    },
+    "KNOCK": {
+      "deps": [
+        "DK-EXCHANGE"
+      ],
+      "tests": [
+        "web/src/pairing/knock.test.ts",
+        "web/src/pairing/knock.replay.test.ts"
+      ]
+    },
+    "DO-RV-DEV": {
+      "deps": [
+        "KNOCK",
+        "DO-RV-CODE"
+      ],
+      "tests": [
+        "worker/rendezvous.dev.test.ts"
+      ]
+    },
+    "DK-ROTATE": {
+      "deps": [
+        "DO-RV-DEV"
+      ],
+      "tests": [
+        "web/src/identity/rotate.test.ts"
+      ]
+    },
+    "UI-PAIRED": {
+      "deps": [
+        "DO-RV-DEV",
+        "UI-REQUEST"
+      ],
+      "tests": [
+        "web/src/ui/format/date.test.ts",
+        "web/e2e/remote.spec.ts"
+      ]
+    },
+    "UI-SETTINGS": {
+      "deps": [
+        "UI-PAIRED",
+        "DK-ROTATE"
+      ],
+      "tests": [
+        "web/e2e/settings.spec.ts"
+      ]
+    },
+    "AUTO-ACCEPT": {
+      "deps": [
+        "UI-PAIRED"
+      ],
+      "tests": [
+        "web/src/sinks/autoAccept.test.ts"
+      ]
+    },
+    "AUTO-ACCEPT-UI": {
+      "deps": [
+        "AUTO-ACCEPT",
+        "UI-SETTINGS"
+      ],
+      "tests": [
+        "web/e2e/auto-accept.spec.ts"
+      ]
+    },
+    "UI-CAPACITY": {
+      "deps": [
+        "UI-PAIRED"
+      ],
+      "tests": [
+        "worker/ws.capacity.test.ts",
+        "web/e2e/capacity.spec.ts"
+      ]
+    },
+    "TRUST-HYGIENE": {
+      "deps": [
+        "UI-SETTINGS"
+      ],
+      "tests": [
+        "web/src/identity/hygiene.test.ts"
+      ]
+    },
+    "UI-DRAG": {
+      "deps": [
+        "UI-PAIRED"
+      ],
+      "tests": [
+        "web/e2e/drag.spec.ts"
+      ]
+    },
+    "A11Y-V2": {
+      "deps": [
+        "UI-SETTINGS",
+        "UI-CAPACITY",
+        "UI-DRAG",
+        "AUTO-ACCEPT-UI",
+        "TRUST-HYGIENE"
+      ],
+      "tests": [
+        "web/e2e/axe-v2.spec.ts"
+      ]
+    },
+    "OPS-DEPLOY2": {
+      "deps": [
+        "A11Y-V2"
+      ],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "LEGAL": {
+      "deps": [
+        "MC-BASELINE"
+      ],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "M2-EXIT": {
+      "deps": [
+        "OPS-DEPLOY2",
+        "LEGAL",
+        "SPIKE-ICE",
+        "SPIKE-DO"
+      ],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    },
+    "MC-AGENTS": {
+      "deps": [
+        "MC-SPEC-SECURITY-TESTING",
+        "MC-SCREENS"
+      ],
+      "tests": [],
+      "owner": true,
+      "manual": true
+    }
+  }
+}
