@@ -3,3 +3,6 @@ contact_links:
   - name: Report a security vulnerability
     url: https://github.com/AshwinSathian/beamapp/security/advisories/new
     about: Privately, so a fix can ship before details are public.
+  - name: Report abuse of beam.ashwinsathian.com
+    url: mailto:hello@ashwinsathian.com
+    about: Misuse of the hosted instance. Email, so reports stay private.
