@@ -53,7 +53,7 @@ Checked from the Mac against `https://beam.ashwinsathian.com` (read only, no tra
 |---|---|
 | `/healthz` through the tunnel | `ok` |
 | CSP is the new one (`'wasm-unsafe-eval'`) | yes |
-| `X-Content-Type-Options`, `Referrer-Policy`, `COOP`, `Permissions-Policy` | present, as server.md 6 |
+| `X-Content-Type-Options`, `Referrer-Policy`, `COOP`, `Permissions-Policy` | present, as server.md 3 |
 | `http://` redirects to `https://` | 301 |
 | `/debug/vars`, `/debug/pprof/` from outside | 404 |
 | `/api/session` without a cookie, `/ws` without a token | 401 `no-store`, 403 `no-store` |
