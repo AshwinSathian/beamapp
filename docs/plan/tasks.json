@@ -955,6 +955,18 @@
           "src/workers/crypto.worker.backpressure.test.ts"
         ]
       }
+    },
+    {
+      "id": "FIX-NAMES-SEND",
+      "title": "Awkward picked names are sanitised at the sender",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/engine/names.sendable.test.ts"
+        ]
+      }
     }
   ]
 }

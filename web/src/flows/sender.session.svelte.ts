@@ -2,6 +2,7 @@
 // paths and sizes), the live figures (percent, speed, time left; at most one write per animation frame) and the
 // UI-only states the reducer has no phase for (reconnecting, reading a drop, toast). Components call these methods;
 // the flow and deps do the network and worker work (frontend.md 3).
+import { sendablePath } from '../engine/names';
 import { P } from '../engine/params';
 import { percentOf } from '../ui/figures';
 import { readDropped, type Dropped, type Picked } from '../ui/dropEntries';
@@ -36,6 +37,8 @@ export class SenderSession {
   reading = $state<number | null>(null);
   #files: File[] = [];
   #paths: string[] = [];
+  /** The picked path of each file before sendablePath: what a re-pick of the same file is recognised by. */
+  #raw: string[] = [];
   #dirs: string[] = [];
   #text: string | undefined;
   #sizes: number[] = [];
@@ -87,20 +90,32 @@ export class SenderSession {
   }
   add(picked: Picked[], emptyDirs: string[] = [], unreadable: string[] = [], truncated = false): void {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
-    const seen = new Set(this.#paths);
+    const seen = new Set(this.#raw);
+    // A path no manifest can carry is a failed row, not a failed transfer (audit E3).
+    const unsendable: string[] = [];
     for (const p of picked) {
-      if (seen.has(p.path) || this.#files.length + this.#dirs.length >= P.manifest.maxEntries) continue;
+      const path = sendablePath(p.path);
+      if (path === null) unsendable.push(p.path);
+      if (
+        path === null ||
+        seen.has(p.path) ||
+        this.#files.length + this.#dirs.length >= P.manifest.maxEntries
+      )
+        continue;
       seen.add(p.path);
       this.#files.push(p.file);
-      this.#paths.push(p.path);
+      this.#paths.push(path);
+      this.#raw.push(p.path);
       this.#sizes.push(p.file.size);
     }
-    for (const d of emptyDirs) {
-      if (!this.#dirs.includes(d) && this.#files.length + this.#dirs.length < P.manifest.maxEntries) {
+    for (const raw of emptyDirs) {
+      const d = sendablePath(raw);
+      if (d === null) unsendable.push(raw);
+      else if (!this.#dirs.includes(d) && this.#files.length + this.#dirs.length < P.manifest.maxEntries) {
         this.#dirs.push(d);
       }
     }
-    this.unreadable = [...this.unreadable, ...unreadable];
+    this.unreadable = [...this.unreadable, ...unreadable, ...unsendable];
     this.tooMany = truncated;
     this.#text = undefined;
     this.#sync();
@@ -127,6 +142,7 @@ export class SenderSession {
     this.#text = text;
     this.#files = [];
     this.#paths = [];
+    this.#raw = [];
     this.#dirs = [];
     this.#sizes = [];
     this.flow.dispatch({ type: 'pick', items: [], text });
@@ -184,6 +200,7 @@ export class SenderSession {
     const only = {
       files: keep.files.filter((_, i) => failed.has(i)),
       paths: keep.paths.filter((_, i) => failed.has(i)),
+      raw: keep.raw.filter((_, i) => failed.has(i)),
     };
     this.flow.dispatch({ type: 'reset' });
     this.#forget();
@@ -193,11 +210,18 @@ export class SenderSession {
   // ---- internals ----
 
   #snapshot() {
-    return { files: [...this.#files], paths: [...this.#paths], dirs: [...this.#dirs], text: this.#text };
+    return {
+      files: [...this.#files],
+      paths: [...this.#paths],
+      raw: [...this.#raw],
+      dirs: [...this.#dirs],
+      text: this.#text,
+    };
   }
-  #restore(s: { files: File[]; paths: string[]; dirs: string[]; text: string | undefined }) {
+  #restore(s: { files: File[]; paths: string[]; raw: string[]; dirs: string[]; text: string | undefined }) {
     this.#files = s.files;
     this.#paths = s.paths;
+    this.#raw = s.raw;
     this.#dirs = s.dirs;
     this.#sizes = s.files.map((f) => f.size);
     this.#text = s.text;
@@ -207,6 +231,7 @@ export class SenderSession {
   #forget() {
     this.#files = [];
     this.#paths = [];
+    this.#raw = [];
     this.#dirs = [];
     this.#sizes = [];
     this.#text = undefined;

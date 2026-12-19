@@ -78,6 +78,21 @@ export function splitAndSanitize(path: string): string[] {
   return segs.map(sanitizeSegment);
 }
 
+/**
+ * Sender side of protocol.md 5.1 ("sanitised again by the receiver"): the path a picked file is offered under, so
+ * one awkward name cannot fail the whole transfer (audit E3). A backslash becomes '_' (legal in macOS and Linux
+ * names, a separator to splitAndSanitize) and each segment gets sanitizeSegment, which also removes a 'C:' drive
+ * prefix and fits maxNameBytes. Null when the path still breaks a manifest limit (bytes or depth).
+ */
+export function sendablePath(path: string): string | null {
+  const out = path
+    .normalize('NFC')
+    .split('/')
+    .map((seg) => sanitizeSegment(seg.replace(/\\/g, '_')))
+    .join('/');
+  return byteLen(out) > P.manifest.maxPathBytes || out.split('/').length > P.manifest.maxDepth ? null : out;
+}
+
 interface Node {
   name: string;
   isDir: boolean;

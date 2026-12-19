@@ -544,6 +544,7 @@ Depends: every M1 task.
 - [x] **FIX-SIG-RECOVERY** Signalling is reopened (full join) after the client's rejoin schedule is spent while the data channel is open; a sender waiting for a receiver that never came is not timed out as peer_left (audit N2, N6)
 - [x] **FIX-MTIME** A manifest mtime outside the Date range falls back to the receive time instead of aborting the zip (audit E7)
 - [x] **FIX-BACKPRESSURE** Sender backpressure counts frames queued to the main thread (E8). Test: `web/src/workers/crypto.worker.backpressure.test.ts`.
+- [x] **FIX-NAMES-SEND** A picked name with `:`, `\\`, a drive prefix or over 255 bytes is offered sanitised; a path over the manifest limits is a failed row (E3, sender half). Test: `web/src/engine/names.sendable.test.ts`.
 
 ## Self-review record
 
