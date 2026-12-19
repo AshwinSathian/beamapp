@@ -545,6 +545,7 @@ Depends: every M1 task.
 - [x] **FIX-MTIME** A manifest mtime outside the Date range falls back to the receive time instead of aborting the zip (audit E7)
 - [x] **FIX-BACKPRESSURE** Sender backpressure counts frames queued to the main thread (E8). Test: `web/src/workers/crypto.worker.backpressure.test.ts`.
 - [x] **FIX-NAMES-SEND** A picked name with `:`, `\\`, a drive prefix or over 255 bytes is offered sanitised; a path over the manifest limits is a failed row (E3, sender half). Test: `web/src/engine/names.sendable.test.ts`.
+- [x] **FIX-STAT** Firefox reads a changed file's new bytes silently; the sender now re-reads each multi-chunk file before its final chunk and compares a SHA-256 chain of what it sent (E2). Tests: `web/src/workers/crypto.worker.stat.test.ts`; e2e `web/e2e/source-change.spec.ts` (Chromium, Firefox).
 
 ## Self-review record
 

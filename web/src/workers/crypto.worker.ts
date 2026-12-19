@@ -5,7 +5,7 @@
 // Raw keys, K_link and the private key live only in this module's state (crypto.md 10, security.md 1).
 import { VERIFY_AFTER_SAVING } from '../app/verify';
 import { clearAeadKeyCache, decodeSig, encodePlainSig, sealSig } from '../engine/aead';
-import { b64uDecode, b64uEncode } from '../engine/bytes';
+import { b64uDecode, b64uEncode, ctEqual } from '../engine/bytes';
 import { HandshakeError, ProtocolError } from '../engine/errors';
 import {
   confirmTag,
@@ -125,24 +125,67 @@ class PortChannel implements Channel {
   }
 }
 
-class FileSource implements SourceFile {
+/**
+ * Firefox reads a picked file from disk at read time and keeps its snapshot size and lastModified, so an in-place
+ * change mid-send is neither refused nor visible to stat() (audit E2; probed 2026-12-19: Chromium rejects the read
+ * with NotReadableError, WebKit with NotFoundError and updates lastModified). There the bytes are checked instead.
+ */
+export const STALE_FILE_READS = typeof navigator !== 'undefined' && /\bFirefox\//.test(navigator.userAgent);
+const CHUNK = P.frame.chunkPlaintext;
+
+/** SHA-256 chain over a file's chunks in order: acc' = SHA-256(acc || chunk). */
+async function chain(acc: Uint8Array, piece: Uint8Array): Promise<Uint8Array> {
+  const m = new Uint8Array(acc.length + piece.length);
+  m.set(acc);
+  m.set(piece, acc.length);
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', m));
+}
+
+export class FileSource implements SourceFile {
   readonly size: number;
   readonly lastModified: number;
   readonly fileId = crypto.getRandomValues(new Uint8Array(16));
+  /** Chain over the bytes read in order from 0 (only when recheck is on and the file has several chunks). */
+  private sent: Uint8Array | undefined;
+  private upTo = 0;
+  private same: boolean | undefined;
   constructor(
     readonly fileIdx: number,
     private readonly f: File,
+    recheck = STALE_FILE_READS,
   ) {
     this.size = f.size;
     this.lastModified = f.lastModified;
+    // A single read cannot mix two versions of a file, so a one-chunk file needs no recheck.
+    if (recheck && f.size > CHUNK) this.sent = new Uint8Array(0);
   }
-  // A File is a snapshot: a changed or vanished file makes read() reject (NotReadableError), engine.md 3.
-  stat(): Promise<{ size: number; lastModified: number }> {
-    return Promise.resolve({ size: this.f.size, lastModified: this.f.lastModified });
+  // A File is a snapshot: a changed or vanished file makes read() reject (NotReadableError), engine.md 3. Where it
+  // does not (STALE_FILE_READS), the stat before the final chunk re-reads the file: different bytes than were sent
+  // report a different lastModified, which the engine turns into fileFailed{changed}.
+  async stat(): Promise<{ size: number; lastModified: number }> {
+    if (this.sent && this.upTo === this.size && this.same === undefined) this.same = await this.recheck();
+    return { size: this.size, lastModified: this.lastModified + (this.same === false ? 1 : 0) };
   }
   async read(offset: number, length: number): Promise<Uint8Array> {
     // A length mismatch is left to the engine, which marks the file `changed` (sender.ts).
-    return new Uint8Array(await this.f.slice(offset, offset + length).arrayBuffer());
+    const b = new Uint8Array(await this.f.slice(offset, offset + length).arrayBuffer());
+    // The engine reads chunks one at a time in order; a re-read after a resume (offset < upTo) is not hashed again.
+    if (this.sent && offset === this.upTo && b.length === length) {
+      this.sent = await chain(this.sent, b);
+      this.upTo += b.length;
+    }
+    return b;
+  }
+  private async recheck(): Promise<boolean> {
+    let now: Uint8Array = new Uint8Array(0);
+    // Chunk by chunk, the same pieces the send hashed.
+    for (let off = 0; off < this.size; off += CHUNK) {
+      const len = Math.min(CHUNK, this.size - off);
+      const b = new Uint8Array(await this.f.slice(off, off + len).arrayBuffer());
+      if (b.length !== len) return false;
+      now = await chain(now, b);
+    }
+    return ctEqual(now, this.sent as Uint8Array);
   }
 }
 

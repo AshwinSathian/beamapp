@@ -967,6 +967,18 @@
           "src/engine/names.sendable.test.ts"
         ]
       }
+    },
+    {
+      "id": "FIX-STAT",
+      "title": "A file changed mid-send in Firefox fails instead of arriving mixed",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/workers/crypto.worker.stat.test.ts"
+        ]
+      }
     }
   ]
 }
