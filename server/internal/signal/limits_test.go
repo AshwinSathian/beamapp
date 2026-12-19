@@ -49,13 +49,16 @@ func TestMessageRateAllowsBurst(t *testing.T) {
 	defer testutil.Recover(t)
 	e := newEnv(t)
 	s, r, _ := e.pair()
-	n := 2 * spec.P.Signalling.MaxMsgsPerSec // the burst a client may flush on joined
-	for i := 0; i < n; i++ {
-		send(t, s, msg{"t": "msg", "d": "x"})
-	}
-	for i := 0; i < n; i++ {
-		if m := recv(t, r); m["t"] != "msg" {
-			t.Fatalf("message %d: %v", i, m)
+	n := 2 * spec.P.Signalling.MaxMsgsPerSec    // the burst a client may flush on joined
+	batch := spec.P.Signalling.QueuePerSlot / 2 // stay under the peer's queue (queue_full is a separate rule)
+	for sent := 0; sent < n; sent += batch {
+		for i := 0; i < batch && sent+i < n; i++ {
+			send(t, s, msg{"t": "msg", "d": "x"})
+		}
+		for i := 0; i < batch && sent+i < n; i++ {
+			if m := recv(t, r); m["t"] != "msg" {
+				t.Fatalf("message %d: %v", sent+i, m)
+			}
 		}
 	}
 }
