@@ -196,3 +196,33 @@ export class PathAllocator {
     return out;
   }
 }
+
+/**
+ * Sender side of sinks.md 5 rules 4-5: which offered paths would make the receiver refuse the whole manifest
+ * (a file and a parent folder that fold to the same name, or a folder path over MAX_PATH_UNITS). It runs the
+ * receiver's own allocation over the manifest order (files, then dirs); a refused allocation commits nothing, so
+ * leaving those entries out gives the receiver exactly the same result for the rest. A file whose path is too long
+ * is not listed: the receiver fails it alone.
+ */
+export function refusedPaths(
+  files: readonly string[],
+  dirs: readonly string[],
+): { files: number[]; dirs: number[] } {
+  const alloc = new PathAllocator();
+  const out = { files: [] as number[], dirs: [] as number[] };
+  const place = (path: string, kind: 'file' | 'dir'): boolean => {
+    try {
+      alloc.allocate(splitAndSanitize(path), kind);
+      return true;
+    } catch (e) {
+      return e instanceof SinkError && e.code === 'path_too_long' && kind === 'file';
+    }
+  };
+  files.forEach((p, i) => {
+    if (!place(p, 'file')) out.files.push(i);
+  });
+  dirs.forEach((p, i) => {
+    if (!place(p, 'dir')) out.dirs.push(i);
+  });
+  return out;
+}

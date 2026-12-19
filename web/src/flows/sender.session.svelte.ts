@@ -2,7 +2,7 @@
 // paths and sizes), the live figures (percent, speed, time left; at most one write per animation frame) and the
 // UI-only states the reducer has no phase for (reconnecting, reading a drop, toast). Components call these methods;
 // the flow and deps do the network and worker work (frontend.md 3).
-import { sendablePath } from '../engine/names';
+import { refusedPaths, sendablePath } from '../engine/names';
 import { P } from '../engine/params';
 import { percentOf } from '../ui/figures';
 import { readDropped, type Dropped, type Picked } from '../ui/dropEntries';
@@ -115,7 +115,25 @@ export class SenderSession {
         this.#dirs.push(d);
       }
     }
-    this.unreadable = [...this.unreadable, ...unreadable, ...unsendable];
+    // A name that only clashes once the receiver folds and sanitises it would fail the whole transfer there.
+    const refused = refusedPaths(this.#paths, this.#dirs);
+    if (refused.files.length || refused.dirs.length) {
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
+      const bad = new Set(refused.files);
+      unsendable.push(...refused.files.map((i) => this.#raw[i] as string));
+      unsendable.push(...refused.dirs.map((i) => this.#dirs[i] as string));
+      const keep = (_: unknown, i: number) => !bad.has(i);
+      this.#files = this.#files.filter(keep);
+      this.#paths = this.#paths.filter(keep);
+      this.#raw = this.#raw.filter(keep);
+      this.#sizes = this.#sizes.filter(keep);
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
+      const badDirs = new Set(refused.dirs);
+      this.#dirs = this.#dirs.filter((_, i) => !badDirs.has(i));
+    }
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
+    const listed = new Set(this.unreadable);
+    this.unreadable = [...this.unreadable, ...[...unreadable, ...unsendable].filter((p) => !listed.has(p))];
     this.tooMany = truncated;
     this.#text = undefined;
     this.#sync();

@@ -3,7 +3,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { ManifestAssembler, paginate } from './manifest';
-import { sendablePath, splitAndSanitize } from './names';
+import { PathAllocator, refusedPaths, sendablePath, splitAndSanitize } from './names';
 import { P } from './params';
 
 const ID = 'AAAAAAAAAAAAAAAAAAAAAA';
@@ -51,5 +51,36 @@ describe('sendablePath', () => {
       }),
       { numRuns: 2000 },
     );
+  });
+
+  it.each([
+    [['x?', 'x_/y'], [], [1]],
+    [['x_/y', 'x?'], [], []], // the folder came first: the file is renamed "x_ (1)"
+    [['Foo', 'foo/bar'], [], [1]],
+    [['a.', 'a/b'], [], [1]],
+    [['a.txt'], ['a.txt/sub'], []],
+  ])('%j with dirs %j: the receiver would refuse files %j', (files, dirs, want) => {
+    const sent = files.map((f) => sendablePath(f) as string);
+    expect(refusedPaths(sent, dirs).files).toEqual(want);
+  });
+
+  it('a file and an empty folder below it, or a folder path over MAX_PATH_UNITS: the folder is refused', () => {
+    expect(refusedPaths(['a'], ['A/b']).dirs).toEqual([0]);
+    const long = ['d'.repeat(200), 'e'.repeat(200), 'f'].join('/');
+    expect(refusedPaths([], [long]).dirs).toEqual([0]);
+    expect(refusedPaths([long], []).files).toEqual([]); // a file that is too long fails alone at the receiver
+  });
+
+  it('what is left after the refused entries allocates without a fatal error, as the receiver does it', () => {
+    const files = ['x?', 'x_/y', 'Foo', 'foo/bar', 'q\\r', 'q_r'].map((f) => sendablePath(f) as string);
+    const dirs = ['foo/bar', 'Q_R/s'];
+    const r = refusedPaths(files, dirs);
+    const alloc = new PathAllocator();
+    files.forEach((p, i) => {
+      if (!r.files.includes(i)) alloc.allocate(splitAndSanitize(p), 'file');
+    });
+    dirs.forEach((p, i) => {
+      if (!r.dirs.includes(i)) alloc.allocate(splitAndSanitize(p), 'dir');
+    });
   });
 });
