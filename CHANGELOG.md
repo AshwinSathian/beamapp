@@ -3,7 +3,7 @@
 All notable changes to BeamApp. Versions follow [Semantic Versioning](https://semver.org/); the wire protocol
 has its own version in [spec/params.json](spec/params.json) (`protocol.version`).
 
-## 1.0.0 (unreleased)
+## 1.0.0 (2026-12-19)
 
 First public release.
 
