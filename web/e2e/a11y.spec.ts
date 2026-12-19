@@ -13,6 +13,9 @@ import {
   WEBKIT_NO_P2P,
 } from './helpers';
 
+// A Firefox run once timed out waiting for the download (2026-12-19, not reproduced in 15 runs): keep the trace.
+test.use({ trace: 'retain-on-failure' });
+
 test('axe: every screen of a real transfer, sender and receiver', async ({
   sender,
   receiver,
@@ -49,9 +52,20 @@ test('axe: every screen of a real transfer, sender and receiver', async ({
   await expect(heading(receiver, '1 file, 150 kB')).toBeFocused();
   await settled(receiver);
   await axeClean(receiver); // review
-  const dl = receiver.waitForEvent('download');
+  const errors: string[] = [];
+  receiver.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  const dl = receiver.waitForEvent('download', { timeout: 30_000 });
   await receiver.getByRole('button', { name: 'Download' }).click();
-  await dl;
+  await dl.catch(async (e: unknown) => {
+    // Say where each end stopped, so a rare failure is diagnosable from the report alone.
+    const h1 = async (p: typeof receiver) => (await p.locator('h1').allInnerTexts()).join(' | ');
+    throw new Error(
+      `no download within 30 s; receiver: ${await h1(receiver)}; sender: ${await h1(sender)}; ` +
+        `receiver console errors: ${JSON.stringify(errors)}; ${String(e)}`,
+    );
+  });
   await expect(heading(receiver, 'Handed to your browser')).toBeVisible();
   await expect(heading(sender, 'Sent')).toBeVisible();
   await settled(receiver);
