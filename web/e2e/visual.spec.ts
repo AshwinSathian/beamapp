@@ -42,9 +42,10 @@ test('buttons: busy ignores clicks, disabled is disabled', async ({ receiver }) 
   await expect(receiver.getByRole('button', { name: 'primary busy…' })).toHaveAttribute('aria-busy', 'true');
 });
 
-test('shell: skip link, sign out, wordmark', async ({ receiver }) => {
+test('shell: skip link, sign out, wordmark', async ({ receiver, browserName }) => {
   await receiver.goto('/?gallery');
-  await receiver.keyboard.press('Tab');
+  // Safari moves focus to links with Option+Tab only (its default "Tab highlights each item" is off).
+  await receiver.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
   await expect(receiver.getByRole('link', { name: 'Skip to content' })).toBeFocused();
   await receiver.getByRole('button', { name: 'Sign out' }).click();
   await expect(receiver.getByTestId('signouts')).toHaveText('Sign out clicks: 1');

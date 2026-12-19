@@ -67,23 +67,27 @@ test('visitor link leads to login; wrong passphrase is inline and refocuses; rig
   await expect(receiver.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
 });
 
-test('429 shows the rate limit line with a countdown and blocks another try', async ({ receiver }) => {
-  let posts = 0;
-  await receiver.route('**/api/login', (r) => {
-    posts++;
-    return r.fulfill({ status: 429, contentType: 'application/json', body: '{"error":"rate_limited"}' });
+test.describe('without the service worker', () => {
+  // WebKit: route() does not see requests from a page the service worker controls (Q69).
+  test.use({ serviceWorkers: 'block' });
+  test('429 shows the rate limit line with a countdown and blocks another try', async ({ receiver }) => {
+    let posts = 0;
+    await receiver.route('**/api/login', (r) => {
+      posts++;
+      return r.fulfill({ status: 429, contentType: 'application/json', body: '{"error":"rate_limited"}' });
+    });
+    await receiver.goto('/login');
+    const field = receiver.getByLabel('Passphrase');
+    await field.fill('x');
+    await receiver.getByRole('button', { name: 'Sign in' }).click();
+    await expect(receiver.getByText('Wait a minute, then try again.')).toBeVisible();
+    await expect(receiver.getByText(/^Try again in \d+ s\.$/)).toBeVisible();
+    // The button is disabled for the cooldown (not busy); Enter in the field must not post either.
+    await expect(receiver.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+    await field.fill('y');
+    await field.press('Enter');
+    expect(posts).toBe(1);
   });
-  await receiver.goto('/login');
-  const field = receiver.getByLabel('Passphrase');
-  await field.fill('x');
-  await receiver.getByRole('button', { name: 'Sign in' }).click();
-  await expect(receiver.getByText('Wait a minute, then try again.')).toBeVisible();
-  await expect(receiver.getByText(/^Try again in \d+ s\.$/)).toBeVisible();
-  // The button is disabled for the cooldown (not busy); Enter in the field must not post either.
-  await expect(receiver.getByRole('button', { name: 'Sign in' })).toBeDisabled();
-  await field.fill('y');
-  await field.press('Enter');
-  expect(posts).toBe(1);
 });
 
 test('a dead server shows the host_offline screen with Try again', async ({ receiver }) => {

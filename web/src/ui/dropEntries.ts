@@ -11,6 +11,8 @@ export interface Dropped {
   entries: FileSystemEntry[];
   /** Items the browser gave no entry for (plain files, or no webkitGetAsEntry). */
   files: File[];
+  /** getAsFile() of a top-level file entry, used when the entry itself cannot be read (WebKit, synthetic drops). */
+  direct?: Map<FileSystemEntry, File>;
 }
 export interface ReadResult {
   files: Picked[];
@@ -23,13 +25,16 @@ export interface ReadResult {
 }
 
 export function collectDropped(dt: DataTransfer): Dropped {
-  const out: Dropped = { entries: [], files: [] };
+  const out: Dropped = { entries: [], files: [], direct: new Map() };
   const items = Array.from(dt.items);
   for (const item of items) {
     if (item.kind !== 'file') continue;
     const entry = item.webkitGetAsEntry(); // Chromium, Firefox and Safari all have it
-    if (entry) out.entries.push(entry);
-    else {
+    if (entry) {
+      out.entries.push(entry);
+      const f = entry.isFile ? item.getAsFile() : null; // now: the item dies at the first await
+      if (f) out.direct?.set(entry, f);
+    } else {
       const f = item.getAsFile();
       if (f) out.files.push(f);
     }
@@ -76,7 +81,9 @@ export async function readDropped(
       try {
         r.files.push({ file: await fileOf(e as FileSystemFileEntry), path });
       } catch {
-        r.unreadable.push(path); // never drop it silently (lossless)
+        const f = prefix ? undefined : d.direct?.get(e);
+        if (f) r.files.push({ file: f, path });
+        else r.unreadable.push(path); // never drop it silently (lossless)
       }
       return;
     }
