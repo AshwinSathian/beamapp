@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Direct ICE spike</title>
+<style>
+:root{color-scheme:light dark;font:16px/1.4 system-ui,sans-serif}
+body{margin:0;padding:16px;max-width:34rem;margin-inline:auto}
+h1{font-size:1.25rem;margin:0 0 .5rem}
+button,select,input{font:inherit;padding:.7rem .8rem;border-radius:.5rem;border:1px solid #888;box-sizing:border-box;max-width:100%}
+button{width:100%;margin:.4rem 0;font-weight:600;background:#2563eb;color:#fff;border-color:#2563eb}
+button:disabled{opacity:.45}
+button.alt{background:transparent;color:inherit;border-color:#888}
+select,input{width:100%}
+label{display:block;margin:.8rem 0 .2rem;font-size:.9rem}
+#status{padding:.6rem .8rem;border-radius:.5rem;background:#8882;margin:.5rem 0}
+progress{width:100%;height:.8rem}
+ol{padding:0;margin:.6rem 0;list-style:none;font:13px/1.5 ui-monospace,monospace}
+ol li.ok{color:#15803d}ol li.bad{color:#b91c1c}
+textarea{width:100%;height:7rem;font:12px ui-monospace,monospace;box-sizing:border-box}
+#big{font-size:2rem;font-weight:700;margin:.4rem 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Direct connection test</h1>
+<p id="status" role="status" aria-live="polite">Connecting to the signalling server...</p>
+
+<label for="link">Open this same link on the other device</label>
+<input id="link" readonly>
+<button id="copylink" class="alt" type="button">Copy link</button>
+
+<label for="label">This device is on</label>
+<select id="label">
+  <option>carrier A</option>
+  <option>carrier B</option>
+  <option>home Wi-Fi</option>
+</select>
+<button id="go" type="button" disabled>Start test</button>
+<p><small>Keep this page open and in front until it finishes. No TURN is used; only STUN stun.cloudflare.com. No IP address is shown, stored or copied.</small></p>
+
+<section id="run" hidden>
+  <progress id="bar" value="0" max="1"></progress>
+  <ol id="list" aria-label="Attempts"></ol>
+</section>
+<section id="done" hidden>
+  <div id="big"></div>
+  <div id="detail"></div>
+  <button id="copyres" type="button">Copy results</button>
+  <textarea id="out" readonly aria-label="Results JSON"></textarea>
+</section>
+</main>
+<script>
+"use strict";
+// SPIKE-ICE throwaway. Never put candidate strings, SDP or addresses in the DOM, logs or results.
+const $ = id => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const K = q.get("k") || "";
+const clampInt = (v, d, lo, hi) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+let N = clampInt(q.get("n"), 20, 1, 100), T = clampInt(q.get("t"), 15, 3, 120);
+const STUN = "stun:stun.cloudflare.com:3478";
+let room = q.get("r") || "";
+if (!/^[a-z0-9]{4,24}$/.test(room)) {
+  const a = "abcdefghjkmnpqrstuvwxyz23456789", r = crypto.getRandomValues(new Uint8Array(6));
+  room = Array.from(r, x => a[x % a.length]).join("");
+  q.set("r", room);
+  history.replaceState(null, "", "?" + q);
+}
+$("link").value = location.href;
+const ua = navigator.userAgent;
+const browser = /iPhone|iPad|iPod/.test(ua) ? "ios" : /Android/.test(ua) ? (/Firefox/.test(ua) ? "android-firefox" : "android-chrome") : /Firefox/.test(ua) ? "firefox" : /Chrome|Chromium/.test(ua) ? "chrome" : "other";
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const defer = () => { let resolve; const p = new Promise(r => (resolve = r)); p.resolve = resolve; return p; };
+const race = (p, ms) => Promise.race([p, sleep(ms).then(() => { throw new Error("timeout"); })]);
+const sum = o => o.host + o.srflx + o.prflx + o.relay;
+const ctype = s => (/ typ (host|srflx|prflx|relay)/.exec(s) || [, "host"])[1];
+
+// crc32, no secure-context dependency
+const CT = new Uint32Array(256);
+for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; CT[i] = c >>> 0; }
+const crc = (c, u) => { c = ~c; for (let i = 0; i < u.length; i++) c = CT[(c ^ u[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
+
+// ---- signalling: WebSocket to the Worker, 10 s keepalive, reconnect, role kept across reconnects ----
+let ws = null, role = null, peer = false, lastRx = 0, sigDrops = 0, everOpen = false, retry = 0;
+const wsOpen = () => ws && ws.readyState === 1;
+const send = o => { if (wsOpen()) { ws.send(JSON.stringify(o)); return true; } return false; };
+function connect() {
+  const w = (ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?k=${encodeURIComponent(K)}&room=${room}${role ? "&role=" + role : ""}`));
+  w.onopen = () => { everOpen = true; retry = 0; lastRx = Date.now(); render(); };
+  w.onmessage = e => { lastRx = Date.now(); if (e.data !== "pong") onSig(e.data); };
+  w.onclose = () => { if (w === ws) dropped(); };
+}
+function dropped() {
+  peer = false; sigDrops++; render();
+  setTimeout(connect, Math.min(5000, 500 * 2 ** retry++));
+}
+setInterval(() => {
+  if (wsOpen()) { ws.send("ping"); if (Date.now() - lastRx > 30000) { const w = ws; w.onclose = null; try { w.close(); } catch {} dropped(); } }
+}, 10000);
+
+let chain = Promise.resolve();
+const onSig = raw => { chain = chain.then(() => handle(JSON.parse(raw))).catch(() => {}); };
+async function handle(m) {
+  if (m.t === "role") { role = m.role; peer = m.peer; if (iReady) send({ k: "ready", label: myLabel, br: browser }); render(); maybeStart(); return; }
+  if (m.t === "peer") { peer = m.present; if (peer && iReady) send({ k: "ready", label: myLabel, br: browser }); render(); maybeStart(); return; }
+  if (m.k === "ready") { peerReady = true; peerLabel = String(m.label || "").slice(0, 30); peerBr = String(m.br || "").slice(0, 20); maybeStart(); }
+  else if (m.k === "run") { N = m.N; T = m.T; running = true; render(); }
+  else if (m.k === "offer") { if (role === "b") startAttempt(m.n, false, m.sdp).then(r => { myRecs[m.n] = r; send({ k: "done", n: m.n, rec: r }); render(); }); }
+  else if (m.k === "answer") { if (cur && cur.n === m.n) await cur.onAnswer(m.sdp); }
+  else if (m.k === "cand") { if (cur && cur.n === m.n) await cur.onCand(m.c); }
+  else if (m.k === "done") { peerRecs[m.n] = m.rec; if (peerDone[m.n]) peerDone[m.n].resolve(); render(); }
+  else if (m.k === "fin") { running = false; finished = true; render(); }
+}
+
+// ---- one attempt: brand-new RTCPeerConnection, both sides ----
+let cur = null;
+async function selectedTypes(pc) {
+  const s = await race(pc.getStats(), 1500), by = {}; let id = null;
+  s.forEach(r => { by[r.id] = r; if (r.type === "transport" && r.selectedCandidatePairId) id = r.selectedCandidatePairId; });
+  let p = by[id];
+  if (!p) s.forEach(r => { if (!p && r.type === "candidate-pair" && (r.selected || (r.nominated && r.state === "succeeded"))) p = r; });
+  return p ? { lt: (by[p.localCandidateId] || {}).candidateType || null, rt: (by[p.remoteCandidateId] || {}).candidateType || null } : { lt: null, rt: null };
+}
+
+function startAttempt(n, lead, offerSdp) {
+  if (cur) cur.close();
+  const rec = { n, ok: false, stage: null, ms: null, lt: null, rt: null, kbps: null, sd: 0, l: { host: 0, srflx: 0, prflx: 0, relay: 0 }, r: { host: 0, srflx: 0, prflx: 0, relay: 0 } };
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: STUN }], iceTransportPolicy: "all" });
+  const a = (cur = { n, pc, rec, remoteSet: false, answered: false, queue: [], phase: "connect", bytes: 0, crc: 0, sd0: sigDrops, echo: defer(), sumP: defer() });
+  const t0 = performance.now();
+  let done = false, timer = null, dc = null;
+  a.close = () => { try { dc && dc.close(); pc.close(); } catch {} };
+  return new Promise(resolve => {
+    const arm = (stage) => { clearTimeout(timer); timer = setTimeout(() => a.end(false, stage), T * 1000); };
+    a.end = async (ok, stage) => {
+      if (done) return; done = true; clearTimeout(timer);
+      rec.sd = sigDrops - a.sd0;
+      if (!ok) {
+        if (stage !== "data") {
+          if (rec.sd) stage = "signalling";
+          else if (sum(rec.l) === 0) stage = "no_candidates";
+          else if (lead && !a.answered) stage = "signalling";
+        }
+      }
+      try { Object.assign(rec, await selectedTypes(pc)); } catch {}
+      rec.ok = ok; rec.stage = ok ? null : stage;
+      // The follower lingers so its last message reaches the leader before the channel closes.
+      if (lead || !ok) a.close(); else setTimeout(a.close, 3000);
+      resolve(rec);
+    };
+    arm("timeout");
+    const flush = async () => { a.remoteSet = true; for (const c of a.queue.splice(0)) await pc.addIceCandidate(c).catch(() => {}); };
+    a.onAnswer = async sdp => { try { await pc.setRemoteDescription({ type: "answer", sdp }); a.answered = true; await flush(); } catch { a.end(false, "error"); } };
+    a.onCand = async c => {
+      rec.r[ctype(c.candidate || "")]++;
+      if (a.remoteSet) await pc.addIceCandidate(c).catch(() => {}); else a.queue.push(c);
+    };
+    pc.onicecandidate = e => { if (e.candidate) { rec.l[ctype(e.candidate.candidate)]++; send({ k: "cand", n, c: e.candidate.toJSON() }); } };
+    const st = () => { if (pc.iceConnectionState === "failed" || pc.connectionState === "failed") a.end(false, "checking_failed"); };
+    pc.oniceconnectionstatechange = st; pc.onconnectionstatechange = st;
+
+    const wire = d => {
+      dc = a.dc = d; d.binaryType = "arraybuffer"; d.bufferedAmountLowThreshold = 262144;
+      d.onopen = () => { rec.ms = Math.round(performance.now() - t0); a.phase = "data"; arm("data"); if (lead) push(d); };
+      d.onclose = () => { if (!done && a.phase === "data") a.end(false, "data"); };
+      d.onmessage = e => {
+        if (typeof e.data === "string") {
+          const m = JSON.parse(e.data);
+          if (m.t === "sum") a.sumP.resolve(m);
+          else if (m.t === "end") { d.send(JSON.stringify({ t: "sum", bytes: a.bytes, crc: a.crc })); a.end(true); }
+          return;
+        }
+        const u = new Uint8Array(e.data);
+        if (lead) a.echo.resolve(u);
+        else if (u[0] === 0) d.send(e.data);
+        else { a.bytes += u.length; a.crc = crc(a.crc, u); }
+      };
+    };
+    // Leader: echo 4 KiB and verify its checksum, then push 1 MiB and verify bytes and checksum.
+    async function push(d) {
+      try {
+        const echo = crypto.getRandomValues(new Uint8Array(4096)); echo[0] = 0;
+        d.send(echo);
+        const back = await race(a.echo, T * 1000);
+        if (crc(0, back) !== crc(0, echo)) throw new Error("echo");
+        const blk = crypto.getRandomValues(new Uint8Array(16384)); blk[0] = 1;
+        let c = 0; const CH = 64, t1 = performance.now();
+        for (let i = 0; i < CH; i++) {
+          while (d.bufferedAmount > 524288) await race(new Promise(r => (d.onbufferedamountlow = r)), T * 1000);
+          d.send(blk); c = crc(c, blk);
+        }
+        d.send(JSON.stringify({ t: "end" }));
+        const s = await race(a.sumP, T * 1000);
+        if (s.bytes !== CH * 16384 || s.crc !== c) throw new Error("sum");
+        rec.kbps = Math.round((CH * 16384 * 8) / 1000 / ((performance.now() - t1) / 1000));
+        a.end(true);
+      } catch { a.end(false, "data"); }
+    }
+
+    (async () => {
+      try {
+        if (lead) {
+          wire(pc.createDataChannel("d"));
+          await pc.setLocalDescription(await pc.createOffer());
+          send({ k: "offer", n, sdp: pc.localDescription.sdp });
+        } else {
+          pc.ondatachannel = e => wire(e.channel);
+          await pc.setRemoteDescription({ type: "offer", sdp: offerSdp });
+          await pc.setLocalDescription(await pc.createAnswer());
+          send({ k: "answer", n, sdp: pc.localDescription.sdp });
+          await flush();
+        }
+      } catch { a.end(false, "error"); }
+    })();
+  });
+}
+
+// ---- run control ----
+let iReady = false, peerReady = false, running = false, finished = false;
+let myLabel = "", peerLabel = "", peerBr = "";
+const myRecs = {}, peerRecs = {}, peerDone = {};
+let wake = null;
+async function keepAwake() { try { wake = await navigator.wakeLock.request("screen"); } catch {} }
+document.addEventListener("visibilitychange", () => { if (iReady && !finished && document.visibilityState === "visible") keepAwake(); });
+
+function maybeStart() { if (role === "a" && iReady && peerReady && peer && !running && !finished) leadRun(); }
+async function leadRun() {
+  running = true; send({ k: "run", N, T }); render();
+  for (let n = 1; n <= N; n++) {
+    let rec;
+    for (let i = 0; i < 60 && !peer; i++) await sleep(500);
+    if (peer) rec = await startAttempt(n, true);
+    else rec = { n, ok: false, stage: "signalling", ms: null, lt: null, rt: null, kbps: null, sd: sigDrops, l: {}, r: {} };
+    myRecs[n] = rec;
+    peerDone[n] = defer();
+    send({ k: "done", n, rec });
+    render();
+    await Promise.race([peerDone[n], sleep(8000)]);
+    await sleep(400);
+  }
+  send({ k: "fin" }); running = false; finished = true; render();
+}
+
+$("go").onclick = () => {
+  iReady = true; myLabel = $("label").value; $("label").disabled = true; $("go").disabled = true;
+  keepAwake(); send({ k: "ready", label: myLabel, br: browser }); render(); maybeStart();
+};
+const copy = async (text, el) => { try { await navigator.clipboard.writeText(text); el.textContent = "Copied"; } catch { el.textContent = "Select and copy the text"; } setTimeout(() => (el.textContent = el.dataset.t), 1500); };
+for (const id of ["copylink", "copyres"]) $(id).dataset.t = $(id).textContent;
+$("copylink").onclick = () => copy(location.href, $("copylink"));
+$("copyres").onclick = () => { $("out").select(); copy($("out").value, $("copyres")); };
+
+// ---- results: whitelisted fields only (numbers and fixed words, never addresses) ----
+const med = xs => { xs = xs.filter(x => x != null).sort((p, q) => p - q); return xs.length ? xs[xs.length >> 1] : null; };
+function results() {
+  const A = role === "a" ? myRecs : peerRecs, B = role === "a" ? peerRecs : myRecs;
+  const labels = role === "a" ? [myLabel, peerLabel] : [peerLabel, myLabel];
+  const ns = Object.keys(A).map(Number).sort((x, y) => x - y);
+  const per = ns.map(n => ({ n, a: A[n], b: B[n] || null }));
+  const ok = per.filter(p => p.a.ok), stages = {}, pair = {};
+  per.forEach(p => { if (!p.a.ok) stages[p.a.stage] = (stages[p.a.stage] || 0) + 1; else pair[p.a.lt + "/" + p.a.rt] = (pair[p.a.lt + "/" + p.a.rt] || 0) + 1; });
+  const relay = per.some(p => [p.a, p.b].some(r => r && (r.lt === "relay" || r.rt === "relay" || (r.l && r.l.relay) || (r.r && r.r.relay))));
+  return { v: 1, at: Math.floor(Date.now() / 1000), stun: "stun.cloudflare.com", N, T, net: { a: labels[0], b: labels[1] }, br: { a: role === "a" ? browser : peerBr, b: role === "a" ? peerBr : browser },
+    attempts: per.length, ok: ok.length, rate: per.length ? +(ok.length / per.length).toFixed(3) : null, stages, pair, relaySeen: relay,
+    medMs: med(ok.map(p => p.a.ms)), medKbps: med(ok.map(p => p.a.kbps)), per };
+}
+
+function render() {
+  const s = $("status");
+  const n = Object.keys(myRecs).length;
+  if (!wsOpen()) s.textContent = everOpen ? "Signalling dropped, reconnecting..." : "Connecting to the signalling server...";
+  else if (finished) s.textContent = "Finished.";
+  else if (running) s.textContent = `Running attempt ${Math.min(n + 1, N)} of ${N}...`;
+  else if (iReady) s.textContent = peer ? "Waiting for the other device to tap Start..." : "Waiting for the other device to open the link...";
+  else s.textContent = peer ? "Both devices are here. Pick this device's network and tap Start." : "Waiting for the other device to open the link...";
+  $("go").disabled = iReady || !wsOpen();
+  $("run").hidden = !(running || finished);
+  $("bar").max = N; $("bar").value = n;
+  $("list").replaceChildren(...Object.keys(myRecs).map(Number).sort((x, y) => x - y).map(k => {
+    const r = myRecs[k], li = document.createElement("li");
+    li.className = r.ok ? "ok" : "bad";
+    li.textContent = r.ok ? `${k}  ok ${r.lt}/${r.rt} ${r.ms}ms ${r.kbps}kbps` : `${k}  FAIL ${r.stage}`;
+    return li;
+  }));
+  $("done").hidden = !finished;
+  if (finished) {
+    const r = results();
+    $("big").textContent = `${r.ok} of ${r.attempts} direct (${Math.round((r.rate || 0) * 100)}%)`;
+    $("detail").textContent = `${r.net.a} + ${r.net.b}. Failures: ${JSON.stringify(r.stages)}`;
+    $("out").value = JSON.stringify(r);
+  }
+}
+window.__ice = { get ws() { return ws; } }; // test hook: lets a test drop the signalling socket
+connect(); render();
+</script>
+</body>
+</html>

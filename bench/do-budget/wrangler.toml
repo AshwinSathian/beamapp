@@ -1,0 +1,15 @@
+# SPIKE-DO: throwaway. Delete with `wrangler delete` (see README). No account_id, routes or custom domains.
+name = "beam-do-budget-spike"
+main = "worker.ts"
+compatibility_date = "2026-04-07"
+workers_dev = true
+preview_urls = false
+
+[durable_objects]
+bindings = [{ name = "RENDEZVOUS", class_name = "RendezvousDO" }]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RendezvousDO"]
+
+# SPIKE_SECRET is set with `wrangler secret put`, never in this file.
