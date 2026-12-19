@@ -66,7 +66,7 @@ Not checked here (need the owner's devices or passphrase): release checklist row
 production.
 
 Second install, same day: `install.sh` ran at 19:37 and again at 19:47 (binary from `696a017`, which holds every
-code change through FIX-COPY-GAPS and FIX-WEBKIT-E2E). The server stayed down from 19:37 until about 20:45:
+code change through FIX-COPY-GAPS and FIX-WEBKIT-E2E). The server stayed down from 19:37 until a manual reload some time after 20:36 (when it was found down):
 launchd reported `spawn failed`, exit 78, 377 runs, and nothing new in `server.log`; the binary itself starts
 fine. A `bootout` + `bootstrap` brought it back (`/healthz` ok locally and through the tunnel). `install.sh` now
 does that reload itself (`2454add`); runbook "Host down" has the manual steps. Edge HSTS and the `/sw.js` bypass
