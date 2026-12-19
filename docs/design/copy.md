@@ -274,6 +274,8 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `toast.textCopied` | Text copied |
 | `recv.declined.title` | You declined |
 | `recv.declined.lead` | Nothing was saved. Changed your mind? Ask the sender for a new link. |
+| `recv.cancelled.title` | You cancelled |
+| `recv.cancelled.lead` | Nothing was saved. Changed your mind? Ask the sender for a new link. (shown when the receiver cancels before anything was saved) |
 
 ## 6. Owner and other screens
 
@@ -312,23 +314,23 @@ object column as an `ErrorPanel` (heading + sentence); otherwise the screen uses
 | Code | Who | Title | Body | Primary | Secondary | Detail (heading / sentence) |
 |---|---|---|---|---|---|---|
 | `link_invalid` | R | This link is incomplete | Part of it is missing, often because a chat app cut it short. Ask the sender to send it again, or to show you the QR code. | — | — | — |
-| `slot_not_found` | R | This link doesn’t work | It may have been mistyped, or the sender started over. Ask them for a new one. | — | — | — |
-| `slot_expired` | R | This link has expired | A link stops working after 15 minutes, or when the sender closes their page. Ask them for a new one. | — | — | — |
+| `slot_not_found` | S, R | This link doesn’t work | S: The server lost this link, usually because it restarted. Your files are still selected; try again for a new link. R: It may have been mistyped, or the sender started over. Ask them for a new one. | S: Try again; R: — | — | — |
+| `slot_expired` | S, R | This link has expired | S: A link stops working if nobody opens it within 15 minutes. Your files are still selected; try again for a new link. R: A link stops working after 15 minutes, or when the sender closes their page. Ask them for a new one. | S: Try again; R: — | — | — |
 | `already_claimed` | R | This link was already opened | Each link works for one device only. If that wasn’t you, tell the sender and ask for a new link. | — | — | — |
 | `sender_declined` | R | The sender didn’t allow this device | Nothing was sent. If you were expecting files, ask them for a new link. | — | — | — |
 | `confirm_failed` | S, R | This connection can’t be trusted | The link was changed on its way to this device, or it belongs to a different transfer. Nothing was sent. Start again with a fresh link. | S: Start over; R: — | — | — |
 | `proto_mismatch` | S, R | BeamApp needs a reload | One of the two pages is out of date. Reload this page; if the other device sees this too, ask them to reload. | Reload | — | — |
 | `host_offline` | S, R | BeamApp can’t reach its server | It may be restarting. Your files are still on your device. Try again in a minute. | Try again | — | — |
-| `connect_failed` | S, R | Couldn’t connect the two devices | Their network blocked every route BeamApp tried, including the relay. Nothing was sent. | Try again | Start over | What usually helps / Ask them to switch from office or hotel Wi-Fi to mobile data, or to turn off a VPN, then try again with the same link. |
-| `connect_failed_relay_off` | S, R | Couldn’t connect the two devices | A direct connection wasn’t possible, and the relay that usually helps is switched off right now. Nothing was sent. | Try again | Start over | What usually helps / Put both devices on the same Wi-Fi, or try again later. |
+| `connect_failed` | S, R | Couldn’t connect the two devices | Their network blocked every route BeamApp tried, including the relay. Nothing was sent. | S: Try again; R: Close | S: Start over | What usually helps / S: Ask them to switch from office or hotel Wi-Fi to mobile data, or to turn off a VPN, then try again. R: Switch from office or hotel Wi-Fi to mobile data, or turn off a VPN, then ask the sender for a new link. |
+| `connect_failed_relay_off` | S, R | Couldn’t connect the two devices | A direct connection wasn’t possible, and the relay that usually helps is switched off right now. Nothing was sent. | S: Try again; R: Close | S: Start over | What usually helps / S: Put both devices on the same Wi-Fi, or try again later. R: Put both devices on the same Wi-Fi, then ask the sender for a new link. |
 | `webrtc_unavailable` | S, R | This browser is blocking the connection BeamApp needs | A setting, a work policy or a privacy extension has turned off direct connections in this browser. | Copy link | — | What usually helps / Open the link in another browser, or turn off the blocker for this site, then reload. |
 | `in_app_browser` | R (and S) | Open this link in your browser | The browser inside this app can’t save files. Open the link in Safari or Chrome and it will work. | Copy link | Open in Chrome (Android only) | — (meta line: "In {app}, tap the three dots at the top right, then Open in browser." when the app is known) |
-| `too_large_for_browser` | R | This is too big for this browser | {browser} on this device can save up to {cap}, and this is {size}. Open the link on a computer, or ask the sender to split it. | Copy link | Decline | — |
+| `too_large_for_browser` | R | This is too big for this browser | {browser} on this device can save up to {cap}, and this is {size}. Ask the sender for a new link and open it on a computer, or ask them to split it. | Close | — | — (the link is already used and the sender was told) |
 | `disk_full` | R | This device ran out of space | one: 1 file was saved. · other: {n} files were saved. · zero (n = 0): Nothing was saved. Then, always: The unfinished one was removed so you don’t keep a broken copy. | Close | — | About {size} more is needed / Free up space, or choose a folder on another drive next time. Then ask the sender for a new link to get the rest. |
 | `permission_denied` | R | BeamApp can’t save there | The browser didn’t allow saving to that folder. | Choose a folder | Download instead | — |
 | `folder_blocked` | R | Choose a different folder | Chrome doesn’t let websites save straight into {folder}. Make a new folder inside it, or pick another one. | Choose a folder | Download as zip | — |
 | `peer_left` | S, R | The other device left | S: They closed the page or lost their connection, so sending stopped. What already arrived is safe on their side. R: The sender closed their page or lost their connection. Finished files are saved; the unfinished one was removed. | S: Send again; R: Close | — | — |
-| `cancelled_by_peer` | S, R | S: They stopped receiving / R: The sender stopped sending | Finished files are saved on the receiving device; the unfinished one was removed. S, when they declined the offer (nothing was sent): title **They declined**, body **Nothing was sent.** | S: Send again; R: Close | — | — |
+| `cancelled_by_peer` | S, R | S: They stopped receiving / R: The sender stopped sending | Finished files are saved on the receiving device; the unfinished one was removed. S, when they declined or cancelled before the offer was accepted (nothing was sent): title **They declined**, body **Nothing was sent.** | S: Send again; R: Close | — | — |
 | `file_changed` | S | (row reason only) Changed while sending | — | — | — | Appears in the file list and the partial screen, never as a full error. |
 | `file_unreadable` | S | (row reason only) Couldn’t be read | — | — | — | As above. Common for iCloud files not downloaded yet. |
 | `write_failed` | R | This device couldn’t save a file | The browser stopped writing to {folder}. Finished files are saved; the unfinished one was removed. | Close | — | — |

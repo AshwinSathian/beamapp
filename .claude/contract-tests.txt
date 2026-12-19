@@ -145,3 +145,5 @@ web/src/engine/transfer.badpath.test.ts
 web/src/flows/sender.unsendable.test.ts
 web/src/engine/sender.readfail.test.ts
 web/src/flows/receiver.batch.test.ts
+web/src/ui/errors.copygaps.test.ts
+web/src/ui/dropEntries.direct.test.ts
