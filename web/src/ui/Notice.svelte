@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
   import StageHeader from './StageHeader.svelte';
 
-  // Notice layout (components.md): one column, stage only. Errors without a Detail, login, visitor, not found.
+  // Notice layout (components.md): one column, stage only. Errors without a Detail, not found.
   // Screens key it on the flow state so the heading takes focus on mount (Q54). `actions` is the .actions row,
   // `meta` a small line under it, `children` anything between lead and actions (a form, a link).
   interface Props {
@@ -11,7 +11,7 @@
     meta?: string | undefined;
     actions?: Snippet;
     children?: Snippet;
-    /** Owner screens (screens.md: stage centred in the height left under the header from 960px). Additive. */
+    /** Notice screens (screens.md: stage centred in the height left under the header from 960px). Additive. */
     center?: boolean;
   }
   let { title, lead, meta, actions, children, center = false }: Props = $props();

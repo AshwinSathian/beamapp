@@ -28,8 +28,6 @@ describe('ERROR_CODES', () => {
       'file_unreadable',
       'write_failed',
       'rate_limited',
-      'login_failed',
-      'session_expired',
       'unexpected',
     ]);
   });

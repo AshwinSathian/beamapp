@@ -10,7 +10,7 @@ import {
   failOnDialog,
   heading,
   noPickers,
-  ownerPage,
+  senderPage,
   watchCsp,
   WEBKIT_NO_P2P,
 } from './helpers';
@@ -26,7 +26,7 @@ test('restart the server at about 15 %: the transfer completes and the bytes mat
   test.setTimeout(240_000);
   const srv = await startServer(8793);
   try {
-    const sender = await ownerPage(browser, srv.url, csp);
+    const sender = await senderPage(browser, srv.url, csp);
     const ctx = await browser.newContext({ baseURL: srv.url, acceptDownloads: true });
     await watchCsp(ctx, csp);
     const receiver = await ctx.newPage();

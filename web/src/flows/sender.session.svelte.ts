@@ -100,6 +100,11 @@ export class SenderSession {
     this.#tap(e);
     this.flow.dispatch(e);
   };
+  /** The page is going away: stop a live send and free its slot now (frontend.md, leaving the sender page). */
+  leave(): void {
+    this.dispatch({ type: 'cancel' });
+    this.#deps.leave();
+  }
 
   // ---- selection ----
 

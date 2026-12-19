@@ -25,11 +25,11 @@ export const ERROR_CODES = [
   'file_unreadable',
   'write_failed',
   'rate_limited',
-  'login_failed',
-  'session_expired',
   'unexpected',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
+
+export const RATE_LIMIT_WAIT_S = 60; // copy.md 7 rate_limited: Try again enabled after 60 s
 
 export function isErrorCode(x: unknown): x is ErrorCode {
   return typeof x === 'string' && (ERROR_CODES as readonly string[]).includes(x);

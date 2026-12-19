@@ -4,13 +4,11 @@ import { b64uDecode, b64uEncode } from '../engine/bytes';
 //
 // parseRoute(pathname, hash), pure:
 //   '/'                      -> home
-//   '/login'                 -> login
-//   '/invites'               -> invites
 //   '/r/<slotId>'            -> receive; slotId must be 22 base64url chars, else notFound.
 //                               kLink = b64uDecode(hash without '#') when it decodes to exactly 16 bytes, else null
 //                               (the receive screen then shows link_invalid).
-//   '/i/<inviteToken>'       -> guest; token must be 22 base64url chars, else notFound
-//   one trailing '/' is ignored ('/login/' == '/login'); anything else -> notFound
+//   one trailing '/' is ignored ('/r/<id>/' == '/r/<id>'); anything else -> notFound. Owner pages and invite
+//   links were removed with open sending (ADR-0013); old /login, /invites and /i/ links are notFound.
 //
 // readInitialRoute(location, history): parses, and if location.hash is non-empty calls
 //   history.replaceState(null, '', location.pathname) BEFORE returning, so the fragment leaves the URL bar and
@@ -23,12 +21,7 @@ import { b64uDecode, b64uEncode } from '../engine/bytes';
 // Router: holds `current`, updates on popstate (hash is ignored there: a K_link is only read at startup) and on
 //   navigate(path) (pushState then notify). onChange listeners are called after every change.
 export type Route =
-  | { name: 'home' }
-  | { name: 'login' }
-  | { name: 'invites' }
-  | { name: 'receive'; slotId: string; kLink: Uint8Array | null }
-  | { name: 'guest'; inviteToken: string }
-  | { name: 'notFound' };
+  { name: 'home' } | { name: 'receive'; slotId: string; kLink: Uint8Array | null } | { name: 'notFound' };
 
 export interface LocationLike {
   readonly pathname: string;
@@ -42,8 +35,6 @@ export interface HistoryLike {
 const ID = /^[A-Za-z0-9_-]{22}$/;
 const STATIC: Record<string, Route> = {
   '/': { name: 'home' },
-  '/login': { name: 'login' },
-  '/invites': { name: 'invites' },
 };
 
 function kLinkOf(hash: string): Uint8Array | null {
@@ -59,12 +50,8 @@ export function parseRoute(pathname: string, hash: string): Route {
   const p = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
   const fixed = STATIC[p];
   if (fixed) return fixed;
-  const m = /^\/([ri])\/([^/]*)$/.exec(p);
-  const id = m?.[2] ?? '';
-  if (!m || !ID.test(id)) return { name: 'notFound' };
-  return m[1] === 'r'
-    ? { name: 'receive', slotId: id, kLink: kLinkOf(hash) }
-    : { name: 'guest', inviteToken: id };
+  const id = /^\/r\/([^/]*)$/.exec(p)?.[1] ?? '';
+  return ID.test(id) ? { name: 'receive', slotId: id, kLink: kLinkOf(hash) } : { name: 'notFound' };
 }
 
 export function readInitialRoute(location: LocationLike, history: HistoryLike): Route {

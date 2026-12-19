@@ -2,7 +2,7 @@
 // so the window-level guard cancels dragover and drop for Files only. Other drags (text) are left alone.
 import { test, expect } from './fixtures';
 
-for (const path of ['/login', '/r/k3Jw9Qe2Vt7LmP0aXs4rYb#BwcHBwcHBwcHBwcHBwcHBw', '/i/short']) {
+for (const path of ['/r/short', '/r/k3Jw9Qe2Vt7LmP0aXs4rYb#BwcHBwcHBwcHBwcHBwcHBw']) {
   test(`a stray file drop on ${path.split('#')[0]} is cancelled; a text drag is not`, async ({
     receiver,
   }) => {

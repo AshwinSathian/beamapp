@@ -1,6 +1,6 @@
 <script lang="ts">
   // Component gallery (test builds only, /?gallery). Each UI task adds its components in every state from
-  // docs/design/components.md; web/e2e/visual.spec.ts screenshots it. `?gallery&visitor` shows the visitor header.
+  // docs/design/components.md; web/e2e/visual.spec.ts screenshots it.
   import Shell from '../Shell.svelte';
   import Icon from '../Icon.svelte';
   import Button from '../Button.svelte';
@@ -23,14 +23,12 @@
   const misc = new URLSearchParams(location.search).has('misc');
   const send = new URLSearchParams(location.search).get('send');
   const recv = new URLSearchParams(location.search).get('recv');
-  const owner = !new URLSearchParams(location.search).has('visitor');
   const variants = ['primary', 'secondary', 'ghost', 'danger'] as const;
   const sizes = ['sm', 'md', 'default', 'lg'] as const;
   let sheet = $state<'' | 'allow' | 'confirm'>('');
   let toast = $state('');
   let clicks = $state(0);
   let busy = $state(false);
-  let signedOut = $state(0);
   const noop = () => {};
 </script>
 
@@ -39,7 +37,7 @@
 {:else if send}
   <SendGallery />
 {:else}
-  <Shell {owner} onsignout={() => signedOut++}>
+  <Shell>
     {#snippet banner()}
       <Banner icon="screen" text="Keep this screen open until it’s done." always />
     {/snippet}
@@ -55,7 +53,6 @@
     {:else}
       <div class="gallery">
         <h1 class="t-title">Gallery: foundation</h1>
-        <p class="t-meta" data-testid="signouts">Sign out clicks: {signedOut}</p>
 
         <section id="g-icon" aria-labelledby="g-icon-h">
           <h2 id="g-icon-h" class="t-label">Icon</h2>
@@ -91,7 +88,7 @@
               onclick={() => {
                 busy = true;
                 setTimeout(() => (busy = false), 600);
-              }}>{busy ? 'Signing in…' : 'Sign in'}</Button
+              }}>{busy ? 'Creating link…' : 'Create link'}</Button
             >
             <Button variant="secondary" icon="plus"
               >A long label that wraps on a narrow phone at 200% zoom</Button

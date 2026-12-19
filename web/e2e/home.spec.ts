@@ -1,8 +1,10 @@
-// SCR-OWNER: visitor home, login (inline error, rate limit line, success), sign out, not found, axe, CSP.
-// Only one real wrong passphrase per test run: the server counts failures per IP (5 per 15 min).
+// Home for everyone (ADR-0013), not found, axe, CSP, baselines. Replaces the owner pages (SCR-OWNER).
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { test, expect, OWNER_PASSPHRASE } from './fixtures';
+import { test, expect } from './fixtures';
+import { connect, createLink, watchCsp } from './helpers';
+
+const HOME = 'Send files straight to another device';
 
 const SIZES = [
   { name: 'phone', width: 390, height: 844 },
@@ -10,9 +12,8 @@ const SIZES = [
   { name: 'desktop', width: 1440, height: 900 },
 ] as const;
 const PAGES = [
-  { id: 'visitor', path: '/', heading: 'This BeamApp belongs to someone else' },
-  { id: 'login', path: '/login', heading: 'Sign in to send' },
-  { id: 'not-found', path: '/i/short', heading: 'Nothing here' },
+  { id: 'home', path: '/', heading: HOME },
+  { id: 'not-found', path: '/r/short', heading: 'Nothing here' },
 ] as const;
 
 async function settled(page: Page) {
@@ -38,72 +39,66 @@ for (const size of SIZES) {
   }
 }
 
-test('visitor link leads to login; wrong passphrase is inline and refocuses; right one reaches owner home; sign out', async ({
+// ADR-0013: anyone can send. A fresh context with no cookies lands on the sender home, makes no request until
+// it creates a link, and its link reaches a receiver in another context.
+test('a stranger opens the site and sends: no sign-in, no request before Create link', async ({
   receiver,
+  browser,
+  csp,
+  makeFile,
 }) => {
-  await receiver.goto('/');
-  await receiver.getByRole('link', { name: 'Owner sign in' }).click();
-  await expect(receiver).toHaveURL(/\/login$/);
-  const field = receiver.getByLabel('Passphrase');
-  await field.fill('definitely wrong');
-  await receiver.getByRole('button', { name: 'Sign in' }).click();
-  await expect(field).toBeFocused();
-  await expect(field).toHaveValue('');
-  await expect(field).toHaveAccessibleDescription('That passphrase didn’t match. Try again.');
-  await field.fill(OWNER_PASSPHRASE);
-  await receiver.getByRole('button', { name: 'Sign in' }).click();
-  await expect(receiver).toHaveURL(/\/$/);
-  await expect(receiver.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  // The passphrase is not left anywhere in the page.
-  expect(await receiver.evaluate(() => document.documentElement.outerHTML.includes('correct horse'))).toBe(
-    false,
-  );
-  await receiver.reload(); // session cookie survives
-  await expect(receiver.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  await receiver.getByRole('button', { name: 'Sign out' }).click();
-  await expect(
-    receiver.getByRole('heading', { level: 1, name: 'This BeamApp belongs to someone else' }),
-  ).toBeVisible();
-  await expect(receiver.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+  const ctx = await browser.newContext({ acceptDownloads: true });
+  await watchCsp(ctx, csp);
+  const sender = await ctx.newPage();
+  const calls: string[] = [];
+  sender.on('request', (r) => {
+    if (r.url().includes('/api/')) calls.push(new URL(r.url()).pathname);
+  });
+  await sender.goto('/');
+  await expect(sender.getByRole('heading', { level: 1, name: HOME })).toBeFocused();
+  await expect(sender.getByRole('button', { name: /sign (in|out)/i })).toHaveCount(0);
+  expect(calls).toEqual([]);
+  const f = await makeFile('open.txt', 4096, 7);
+  const link = await createLink(sender, [f.path]);
+  expect(calls).toContain('/api/slots');
+  expect(calls.some((c) => /session|login|invites/.test(c))).toBe(false);
+  await connect(sender, receiver, link);
+  await expect(receiver.getByRole('button', { name: /^(Save|Download)$/ })).toBeVisible();
+  await ctx.close();
+});
+
+// The removed owner pages and invite links are not app routes any more: the server answers 404.
+test('old /login, /invites and /i/ links are 404', async ({ receiver }) => {
+  for (const p of ['/login', '/invites', `/i/${'A'.repeat(22)}`]) {
+    expect((await receiver.request.get(p)).status(), p).toBe(404);
+  }
 });
 
 test.describe('without the service worker', () => {
   // WebKit: route() does not see requests from a page the service worker controls (Q69).
   test.use({ serviceWorkers: 'block' });
-  test('429 shows the rate limit line with a countdown and blocks another try', async ({ receiver }) => {
-    let posts = 0;
-    await receiver.route('**/api/login', (r) => {
-      posts++;
-      return r.fulfill({ status: 429, contentType: 'application/json', body: '{"error":"rate_limited"}' });
-    });
-    await receiver.goto('/login');
-    const field = receiver.getByLabel('Passphrase');
-    await field.fill('x');
-    await receiver.getByRole('button', { name: 'Sign in' }).click();
-    await expect(receiver.getByText('Wait a minute, then try again.')).toBeVisible();
-    await expect(receiver.getByText(/^Try again in \d+ s\.$/)).toBeVisible();
-    // The button is disabled for the cooldown (not busy); Enter in the field must not post either.
-    await expect(receiver.getByRole('button', { name: 'Sign in' })).toBeDisabled();
-    await field.fill('y');
-    await field.press('Enter');
-    expect(posts).toBe(1);
+  test('a dead server shows the host_offline screen; Try again gets the link', async ({
+    receiver,
+    makeFile,
+  }) => {
+    await receiver.route('**/api/slots', (r) => r.abort());
+    await receiver.goto('/');
+    const f = await makeFile('offline.txt', 100, 3);
+    await receiver.locator('input[type=file]:not([webkitdirectory])').setInputFiles([f.path]);
+    await receiver.getByRole('button', { name: 'Create link' }).click();
+    await expect(
+      receiver.getByRole('heading', { level: 1, name: 'BeamApp can’t reach its server' }),
+    ).toBeFocused();
+    await receiver.unroute('**/api/slots');
+    await receiver.getByRole('button', { name: 'Try again' }).click();
+    await receiver.getByRole('button', { name: 'Create link' }).click();
+    await expect(
+      receiver.getByRole('heading', { level: 1, name: 'Send this link to the other device' }),
+    ).toBeVisible();
   });
 });
 
-test('a dead server shows the host_offline screen with Try again', async ({ receiver }) => {
-  await receiver.route('**/api/session', (r) => r.abort());
-  await receiver.goto('/');
-  await expect(
-    receiver.getByRole('heading', { level: 1, name: 'BeamApp can’t reach its server' }),
-  ).toBeFocused();
-  await receiver.unroute('**/api/session');
-  await receiver.getByRole('button', { name: 'Try again' }).click();
-  await expect(
-    receiver.getByRole('heading', { level: 1, name: 'This BeamApp belongs to someone else' }),
-  ).toBeVisible();
-});
-
-test('a receive link makes no session request and the fragment leaves the URL', async ({ receiver }) => {
+test('a receive link makes no request and the fragment leaves the URL', async ({ receiver }) => {
   const calls: string[] = [];
   receiver.on('request', (r) => {
     if (r.url().includes('/api/')) calls.push(r.url());
@@ -116,7 +111,7 @@ test('a receive link makes no session request and the fragment leaves the URL', 
 
 for (const size of SIZES.filter((s) => s.name !== 'narrow')) {
   for (const p of PAGES) {
-    test.describe(`owner baselines ${size.name}`, () => {
+    test.describe(`home baselines ${size.name}`, () => {
       test.skip(
         ({ browserName }) => process.platform !== 'darwin' || !['chromium', 'firefox'].includes(browserName),
         'baselines: darwin chromium/firefox only',
@@ -127,7 +122,7 @@ for (const size of SIZES.filter((s) => s.name !== 'narrow')) {
         await receiver.goto(p.path);
         await expect(receiver.getByRole('heading', { level: 1, name: p.heading })).toBeVisible();
         await receiver.evaluate(() => document.fonts.ready);
-        await expect(receiver).toHaveScreenshot(`owner-${p.id}-${size.name}.png`, {
+        await expect(receiver).toHaveScreenshot(`home-${p.id}-${size.name}.png`, {
           animations: 'disabled',
           maxDiffPixelRatio: 0.002,
         });

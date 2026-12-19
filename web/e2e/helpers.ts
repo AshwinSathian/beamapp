@@ -4,7 +4,7 @@
 // SLOT_PACE_MS before each slot and, when the sender shows "Too many tries", waits out the countdown and retries.
 import AxeBuilder from '@axe-core/playwright';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
-import { expect, OWNER_PASSPHRASE, type CspViolation } from './fixtures';
+import { expect, type CspViolation } from './fixtures';
 
 /** testing.md 3: where Playwright's WebKit cannot open a data channel between two contexts, Safari is checked by hand. */
 export const WEBKIT_NO_P2P =
@@ -48,15 +48,12 @@ export async function watchCsp(ctx: BrowserContext, sink: CspViolation[]) {
   });
 }
 
-/** An owner page on `baseURL` (a second server, or the shared one). */
-export async function ownerPage(browser: Browser, baseURL: string, csp: CspViolation[]): Promise<Page> {
+/** A sender page on `baseURL` (a second server, or the shared one). Anyone can send (ADR-0013). */
+export async function senderPage(browser: Browser, baseURL: string, csp: CspViolation[]): Promise<Page> {
   const ctx = await browser.newContext({ baseURL, acceptDownloads: true });
   await watchCsp(ctx, csp);
   const page = await ctx.newPage();
-  await page.goto('/login');
-  await page.getByLabel(/passphrase/i).fill(OWNER_PASSPHRASE);
-  await page.getByRole('button', { name: /sign in/i }).click();
-  await page.waitForURL('/');
+  await page.goto('/');
   return page;
 }
 
@@ -152,13 +149,12 @@ export async function settled(page: Page) {
 
 /**
  * Gives the sender's slot back (Q69): a slot stays open until its sender says `bye` or it times out (15 min
- * unclaimed, 2 min idle), and the server allows 5 open slots per IP. Closing the other pages and signing out (which
- * cancels a running send and says bye) frees it at once, so a long spec run never meets "Too many tries".
+ * unclaimed, 2 min idle), and the server allows 5 open slots per IP. Closing the other pages and leaving the sender
+ * page (pagehide cancels a running send and says bye) frees it at once, so a long spec run never meets "Too many
+ * tries".
  */
 export async function release(sender: Page, ...others: Page[]) {
   for (const o of others) await o.close();
-  const out = sender.getByRole('button', { name: 'Sign out' });
-  await out.click();
-  await expect(out).toHaveCount(0);
+  await sender.goto('/r/short');
   await sender.waitForTimeout(500);
 }

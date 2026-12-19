@@ -221,3 +221,50 @@ describe('SenderDeps lifecycle', () => {
     expect(r.calls).toContain('cancel');
   });
 });
+
+// frontend.md "Leaving the sender page": pagehide gives no time for queued sealed messages, so leave() sends bye
+// at once, in a live send and in the done grace.
+describe('SenderDeps.leave', () => {
+  it('a live send: cancel then leave sends bye(cancel) synchronously', async () => {
+    const r = rig();
+    const { flow, deps } = await start(r);
+    await tick();
+    r.peerPresent(true);
+    r.msg(hello);
+    r.msg(confirm);
+    await tick();
+    flow.dispatch({ type: 'cancel' });
+    deps.leave();
+    expect(r.sent).toContain('BYE:cancel');
+    deps.leave();
+    expect(r.sent.filter((s) => s.startsWith('BYE')).length).toBe(1);
+  });
+
+  it('the done grace: leave ends it with bye(done) before the grace runs out', async () => {
+    const r = rig();
+    const { flow, deps } = await start(r);
+    await tick();
+    r.peerPresent(true);
+    r.msg(hello);
+    r.msg(confirm);
+    await tick();
+    r.msg(sealed);
+    await tick();
+    flow.dispatch({ type: 'allow' });
+    await tick();
+    r.fire('progress', { doneBytes: 5, ackedBytes: 5, totalBytes: 5 });
+    r.fire('done', {});
+    await tick();
+    expect(flow.state.phase).toBe('done');
+    expect(r.sent).not.toContain('BYE:done');
+    deps.leave();
+    expect(r.sent).toContain('BYE:done');
+  });
+
+  it('nothing to leave before a slot exists', async () => {
+    const r = rig({ holdSlot: true });
+    const { deps } = await start(r);
+    deps.leave();
+    expect(r.sent).toEqual([]);
+  });
+});

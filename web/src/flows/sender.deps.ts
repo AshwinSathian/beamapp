@@ -116,12 +116,26 @@ class Run {
 
 export class SenderDeps implements SenderFlowDeps {
   #run: Run | undefined;
+  /** The newest run, kept past its bye (done grace) so leave() can still reach it. */
+  #last: Run | undefined;
   #gen = 0; // bumped at every terminal: a createSlot answer from an older generation is discarded
   constructor(private readonly env: SenderDepsEnv) {}
 
   /** The flow went terminal (or was reset) without a bye effect, e.g. sign-out while `creating`. */
   abort(): void {
     this.#gen++;
+  }
+
+  /**
+   * The page is going away (pagehide): send bye now. #sigBye waits for queued sealed messages, and an unloading
+   * page gives no time for that; the slot would hold one of the address's slot.perIpMax places until a TTL ends.
+   * Also ends a run in its done grace. The flow's cancel, dispatched first, sets the reason.
+   */
+  leave(): void {
+    const run = this.#last;
+    if (!run?.sig || run.byeSent) return;
+    run.byeSent = true;
+    run.sig.bye(run.byeReason);
   }
 
   run(fx: SenderEffect, flowDispatch: (e: SenderEvent) => void): unknown {
@@ -174,7 +188,7 @@ export class SenderDeps implements SenderFlowDeps {
     const link = `${this.env.origin}/r/${s.slotId}#${b64uEncode(kLink)}`;
     const run = new Run(s.slotId, s.senderToken, this.env.newWorker());
     run.kLink = kLink;
-    this.#run = run;
+    this.#run = this.#last = run;
     this.#wireWorker(run, (e) => {
       if (!run.muted) dispatch(e);
     });

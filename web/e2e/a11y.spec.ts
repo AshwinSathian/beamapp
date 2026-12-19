@@ -1,6 +1,6 @@
 // E2E-CORE scenario 11 (docs/testing.md 3): axe finds nothing on the screens of a REAL send and receive, on both
 // ends (WCAG 2.0/2.1/2.2 A and AA). The gallery states (every other screen, both widths) are checked by
-// sender.spec, receiver.spec, owner.spec, share.spec, misc.spec, files.spec, beam.spec and visual.spec.
+// sender.spec, receiver.spec, home.spec, share.spec, misc.spec, files.spec, beam.spec and visual.spec.
 import { test, expect } from './fixtures';
 import {
   axeClean,
@@ -25,7 +25,7 @@ test('axe: every screen of a real transfer, sender and receiver', async ({
   const check = failOnDialog(receiver);
   await noPickers(receiver);
   await settled(sender);
-  await axeClean(sender); // owner home
+  await axeClean(sender); // home
   const f = await makeFile('a11y.bin', 150_000, 71);
   await sender.locator('input[type=file]:not([webkitdirectory])').setInputFiles([f.path]);
   await expect(sender.getByRole('button', { name: 'Create link' })).toBeVisible();
@@ -77,7 +77,7 @@ test('axe: every screen of a real transfer, sender and receiver', async ({
 });
 
 test('axe: the not-found page', async ({ receiver }) => {
-  await receiver.goto('/i/short');
+  await receiver.goto('/r/short');
   await settled(receiver);
   await axeClean(receiver);
 });

@@ -37,7 +37,7 @@ test('two devices press Receive at the same time: one wins, one is told the link
   const losers = results[1] + results[3];
   expect({ winners, losers }).toEqual({ winners: 1, losers: 1 });
   await expect(sender.getByRole('alertdialog')).toHaveCount(1); // the sender is asked about exactly one device
-  await sender.getByRole('alertdialog').getByRole('button', { name: 'Deny' }).click(); // the dialog is modal: close it before signing out
+  await sender.getByRole('alertdialog').getByRole('button', { name: 'Deny' }).click(); // the dialog is modal: close it before leaving the page
   await ctx.close();
   await release(sender, receiver);
 });

@@ -23,7 +23,6 @@ export const ACTION_LABELS = {
   sendAgain: 'Send again',
   chooseFolder: 'Choose a folder',
   downloadInstead: 'Download instead',
-  signIn: 'Sign in',
   downloadZip: 'Download as zip', // recv.review.zip
 } as const;
 export type ErrorAction = keyof typeof ACTION_LABELS;
@@ -186,16 +185,9 @@ const ENTRIES: Record<ErrorCode, Entry> = {
     body: 'Wait a minute, then try again.',
     primary: 'tryAgain', // enabled after 60 s with a countdown: the screen's job
   },
-  // Inline field error: the title is the sentence under the field.
-  login_failed: { title: 'That passphrase didn’t match. Try again.' },
-  session_expired: {
-    title: 'You’ve been signed out',
-    body: 'Sign in again to keep sending. Anything you were about to send is still selected.',
-    primary: 'signIn',
-  },
   unexpected: {
     title: 'This page hit a problem',
-    body: 'Nothing was sent past this point. Reload the page to start again. If it keeps happening, tell the owner of this BeamApp.',
+    body: 'Nothing was sent past this point. Reload the page to start again.',
     primary: 'reload',
   },
 };

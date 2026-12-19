@@ -18,10 +18,8 @@
   // Components read session state and call session methods; the flow and deps do the network and the worker.
   interface Props {
     session: SenderSession;
-    /** Session expired mid-send: sign in again, then come back to the review with the files. */
-    onsignin: () => void;
   }
-  let { session, onsignin }: Props = $props();
+  let { session }: Props = $props();
 
   const env = detectEnv(readGlobals());
   const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
@@ -138,7 +136,7 @@
   {:else if screen === 'done'}
     <Done {session} />
   {:else if screen === 'error'}
-    <SendError {session} {onsignin} />
+    <SendError {session} />
   {/if}
 {/key}
 

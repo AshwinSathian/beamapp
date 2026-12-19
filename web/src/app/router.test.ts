@@ -16,11 +16,11 @@ const K16 = 'AAECAwQFBgcICQoLDA0ODw'; // b64u of bytes 0..15
 describe('parseRoute', () => {
   it.each<[string, string, Route]>([
     ['/', '', { name: 'home' }],
-    ['/login', '', { name: 'login' }],
-    ['/login/', '', { name: 'login' }],
-    ['/invites', '', { name: 'invites' }],
-    [`/i/${SLOT}`, '', { name: 'guest', inviteToken: SLOT }],
-    ['/i/short', '', { name: 'notFound' }],
+    // ADR-0013: owner pages and invite links are gone
+    ['/login', '', { name: 'notFound' }],
+    ['/invites', '', { name: 'notFound' }],
+    [`/i/${SLOT}`, '', { name: 'notFound' }],
+    [`/r/${SLOT}/`, '', { name: 'receive', slotId: SLOT, kLink: null }],
     ['/r/short', `#${K16}`, { name: 'notFound' }],
     [`/r/${SLOT}/extra`, '', { name: 'notFound' }],
     ['/nope', '', { name: 'notFound' }],
@@ -92,10 +92,10 @@ describe('Router', () => {
     const { r, h } = setup('/');
     const seen: string[] = [];
     r.onChange((x) => seen.push(x.name));
-    r.navigate('/login');
-    expect(h.calls.at(-1)).toEqual(['push', '/login']);
-    expect(r.current).toEqual({ name: 'login' });
-    expect(seen).toEqual(['login']);
+    r.navigate('/nope');
+    expect(h.calls.at(-1)).toEqual(['push', '/nope']);
+    expect(r.current).toEqual({ name: 'notFound' });
+    expect(seen).toEqual(['notFound']);
   });
 
   it('popstate re-reads the location and ignores any hash', () => {

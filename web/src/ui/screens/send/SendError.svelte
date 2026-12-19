@@ -6,17 +6,15 @@
   import StageHeader from '../../StageHeader.svelte';
   import { errorCopy, ACTION_LABELS, PEER_DECLINED, type ErrorAction } from '../../errors';
   import { formatCountdown } from '../../format';
-  import { RATE_LIMIT_WAIT_S } from '../../../flows/owner.svelte';
+  import { RATE_LIMIT_WAIT_S } from '../../../flows/errors';
   import type { SenderSession } from '../../../flows/sender.session.svelte';
 
   // Failed sender states (screens.md 2 "Sender errors"). Title, body, actions and detail come from the catalog
   // (errors.ts, copy.md 7); the BeamLine above shows the stage and the failed end. Each action is a flow call.
   interface Props {
     session: SenderSession;
-    /** Session expired: sign in again, keeping the files (owner flow). */
-    onsignin: () => void;
   }
-  let { session, onsignin }: Props = $props();
+  let { session }: Props = $props();
   const code = $derived(session.state.error ?? 'unexpected');
   const c = $derived(session.declined ? { ...errorCopy(code, 's'), ...PEER_DECLINED } : errorCopy(code, 's'));
 
@@ -36,9 +34,6 @@
     switch (id) {
       case 'reload':
         location.reload();
-        break;
-      case 'signIn':
-        onsignin();
         break;
       case 'startOver':
         session.startOver();

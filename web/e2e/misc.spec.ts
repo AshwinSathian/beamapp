@@ -1,4 +1,4 @@
-// UI-MISC gallery (/?gallery&misc): axe, overflow, login field attributes and behaviour, text handling.
+// UI-MISC gallery (/?gallery&misc): axe, overflow, text handling.
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from './fixtures';
 
@@ -26,28 +26,6 @@ for (const size of SIZES) {
     expect(await receiver.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   });
 }
-
-test('login: password field attributes, error focus, no show toggle, clear on submit, rate limit line', async ({
-  receiver,
-}) => {
-  await receiver.goto('/?gallery&misc');
-  const field = receiver.getByLabel('Passphrase');
-  await expect(field).toHaveAttribute('type', 'password');
-  await expect(field).toHaveAttribute('autocomplete', 'current-password');
-  await expect(field).toHaveAttribute('name', 'passphrase');
-  await expect(field).toHaveAttribute('autocapitalize', 'off');
-  await expect(field).toHaveAttribute('aria-invalid', 'true');
-  await expect(field).toHaveAccessibleDescription('That passphrase didn’t match. Try again.');
-  await expect(field).toBeFocused();
-  await field.fill('correct horse');
-  await expect(receiver.getByRole('button', { name: /^(Show|Hide)$/ })).toHaveCount(0);
-  await field.press('Enter');
-  await expect(receiver.getByTestId('login-result')).toHaveText('Submitted 13 characters');
-  await expect(field).toHaveValue('');
-  await receiver.getByRole('button', { name: 'Show rate limit' }).click();
-  await expect(field).toHaveAccessibleDescription('Wait a minute, then try again.');
-  await expect(field).toBeFocused();
-});
 
 test('text: note is text (no HTML, no links); composer counts bytes and flags the limit', async ({
   receiver,
@@ -95,7 +73,6 @@ for (const size of SIZES.filter((s) => s.name !== 'narrow')) {
       await receiver.goto('/?gallery&misc');
       await expect(receiver.getByRole('heading', { name: 'Gallery: misc' })).toBeVisible();
       await receiver.evaluate(() => document.fonts.ready);
-      await receiver.locator('main').click({ position: { x: 1, y: 1 } }); // drop the login focus ring
       await expect(receiver).toHaveScreenshot(`misc-${size.name}.png`, {
         fullPage: true,
         animations: 'disabled',

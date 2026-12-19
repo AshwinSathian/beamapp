@@ -6,8 +6,8 @@
   import Receive from './Receive.svelte';
   import { bannerView, beamView } from './view';
 
-  // The receive page: Shell (wordmark only, no owner actions) with the receiver's BeamLine and banner (screens.md 3)
-  // around the receiver screens. session_expired and login_failed never happen here, so the BeamLine always shows.
+  // The receive page: Shell with the receiver's BeamLine and banner (screens.md 3)
+  // around the receiver screens. The BeamLine always shows.
   interface Props {
     session: ReceiverSession;
     label: string;

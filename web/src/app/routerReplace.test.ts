@@ -9,7 +9,7 @@ describe('Router.replace', () => {
       replaceState: (_d: unknown, _u: string, url: string) => calls.push(`replace ${url}`),
     };
     const r = new Router({
-      location: { pathname: '/login', hash: '' },
+      location: { pathname: '/nope', hash: '' },
       history,
       onPopState: () => undefined,
     });

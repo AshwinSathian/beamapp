@@ -122,4 +122,4 @@
   void (state.startsWith('error') ? driveError() : drive());
 </script>
 
-<SendFrame {session} onsignout={noop} onsignin={noop} />
+<SendFrame {session} />

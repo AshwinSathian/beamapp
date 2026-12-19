@@ -115,7 +115,7 @@ test('an opened link shows the far end; a handshake that does not verify stops w
   const slot = /\/r\/([\w-]{22})#/.exec(link)?.[1] ?? '';
 
   // A scripted "receiver": claims the slot, joins with a valid hello, then answers with a confirm tag that is wrong.
-  await receiver.goto('/login');
+  await receiver.goto('/r/short');
   await receiver.evaluate(async (slotId) => {
     const b64u = (b: Uint8Array) =>
       btoa(String.fromCharCode(...b))
@@ -160,7 +160,7 @@ test('an opened link shows the far end; a handshake that does not verify stops w
   await expect(sender.getByText('Not trusted')).toBeVisible();
   await sender.getByRole('button', { name: 'Start over' }).click();
   await expect(heading(sender, 'Send files straight to another device')).toBeVisible();
-  // Leave no open slot behind for the next spec: the scripted receiver's socket, then the sender (Sign out = bye).
+  // Leave no open slot behind for the next spec: the scripted receiver's socket, then the sender (leaving the page = bye).
   await receiver.evaluate(() => (window as unknown as { __ws: WebSocket }).__ws.close());
   await release(sender);
 });

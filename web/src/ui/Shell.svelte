@@ -1,19 +1,16 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import Button from './Button.svelte';
   import Icon from './Icon.svelte';
 
-  // Skip link, header, BeamLine, Banner, <main id="main">. M1 owner header: Sign out only (Invites from M2).
-  // Visitors and receivers get the wordmark only (components.md Shell). Copy: copy.md 3 (shell.*, app.name).
+  // Skip link, header with the wordmark, BeamLine, Banner, <main id="main"> (components.md Shell). Copy: copy.md 3
+  // (shell.skip, app.name).
   interface Props {
-    owner?: boolean;
-    onsignout?: () => void;
     beamline?: Snippet | undefined;
     banner?: Snippet | undefined;
     children: Snippet;
   }
-  // Literals below are copy.md keys shell.skip, app.name, shell.signOut until copy.ts exists.
-  let { owner = false, onsignout, beamline, banner, children }: Props = $props();
+  // Literals below are copy.md keys shell.skip and app.name until copy.ts exists.
+  let { beamline, banner, children }: Props = $props();
 </script>
 
 <div class="shell">
@@ -22,11 +19,6 @@
     <a class="wordmark" href="/"
       ><span class="mark"><Icon name="mark" /></span><span translate="no">BeamApp</span></a
     >
-    {#if owner}
-      <div class="header__actions">
-        <Button variant="ghost" size="sm" onclick={() => onsignout?.()}>Sign out</Button>
-      </div>
-    {/if}
   </header>
   {@render beamline?.()}
   {@render banner?.()}
@@ -71,9 +63,5 @@
   .mark :global(svg) {
     width: calc(var(--b-icon) * 1.5);
     height: calc(var(--b-icon) * 0.75);
-  }
-  .header__actions {
-    display: flex;
-    gap: var(--b-space-2);
   }
 </style>

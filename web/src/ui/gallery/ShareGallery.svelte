@@ -32,7 +32,7 @@
     <h2 id="g-copy-h" class="t-label">CopyField</h2>
     <CopyField
       value={link}
-      label="Invite link"
+      label="Link"
       buttonLabel="Copy"
       copiedText="Link copied"
       fallbackText="Press Ctrl+C or ⌘C to copy"

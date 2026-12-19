@@ -1,12 +1,11 @@
 <script lang="ts">
-  // UI-MISC gallery (/?gallery&misc): ErrorPanel, Notice, TextMessage, TextComposer, Segmented, LoginForm.
+  // UI-MISC gallery (/?gallery&misc): ErrorPanel, Notice, TextMessage, TextComposer, Segmented.
   // A separate view so earlier baselines stay as they were. All text here is made up.
   import ErrorPanel from '../ErrorPanel.svelte';
   import Notice from '../Notice.svelte';
   import TextMessage from '../TextMessage.svelte';
   import TextComposer from '../TextComposer.svelte';
   import Segmented from '../Segmented.svelte';
-  import LoginForm from '../LoginForm.svelte';
   import Toast from '../Toast.svelte';
   import Button from '../Button.svelte';
   import { errorCopy } from '../errors';
@@ -23,9 +22,6 @@
   let tooLong = $state('x'.repeat(P.transfer.textMaxBytes + 1));
   let seg = $state('files');
   let toast = $state('');
-  let submitted = $state('Nothing submitted');
-  let loginError = $state<'login_failed' | 'rate_limited' | undefined>('login_failed');
-  let busy = $state(false);
   let ready = $derived(utf8Bytes(tooLong) <= P.transfer.textMaxBytes);
 </script>
 
@@ -85,23 +81,6 @@
       bind:value={seg}
     />
     <p class="t-meta" data-testid="seg-value">{seg}</p>
-  </section>
-
-  <section id="g-login" aria-labelledby="g-login-h">
-    <h2 id="g-login-h" class="t-label">LoginForm</h2>
-    <LoginForm
-      error={loginError}
-      {busy}
-      onsubmit={(p: string) => {
-        submitted = `Submitted ${p.length} characters`;
-        loginError = undefined;
-      }}
-    />
-    <p class="t-meta" data-testid="login-result">{submitted}</p>
-    <div class="actions">
-      <Button onclick={() => (loginError = 'rate_limited')}>Show rate limit</Button>
-      <Button onclick={() => (busy = !busy)}>Toggle busy</Button>
-    </div>
   </section>
 </div>
 

@@ -5,8 +5,6 @@ import { mkdtemp, writeFile, readFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 
-export const OWNER_PASSPHRASE = 'correct horse battery staple';
-
 export interface MadeFile {
   path: string;
   name: string;
@@ -87,10 +85,7 @@ export const test = base.extend<Fixtures>({
     const ctx = await browser.newContext({ acceptDownloads: true });
     await watchCsp(ctx, csp);
     const page = await ctx.newPage();
-    await page.goto('/login');
-    await page.getByLabel(/passphrase/i).fill(OWNER_PASSPHRASE);
-    await page.getByRole('button', { name: /sign in/i }).click();
-    await page.waitForURL('/');
+    await page.goto('/'); // anyone can send (ADR-0013)
     await use(page);
     await ctx.close();
   },
