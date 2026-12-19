@@ -882,6 +882,18 @@
           "src/net/peer.recovery.test.ts"
         ]
       }
+    },
+    {
+      "id": "FIX-WORKER-DEAD",
+      "title": "Crypto worker crash ends the session with an error",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/workers/rpc.dead.test.ts"
+        ]
+      }
     }
   ]
 }

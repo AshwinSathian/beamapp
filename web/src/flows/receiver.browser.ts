@@ -18,6 +18,7 @@ import { SwStreamSink, newStreamId, type PortLike } from '../sinks/swstream';
 import type { PageToWorker } from '../sw/streams';
 import {
   RpcPeer,
+  watchWorker,
   type MainEvents,
   type MainMethods,
   type RpcPort,
@@ -154,11 +155,13 @@ export function browserReceiverEnv(
     history,
     newWorker: (sinks) => {
       const w = new Worker(new URL('../workers/crypto.worker.ts', import.meta.url), { type: 'module' });
+      const rpc = new RpcPeer<MainMethods, WorkerMethods, MainEvents, WorkerEvents>(
+        w as unknown as RpcPort,
+        sinks,
+      );
+      watchWorker(w, rpc);
       return {
-        rpc: new RpcPeer<MainMethods, WorkerMethods, MainEvents, WorkerEvents>(
-          w as unknown as RpcPort,
-          sinks,
-        ),
+        rpc,
         terminate: () => {
           w.terminate();
         },

@@ -132,6 +132,7 @@ export class RpcPeer<
   #nextId = 1;
   readonly #pending = new Map<number, { resolve: (v: never) => void; reject: (e: Error) => void }>();
   readonly #listeners = new Map<string, ((p: never) => void)[]>();
+  #closed = false;
 
   constructor(port: RpcPort, handlers: Handlers<Local>) {
     this.#port = port;
@@ -191,6 +192,7 @@ export class RpcPeer<
 
   /** Rejects every pending call and stops listening (the other side is gone). */
   close(): void {
+    this.#closed = true;
     this.#port.onmessage = null;
     const pending = [...this.#pending.values()];
     this.#pending.clear();
@@ -202,6 +204,7 @@ export class RpcPeer<
     p: Remote[K]['params'],
     transfer?: Transferable[],
   ): Promise<Remote[K]['result']> {
+    if (this.#closed) return Promise.reject(new AppError('unexpected'));
     const id = this.#nextId++;
     return new Promise((resolve, reject) => {
       this.#pending.set(id, { resolve, reject });
@@ -221,6 +224,25 @@ export class RpcPeer<
     l.push(cb);
     this.#listeners.set(e, l);
   }
+
+  /** The other side died: its `error` event fires once (as if it had sent one), then every call rejects. */
+  died(): void {
+    if (this.#closed) return;
+    this.#receive({ k: 'ev', e: 'error', p: { kind: 'other', code: 'unexpected' } });
+    this.close();
+  }
+}
+
+/** A worker that crashes or fails to load never answers; without this its session would hang (audit E4). */
+export function watchWorker(
+  w: { addEventListener(t: 'error' | 'messageerror', cb: () => void): void },
+  rpc: { died(): void },
+): void {
+  const dead = (): void => {
+    rpc.died();
+  };
+  w.addEventListener('error', dead);
+  w.addEventListener('messageerror', dead);
 }
 
 // ---------- the concrete main <-> crypto-worker contract ----------

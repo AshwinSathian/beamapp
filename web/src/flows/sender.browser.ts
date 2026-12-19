@@ -6,7 +6,7 @@ import { ProtocolError } from '../engine/errors';
 import { createApi } from '../net/api';
 import { PeerLink } from '../net/peer';
 import { SignallingClient } from '../net/signalling';
-import { RpcPeer, type MainMethods, type RpcPort } from '../workers/rpc';
+import { RpcPeer, watchWorker, type MainMethods, type RpcPort } from '../workers/rpc';
 import type { SenderSession } from './sender.session.svelte';
 
 type Env = ConstructorParameters<typeof SenderSession>[0];
@@ -29,8 +29,10 @@ export function browserSenderEnv(api: ReturnType<typeof createApi>): Env {
     webrtc: detectEnv(readGlobals()).webrtc,
     newWorker: () => {
       const w = new Worker(new URL('../workers/crypto.worker.ts', import.meta.url), { type: 'module' });
+      const rpc = new RpcPeer(w as unknown as RpcPort, noSinks);
+      watchWorker(w, rpc);
       return {
-        rpc: new RpcPeer(w as unknown as RpcPort, noSinks),
+        rpc,
         terminate: () => {
           w.terminate();
         },
