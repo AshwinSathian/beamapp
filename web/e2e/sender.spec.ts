@@ -6,6 +6,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { join } from 'node:path';
 import { test, expect } from './fixtures';
+import { createdLink, release } from './helpers';
 
 const SIZES = [
   { name: 'phone', width: 390, height: 844 },
@@ -47,8 +48,8 @@ test('files: pick, review, create link, share card, cancel back to the start', a
   await settled(sender);
   await axe(sender);
 
-  await sender.getByRole('button', { name: 'Create link' }).click();
-  await expect(heading(sender, 'Send this link to the other device')).toBeFocused();
+  // Own client IP, paced, waits out a "Too many tries" from slots other specs left open (Q69 (3)).
+  await createdLink(sender);
   const link = sender.locator('.link');
   await expect(link).toHaveText(/\/r\/[\w-]{22}#[\w-]{22}$/);
   await expect(sender.locator('.qr path')).toHaveCount(1);
@@ -70,6 +71,7 @@ test('files: pick, review, create link, share card, cancel back to the start', a
   await expect(heading(sender, 'Send files straight to another device')).toBeVisible();
   await expect(sender.locator('.toast', { hasText: 'Stopped' })).toBeVisible();
   await expect(sender.getByText('No one yet')).toBeVisible();
+  await release(sender);
 });
 
 test('folder keeps its structure; Add more and Clear work', async ({ sender, makeFile, workdir }) => {
@@ -109,8 +111,7 @@ test('an opened link shows the far end; a handshake that does not verify stops w
 }) => {
   const a = await makeFile('a.txt', 100, 6);
   await sender.locator('input[type=file]:not([webkitdirectory])').setInputFiles([a.path]);
-  await sender.getByRole('button', { name: 'Create link' }).click();
-  const link = await sender.locator('.link').innerText();
+  const link = await createdLink(sender);
   const slot = /\/r\/([\w-]{22})#/.exec(link)?.[1] ?? '';
 
   // A scripted "receiver": claims the slot, joins with a valid hello, then answers with a confirm tag that is wrong.
@@ -159,6 +160,9 @@ test('an opened link shows the far end; a handshake that does not verify stops w
   await expect(sender.getByText('Not trusted')).toBeVisible();
   await sender.getByRole('button', { name: 'Start over' }).click();
   await expect(heading(sender, 'Send files straight to another device')).toBeVisible();
+  // Leave no open slot behind for the next spec: the scripted receiver's socket, then the sender (Sign out = bye).
+  await receiver.evaluate(() => (window as unknown as { __ws: WebSocket }).__ws.close());
+  await release(sender);
 });
 
 // ---- every sender screen, from the gallery ----
