@@ -14,7 +14,7 @@
 //
 // Obligations of the main-thread side (task NET-PEER), because the worker cannot enforce them:
 //   - drop `frameOut` events that arrive after the data channel closed, until `channelOpened` resolves for the next one;
-//   - emit `relayed` for every `frameOut` taken off the queue, sent or dropped, before its `buffered`;
+//   - emit `relayed` for every `frameOut` taken off the queue, sent or dropped, after its `buffered`;
 //   - emit `buffered` after every send (the worker's bufferedAmount is the last report plus frames not yet relayed);
 //   - emit `drain` when the channel's bufferedamountlow fires, and `channelClosed` on close;
 //   - `channelOpened` is called only AFTER `peerConfirm` resolved (the engine attaches when both have happened);

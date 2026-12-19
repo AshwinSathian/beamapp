@@ -111,19 +111,30 @@ export class ChannelBridge {
   }
 
   #send(frame: ArrayBuffer): void {
-    // Every frame taken off the worker queue is reported, sent or dropped: the worker counts it as queued until then.
-    if (!this.#ended) this.#o.rpc.emit('relayed', { bytes: frame.byteLength });
     const dc = this.#dc;
-    if (!dc || !this.#ready || this.#ended || dc.readyState !== 'open') return; // stale or closed: drop
+    if (!dc || !this.#ready || this.#ended || dc.readyState !== 'open') {
+      this.#relayed(frame); // stale or closed: dropped
+      return;
+    }
     try {
       dc.send(frame);
     } catch {
       // The engine counted this frame as sent; closing the channel triggers channelClosed and the resume
       // handshake, whereas swallowing it would leave a gap the receiver treats as fatal.
+      this.#relayed(frame);
       dc.close();
       return;
     }
     this.#o.rpc.emit('buffered', { bytes: dc.bufferedAmount });
+    this.#relayed(frame);
+  }
+
+  /**
+   * Every frame taken off the worker queue is reported, sent or dropped, even after the bridge ended: the worker
+   * counts it as buffered until then. After `buffered`, so the worker overcounts for a moment rather than under.
+   */
+  #relayed(frame: ArrayBuffer): void {
+    this.#o.rpc.emit('relayed', { bytes: frame.byteLength });
   }
 }
 
