@@ -40,3 +40,27 @@ Each figure is one run of 256 MiB unless noted; MB/s is MiB per second.
 - Splitting the app chunk by route (`PERF-SPLIT`) was measured on the build and dropped: a receiver would load
   about 68 KB instead of 73 KB gzipped, but the route chunk would only be requested after `app.js` runs, one
   more round trip on a phone.
+
+## 2026-12-19: first deploy of the audit work (OPS-DEPLOY, partial)
+
+Deployed by the owner with `sudo ops/scripts/install.sh` from `b52bf9d`; `bin/beamapp` SHA-256
+`158ab19fcdc22c609ee97a1f5d506986792da448747311639202661f6c6b51d0`. Later commits up to `2f99be8` change copy,
+tests and ops scripts only; the web changes need a rebuild and reinstall to go live.
+
+Checked from the Mac against `https://beam.ashwinsathian.com` (read only, no transfer):
+
+| Check | Result |
+|---|---|
+| `/healthz` through the tunnel | `ok` |
+| CSP is the new one (`'wasm-unsafe-eval'`) | yes |
+| `X-Content-Type-Options`, `Referrer-Policy`, `COOP`, `Permissions-Policy` | present, as server.md 6 |
+| `http://` redirects to `https://` | 301 |
+| `/debug/vars`, `/debug/pprof/` from outside | 404 |
+| `/api/session` without a cookie, `/ws` without a token | 401 `no-store`, 403 `no-store` |
+| `index.html`, `/r/…`, `/login` | `no-cache`, not cached at the edge |
+| Hashed `/assets/*` | `max-age=31536000, immutable`, edge HIT |
+| **`Strict-Transport-Security`** | **missing**: hosting.md 4 step 7 (edge HSTS) is not set |
+| **`/sw.js`** | **edge-cached with `max-age=14400`** (origin sends `no-cache`): hosting.md 4 step 5 bypass rule is not in effect for `/sw.js` |
+
+Not checked here (need the owner's devices or passphrase): release checklist rows 1–3, a real transfer through
+production.
