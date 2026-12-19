@@ -50,6 +50,8 @@ The hosted instance runs on one Mac behind a Cloudflare tunnel. To keep it usabl
 address gets five open links at a time and ten new links a minute, and relayed connections are capped per
 address per day. IPv6 addresses count per /64, and each /48 also has a shared cap. Values live in [spec/params.json](spec/params.json).
 
+To report abuse of the hosted instance, email [hello@ashwinsathian.com](mailto:hello@ashwinsathian.com).
+
 ## Run your own
 
 Requirements: Go 1.27, Node 24, Python 3.

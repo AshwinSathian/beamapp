@@ -100,8 +100,8 @@ No page gets a third-party origin.
   and T13. They stop one address or one IPv6 /48, not a botnet or proxy pool: many addresses together can fill
   `slot.globalMax` or spend `turn.dailyMintCap`. Both fail closed and recover by themselves (slots expire, the
   mint count resets at UTC midnight).
-- Abuse reports go through the repository's GitHub security advisories and issues until the owner publishes an
-  address (open question A5).
+- Abuse reports go to hello@ashwinsathian.com. Vulnerabilities go through the repository's private vulnerability reporting
+  (SECURITY.md).
 - Response: set `turn.enabled` to false and restart if relay spend is the problem; stop the daemon if the
   service itself is misused; move to a dedicated domain on the section 3 trigger; reply within 48 h.
 - Not legal advice: E2E means the operator cannot inspect content. The mere-conduit position was not verified

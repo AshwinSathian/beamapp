@@ -72,8 +72,8 @@ The server also turns minting off by itself for the rest of the UTC day after `t
 
 ## Abuse report
 
-Sending is open to anyone (ADR-0013), so there is no account to suspend. Reports arrive through the GitHub
-repository (security advisories or issues) until an abuse address is published (open question A5).
+Sending is open to anyone (ADR-0013), so there is no account to suspend. Reports arrive at hello@ashwinsathian.com, the
+published abuse contact (README, SECURITY.md), or through the GitHub repository (security advisories or issues).
 
 1. Record: time of report, what was alleged, the slot id prefix and times from `server.log` if given.
    BeamApp never sees file contents or names, so there is nothing else to look up.

@@ -13,6 +13,11 @@ to show the issue, and never against other people's transfers.
 This is a one-person project. Expect an acknowledgement within a few days and a fix or a decision as fast as
 the severity calls for.
 
+## Reporting abuse
+
+To report misuse of the hosted instance at beam.ashwinsathian.com, email [hello@ashwinsathian.com](mailto:hello@ashwinsathian.com) with the
+time and what happened. BeamApp cannot see what was sent: files are encrypted end to end and never stored.
+
 ## Scope
 
 In scope:

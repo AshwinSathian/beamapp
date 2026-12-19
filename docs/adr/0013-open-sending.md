@@ -54,4 +54,4 @@ otherwise make a visitor's browser create slots.
 - Everyone behind one NAT shares the per-IP limits.
 - Abuse on `beam.` can reach the sibling apps' reputation (ADR-0004). The migration trigger is now any abuse
   report, not only one involving a guest.
-- An abuse contact (open question A5) is now due rather than deferred to M2.
+- An abuse contact is due now rather than at M2: hello@ashwinsathian.com (owner, 2026-12-19).
