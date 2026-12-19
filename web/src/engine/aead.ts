@@ -45,9 +45,27 @@ function assertFreshNonce(key: Uint8Array, iv: Uint8Array): void {
   if (seen.has(id)) throw new Error('AES-GCM nonce reuse under one key');
   seen.add(id);
 }
-const gcmSeal = async (key: Uint8Array, iv: Uint8Array, aad: Uint8Array, pt: Uint8Array) => {
+// Production builds keep a guard too (audit E5), in O(1) memory per key: each nonce must be greater, as 12
+// big-endian bytes, than the last one sealed under that key. Data nonces are u32be(epoch) || u64be(idx): chunks
+// go out in order within an epoch and a resume raises the epoch (crypto.md 6). Control and signalling nonces are
+// u32be(dirTag) || u64be(seq) with seq taken synchronously and never reused. So only a repeat or a second sealer
+// on one key trips it. Data keys get it in debug builds as well; tests that seal control frames out of order on
+// purpose run in debug builds, where the exact set is the check.
+const lastNonce = new WeakMap<Uint8Array, Uint8Array>();
+function assertIncreasingNonce(key: Uint8Array, iv: Uint8Array): void {
+  const prev = lastNonce.get(key);
+  if (prev) {
+    let i = 0;
+    while (i < iv.length && iv[i] === prev[i]) i++;
+    if (i === iv.length || (iv[i] ?? 0) < (prev[i] ?? 0))
+      throw new Error('AES-GCM nonce reuse under one key');
+  }
+  lastNonce.set(key, iv.slice());
+}
+const gcmSeal = async (key: Uint8Array, iv: Uint8Array, aad: Uint8Array, pt: Uint8Array, data = false) => {
   // Synchronous before any await so concurrent seals cannot slip past the check.
   checkKey(key);
+  if (data || !import.meta.env.DEV) assertIncreasingNonce(key, iv);
   if (import.meta.env.DEV) assertFreshNonce(key, iv);
   const k = await aesKey(key);
   return new Uint8Array(
@@ -137,6 +155,7 @@ export async function sealData(i: DataSealInput): Promise<Uint8Array> {
     dataNonce(i.epoch, i.chunkIdx),
     dataAad(hdr, i.fileId, total, i.fileSize),
     i.plaintext,
+    true,
   );
   return concat(hdr, ct);
 }

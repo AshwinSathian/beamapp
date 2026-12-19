@@ -906,6 +906,18 @@
           "src/flows/receiverRows.scale.test.ts"
         ]
       }
+    },
+    {
+      "id": "FIX-NONCE-GUARD",
+      "title": "Production nonce guard",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/engine/aead.prodguard.test.ts"
+        ]
+      }
     }
   ]
 }
