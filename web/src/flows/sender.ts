@@ -225,6 +225,15 @@ export function senderReducer(s: SenderState, e: SenderEvent): SenderStep {
   return ignore;
 }
 
+/**
+ * The receiver stopped before the offer was accepted, so nothing was sent: the sender shows the decline variant of
+ * cancelled_by_peer (copy.md 7), not "Finished files are saved".
+ */
+export function peerDeclined(error: ErrorCode | null, from: SenderPhase | null): boolean {
+  return error === 'cancelled_by_peer' && from !== null && BEFORE_DATA.includes(from);
+}
+const BEFORE_DATA: readonly SenderPhase[] = ['handshaking', 'allowPrompt', 'connecting', 'offering'];
+
 /** User-visible stage (screens.md 1). null means no stage label (pick..creating) or an error/cancel screen. */
 export type SenderStage = 'waiting' | 'connecting' | 'sending' | 'done';
 export function senderStage(phase: SenderPhase): SenderStage | null {

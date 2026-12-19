@@ -57,9 +57,6 @@
     close: () => {
       session.close();
     },
-    decline: () => {
-      session.close(); // the transfer already stopped; nothing is left to decline
-    },
     ...(session.link && { copyLink: () => void copyLink() }),
     ...(session.link && android && code === 'in_app_browser' && { openInChrome }),
     ...(session.canRetry && {

@@ -556,6 +556,8 @@ Depends: every M1 task.
 - [x] **FIX-CSP-VERIFY** script-src gains 'wasm-unsafe-eval' and `VERIFY_AFTER_SAVING` is on (owner-changes 4, decision D7). Tests: `TestCSPExact` (SRV-WEB), e2e.
 - [x] **FIX-SAS-NAMES** The five spoken names sit on one line under the tiles and wrap only between names (owner-changes 10, audit U1). Tests: e2e and visual baselines.
 - [x] **FIX-GATE** Gate reads done tasks from the baseline plan too, fails on a Vitest crash, warns when the protection check is off; `make e2e` fails when the server cannot start; `make build` refuses a dist with test hooks; contract tests list every done task's tests (owner-changes 8, Q70).
+- [x] **FIX-COPY-GAPS** Copy gaps decided (Q73): receiver cancel says You cancelled; connect_failed detail per side without "same link"; sender slot_expired wording with Try again; too_large_for_browser drops Copy link and Decline for Close; a receiver stop before the offer is accepted reads They declined / Nothing was sent. Tests: `src/ui/errors.copygaps.test.ts`, e2e `receiver.spec.ts`.
+- [x] **FIX-WEBKIT-E2E** WebKit e2e green (Q73): top-level dropped files fall back to getAsFile() when the entry cannot be read; owner 429 test blocks the service worker so route() sees the login; skip link uses Option+Tab in WebKit; in-app test grants no clipboard permission in WebKit; real transfers in `receiver.spec.ts` skip on WebKit (WEBKIT_NO_P2P). Tests: `src/ui/dropEntries.direct.test.ts`.
 
 ## Self-review record
 

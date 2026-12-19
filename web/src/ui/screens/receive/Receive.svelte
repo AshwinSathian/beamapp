@@ -48,7 +48,7 @@
         return s.doneFiles.length > 0 &&
           ['fsa-dir', 'fsa-file', 'blob'].includes(session.destination?.kind ?? '')
           ? 'done'
-          : 'declined';
+          : 'cancelled';
       case 'declined':
         return 'declined';
     }
@@ -86,7 +86,7 @@
   {:else if screen === 'error'}
     <ReceiveError {session} {browser} ios={env.ios} android={env.android} />
   {:else}
-    <Declined />
+    <Declined cancelled={screen === 'cancelled'} />
   {/if}
 {/key}
 

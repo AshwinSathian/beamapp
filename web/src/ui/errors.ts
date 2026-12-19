@@ -24,7 +24,6 @@ export const ACTION_LABELS = {
   chooseFolder: 'Choose a folder',
   downloadInstead: 'Download instead',
   signIn: 'Sign in',
-  decline: 'Decline', // recv.review.decline
   downloadZip: 'Download as zip', // recv.review.zip
 } as const;
 export type ErrorAction = keyof typeof ACTION_LABELS;
@@ -35,7 +34,7 @@ interface Entry {
   body?: Text;
   primary?: ErrorAction | Partial<Record<Who, ErrorAction>>;
   secondary?: ErrorAction;
-  detail?: { heading: Text; body: string };
+  detail?: { heading: Text; body: Text };
   /** Small line under the actions; only when `{app}` is known (in_app_browser). */
   meta?: string;
 }
@@ -56,11 +55,20 @@ const ENTRIES: Record<ErrorCode, Entry> = {
   },
   slot_not_found: {
     title: 'This link doesn’t work',
-    body: 'It may have been mistyped, or the sender started over. Ask them for a new one.',
+    body: {
+      // Sender: the server lost the slot, usually because it restarted (signalling 4004).
+      s: 'The server lost this link, usually because it restarted. Your files are still selected; try again for a new link.',
+      r: 'It may have been mistyped, or the sender started over. Ask them for a new one.',
+    },
+    primary: { s: 'tryAgain' },
   },
   slot_expired: {
     title: 'This link has expired',
-    body: 'A link stops working after 15 minutes, or when the sender closes their page. Ask them for a new one.',
+    body: {
+      s: 'A link stops working if nobody opens it within 15 minutes. Your files are still selected; try again for a new link.',
+      r: 'A link stops working after 15 minutes, or when the sender closes their page. Ask them for a new one.',
+    },
+    primary: { s: 'tryAgain' },
   },
   already_claimed: {
     title: 'This link was already opened',
@@ -91,7 +99,10 @@ const ENTRIES: Record<ErrorCode, Entry> = {
     ...CONNECT_FAILED_ACTIONS,
     detail: {
       heading: 'What usually helps',
-      body: 'Ask them to switch from office or hotel Wi-Fi to mobile data, or to turn off a VPN, then try again with the same link.',
+      body: {
+        s: 'Ask them to switch from office or hotel Wi-Fi to mobile data, or to turn off a VPN, then try again.',
+        r: 'Switch from office or hotel Wi-Fi to mobile data, or turn off a VPN, then ask the sender for a new link.',
+      },
     },
   },
   connect_failed_relay_off: {
@@ -100,7 +111,10 @@ const ENTRIES: Record<ErrorCode, Entry> = {
     ...CONNECT_FAILED_ACTIONS,
     detail: {
       heading: 'What usually helps',
-      body: 'Put both devices on the same Wi-Fi, or try again later.',
+      body: {
+        s: 'Put both devices on the same Wi-Fi, or try again later.',
+        r: 'Put both devices on the same Wi-Fi, then ask the sender for a new link.',
+      },
     },
   },
   webrtc_unavailable: {
@@ -121,9 +135,9 @@ const ENTRIES: Record<ErrorCode, Entry> = {
   },
   too_large_for_browser: {
     title: 'This is too big for this browser',
-    body: '{browser} on this device can save up to {cap}, and this is {size}. Open the link on a computer, or ask the sender to split it.',
-    primary: 'copyLink',
-    secondary: 'decline',
+    // The manifest arrives after the claim, so this link is used up and the sender was already told.
+    body: '{browser} on this device can save up to {cap}, and this is {size}. Ask the sender for a new link and open it on a computer, or ask them to split it.',
+    primary: 'close',
   },
   disk_full: {
     title: 'This device ran out of space',
@@ -219,7 +233,7 @@ export function errorCopy(code: ErrorCode, who: Who, vars: ErrorVars = {}): Erro
     body: text(e.body, who, vars),
     primary: action(e.primary, who),
     secondary: action(e.secondary, who),
-    detail: e.detail && { heading: text(e.detail.heading, who, vars), body: e.detail.body },
+    detail: e.detail && { heading: text(e.detail.heading, who, vars), body: text(e.detail.body, who, vars) },
     meta: e.meta && vars.app ? fill(e.meta, vars) : undefined,
   };
 }

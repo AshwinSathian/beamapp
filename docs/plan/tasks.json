@@ -1095,6 +1095,30 @@
         "web": []
       },
       "manual": true
+    },
+    {
+      "id": "FIX-COPY-GAPS",
+      "title": "Copy that promised actions the screen cannot take (Q67, Q68)",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/ui/errors.copygaps.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "FIX-WEBKIT-E2E",
+      "title": "WebKit e2e: root-cause fixes and stated skips (Q69)",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/ui/dropEntries.direct.test.ts"
+        ]
+      }
     }
   ]
 }

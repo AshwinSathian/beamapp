@@ -8,7 +8,7 @@ import { percentOf } from '../ui/figures';
 import { readDropped, type Dropped, type Picked } from '../ui/dropEntries';
 import { rafLatch } from '../ui/rafLatch';
 import { Meter } from './meter';
-import type { PickedItem, SenderEvent } from './sender';
+import { peerDeclined, type PickedItem, type SenderEvent } from './sender';
 import { SenderDeps, type SenderDepsEnv } from './sender.deps';
 import { SenderFlow } from './sender.svelte';
 
@@ -94,7 +94,7 @@ export class SenderSession {
   }
   /** True when the receiver declined the offer: nothing was sent (copy.md 7 cancelled_by_peer). */
   get declined(): boolean {
-    return this.flow.state.error === 'cancelled_by_peer' && this.flow.failedFrom === 'offering';
+    return peerDeclined(this.flow.state.error, this.flow.failedFrom);
   }
   dispatch = (e: SenderEvent): void => {
     this.#tap(e);

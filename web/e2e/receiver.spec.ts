@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { hashDownload, test, expect, type MadeFile } from './fixtures';
+import { WEBKIT_NO_P2P } from './helpers';
 
 const SIZES = [
   { name: 'phone', width: 390, height: 844 },
@@ -185,20 +186,33 @@ test('closed: with a failed file the close stage drops the lead; without one it 
   await expect(receiver.getByText('Everything arrived. Nothing else will happen here.')).toBeVisible();
 });
 
-test('cancel after a file was saved shows what arrived, not "You declined"; with nothing saved it declines', async ({
+test('cancel after a file was saved shows what arrived, not "You cancelled"; with nothing saved it says so', async ({
   receiver,
 }) => {
   await receiver.goto('/?gallery&recv=cancel-partial');
   await expect(heading(receiver, 'Saved')).toBeVisible();
   await expect(receiver.getByText('1 of 3 files arrived.')).toBeVisible();
-  await expect(receiver.getByText('You declined')).toHaveCount(0);
+  await expect(receiver.getByText('You cancelled')).toHaveCount(0);
   await receiver.goto('/?gallery&recv=cancel-none');
-  await expect(heading(receiver, 'You declined')).toBeVisible();
+  await expect(heading(receiver, 'You cancelled')).toBeVisible();
+  await expect(receiver.getByText('Nothing was saved.', { exact: false })).toBeVisible();
 });
 
 test('connect_failed offers a single Close (the claim is used and the key is gone)', async ({ receiver }) => {
   await receiver.goto('/?gallery&recv=error-connect');
   await expect(receiver.getByRole('button')).toHaveText(['Close']);
+  await expect(receiver.getByText('then ask the sender for a new link.', { exact: false })).toBeVisible();
+  await expect(receiver.getByText('same link', { exact: false })).toHaveCount(0);
+});
+
+test('too_large_for_browser: the used link is not offered again; Close, and a new link is what helps', async ({
+  receiver,
+}) => {
+  await receiver.goto('/?gallery&recv=error-too-large');
+  await expect(receiver.getByRole('button')).toHaveText(['Close']);
+  await expect(
+    receiver.getByText('Ask the sender for a new link and open it on a computer', { exact: false }),
+  ).toBeVisible();
 });
 
 test('the waiting screen announces the symbols politely', async ({ receiver }) => {
@@ -255,12 +269,15 @@ test('a link without its key is link_invalid and claims nothing', async ({ recei
 
 test('in an in-app browser: the address bar gets its #key back, Copy link copies the full link, no network call', async ({
   browser,
+  browserName,
 }) => {
   const ctx = await browser.newContext({
     userAgent:
       'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Instagram 300.0.0',
   });
-  await ctx.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  // WebKit knows no clipboard permissions (an unknown one fails newPage); it allows the copy on a click.
+  if (browserName !== 'webkit')
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
   const p = await ctx.newPage();
   const calls: string[] = [];
   p.on('request', (r) => {
@@ -271,9 +288,11 @@ test('in an in-app browser: the address bar gets its #key back, Copy link copies
   await expect(p.getByText('Instagram can’t save files')).toBeVisible();
   await expect.poll(() => new URL(p.url()).hash).toBe(`#${KEY}`);
   await p.getByRole('button', { name: 'Copy link' }).click();
-  await expect
-    .poll(async () => p.evaluate(() => navigator.clipboard.readText()).catch(() => ''))
-    .toBe(`http://127.0.0.1:8792/r/${SLOT}#${KEY}`);
+  if (browserName === 'webkit') await expect(p.getByText('Link copied')).toBeVisible();
+  else
+    await expect
+      .poll(async () => p.evaluate(() => navigator.clipboard.readText()).catch(() => ''))
+      .toBe(`http://127.0.0.1:8792/r/${SLOT}#${KEY}`);
   expect(calls).toEqual([]);
   await ctx.close();
 });
@@ -356,6 +375,7 @@ async function connect(sender: Page, receiver: Page, link: string) {
 }
 
 test.describe('sender to receiver, through the service-worker sink', () => {
+  test.skip(({ browserName }) => browserName === 'webkit', WEBKIT_NO_P2P);
   test.beforeEach(async ({ receiver }) => {
     await noPickers(receiver);
   });
@@ -458,8 +478,10 @@ test.describe('sender to receiver, through the service-worker sink', () => {
     await expect(heading(receiver, 'Waiting for the sender to allow you')).toBeFocused();
     await expect(sender.getByRole('alertdialog')).toBeVisible();
     await receiver.getByRole('button', { name: 'Cancel' }).click();
-    await expect(heading(receiver, 'You declined')).toBeVisible();
-    await expect(heading(sender, 'They stopped receiving')).toBeVisible();
+    await expect(heading(receiver, 'You cancelled')).toBeVisible();
+    // Nothing was sent yet, so the sender is not told that finished files are saved (copy.md 7 decline variant).
+    await expect(heading(sender, 'They declined')).toBeVisible();
+    await expect(sender.getByText('Nothing was sent.')).toBeVisible();
   });
 
   test('Deny: the receiver sees that the sender did not allow this device', async ({
