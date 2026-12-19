@@ -59,23 +59,33 @@ function ownBuffer(b: Uint8Array): ArrayBuffer {
 
 type Rpc = RpcPeer<WorkerMethods, MainMethods, WorkerEvents, MainEvents>;
 
-/** Data-channel plumbing: the real channel is on the main thread, frames cross as transferred ArrayBuffers. */
+/** Bytes posted as `frameOut` that the main thread has not yet taken (relayed). Shared by every channel of a host. */
+interface Queue {
+  bytes: number;
+}
+
+/**
+ * Data-channel plumbing: the real channel is on the main thread, frames cross as transferred ArrayBuffers.
+ * bufferedAmount = the main thread's last report of the RTCDataChannel's buffer + frames still queued to it (E8).
+ */
 class PortChannel implements Channel {
   private reported = 0;
-  private since = 0;
   private frame: ((f: Uint8Array) => void) | undefined;
   private drain: (() => void) | undefined;
   private close_: (() => void) | undefined;
   closed = false;
-  constructor(private readonly rpc: Rpc) {}
+  constructor(
+    private readonly rpc: Rpc,
+    private readonly queue: Queue,
+  ) {}
   send(frame: Uint8Array): void {
     if (this.closed) throw new Error('channel closed');
-    this.since += frame.length;
+    this.queue.bytes += frame.length;
     const buf = ownBuffer(frame);
     this.rpc.emit('frameOut', { frame: buf }, [buf]);
   }
   get bufferedAmount(): number {
-    return this.reported + this.since;
+    return this.reported + this.queue.bytes;
   }
   onFrame(cb: (f: Uint8Array) => void): void {
     this.frame = cb;
@@ -96,9 +106,11 @@ class PortChannel implements Channel {
   }
   buffered(bytes: number): void {
     this.reported = bytes;
-    this.since = 0;
-    // io.ts: onDrain fires when bufferedAmount falls to the resume threshold or below.
-    if (bytes <= P.transfer.sendResumeBufferedBytes) this.drain?.();
+    this.check();
+  }
+  /** A dropped frame is relayed without a `buffered` report, so the drain check runs here too. */
+  relayed(): void {
+    this.check();
   }
   drained(): void {
     this.drain?.();
@@ -106,6 +118,10 @@ class PortChannel implements Channel {
   gone(): void {
     this.closed = true;
     this.close_?.();
+  }
+  // io.ts: onDrain fires when bufferedAmount falls to the resume threshold or below.
+  private check(): void {
+    if (this.bufferedAmount <= P.transfer.sendResumeBufferedBytes) this.drain?.();
   }
 }
 
@@ -339,7 +355,7 @@ export function createWorkerHost(port: RpcPort, o: { allowVerify?: boolean } = {
     channelOpened: () => {
       sealed();
       s.channel?.gone(); // a new channel replaces the old one
-      s.channel = new PortChannel(rpc);
+      s.channel = new PortChannel(rpc, queue);
       attach();
       return Promise.resolve(null);
     },
@@ -384,6 +400,7 @@ export function createWorkerHost(port: RpcPort, o: { allowVerify?: boolean } = {
     attachedTo: PortChannel | undefined;
     attachedKs: KeySchedule | undefined;
   }
+  const queue: Queue = { bytes: 0 };
   const s: State = {
     role: undefined,
     kLink: undefined,
@@ -483,6 +500,11 @@ export function createWorkerHost(port: RpcPort, o: { allowVerify?: boolean } = {
   });
   rpc.on('buffered', ({ bytes }) => {
     if (Number.isSafeInteger(bytes) && bytes >= 0) s.channel?.buffered(bytes);
+  });
+  rpc.on('relayed', ({ bytes }) => {
+    if (!Number.isSafeInteger(bytes) || bytes < 0) return;
+    queue.bytes = Math.max(0, queue.bytes - bytes);
+    s.channel?.relayed();
   });
   rpc.on('drain', () => {
     s.channel?.drained();

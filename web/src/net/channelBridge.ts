@@ -1,7 +1,7 @@
 // Main-thread glue between the RTCDataChannel and the crypto worker (NET-PEER; obligations in workers/rpc.ts and
 // docs/open-questions.md Q48 (14), Q51 (10)). Frames cross as transferred ArrayBuffers. Nothing here logs.
 //   - frameOut is dropped from the moment the channel closes (and before the first one) until `channelOpened` has
-//     resolved; `buffered` is emitted after every send; `drain` on bufferedamountlow.
+//     resolved; `relayed` is emitted for every frameOut taken (sent or dropped), `buffered` after every send; `drain` on bufferedamountlow.
 //   - the caller attaches a channel only AFTER `peerConfirm` resolved (the worker attaches the engine on whichever
 //     of the two comes last, a closed channel is never attached).
 //   - receiver: on `done` / `error` close the channel and send nothing more.
@@ -111,6 +111,8 @@ export class ChannelBridge {
   }
 
   #send(frame: ArrayBuffer): void {
+    // Every frame taken off the worker queue is reported, sent or dropped: the worker counts it as queued until then.
+    if (!this.#ended) this.#o.rpc.emit('relayed', { bytes: frame.byteLength });
     const dc = this.#dc;
     if (!dc || !this.#ready || this.#ended || dc.readyState !== 'open') return; // stale or closed: drop
     try {

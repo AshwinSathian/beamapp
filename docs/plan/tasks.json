@@ -943,6 +943,18 @@
           "src/sinks/zip.mtime.test.ts"
         ]
       }
+    },
+    {
+      "id": "FIX-BACKPRESSURE",
+      "title": "Sender backpressure counts frames queued to the main thread",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/workers/crypto.worker.backpressure.test.ts"
+        ]
+      }
     }
   ]
 }

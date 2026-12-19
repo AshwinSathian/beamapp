@@ -14,7 +14,8 @@
 //
 // Obligations of the main-thread side (task NET-PEER), because the worker cannot enforce them:
 //   - drop `frameOut` events that arrive after the data channel closed, until `channelOpened` resolves for the next one;
-//   - emit `buffered` after every send (the worker's bufferedAmount is the last report plus bytes sent since);
+//   - emit `relayed` for every `frameOut` taken off the queue, sent or dropped, before its `buffered`;
+//   - emit `buffered` after every send (the worker's bufferedAmount is the last report plus frames not yet relayed);
 //   - emit `drain` when the channel's bufferedamountlow fires, and `channelClosed` on close;
 //   - `channelOpened` is called only AFTER `peerConfirm` resolved (the engine attaches when both have happened);
 //   - on `error`, and on the RECEIVER's `done`, close the RTCDataChannel and treat the worker as finished: one worker
@@ -275,6 +276,8 @@ export type WorkerMethods = {
 export type MainEvents = {
   frameIn: { frame: ArrayBuffer };
   buffered: { bytes: number };
+  /** Bytes of `frameOut` the main thread took off the queue (sent or dropped) since its last `relayed`. */
+  relayed: { bytes: number };
   drain: null;
   channelClosed: null;
 };
