@@ -44,6 +44,17 @@ device". A decline needs its own line, e.g. "They declined. Nothing was sent." C
 session. Proposed: such a file fails alone with `fileFailed(write_failed)`, the rest arrive. Code:
 `web/src/engine/receiver.ts` around the `bad_path` rethrow.
 
+Since FIX-NAMES-SEND the BeamApp sender never offers such a path: it sanitises names (`sendablePath`) and leaves
+out entries the receiver's allocator would refuse (`refusedPaths`), so this now matters only for a peer that is
+not this build. The receiver-side rule is still worth having. Two related copy gaps:
+
+- A path the sender leaves out (over `maxPathBytes`/`maxDepth`, or a name clash with a folder) is shown as
+  `files.unreadable` ("Couldn't be read"), though it was readable. Proposed key `files.unsendable`: "Name can't be
+  sent as is. Rename it and add it again."
+- A file that changed mid-send in Chromium arrives as `unreadable` (the browser refuses the read), not `changed`.
+  `engine.md` 3 says a rejected read is `unreadable`; mapping a read error after earlier good reads of the same
+  file to `changed` would match what happened. Spec change, owner's call.
+
 ## 7. `web/src/flows/receiver.test.ts`: `doneFiles` as an array (audit N7, remainder)
 
 The reducer copies and scans `doneFiles` on each `fileDone`: O(n) per event, about 13 s of main-thread time
@@ -63,3 +74,23 @@ across a 100k-file receive. The rows and Done screen are fixed (FIX-ROWS). Makin
 The text says signalling recovers by `rejoin` with the resume token within 120 s. After the client's rejoin
 schedule is spent, the app now opens a fresh client with a full `join` (the server keeps each side's pending
 frames). Worth one sentence in the spec.
+
+## 10. `design/prototype/proto.css` and `docs/design/`: code names break mid-word (audit U1)
+
+The app matches the prototype exactly: `.c-sas__name` has `overflow-wrap: anywhere` in a column of at most 64 px
+(52 px small), and `--b-fs-meta` (14 px) is "the floor for any word". 102 of the 256 names in
+`spec/emoji-names.json` have 8 or more characters ("helicopter", "kick scooter"), so they break mid-word at
+375 px, in the words people read aloud for the security check. The fix is a layout change, so it is the owner's:
+
+- Proposed: keep the five tiles, and put the names in one line under them, in order, separated by a middle dot
+  and wrapping only between names (`white-space: nowrap` per name). The accessible text stays the names in order.
+- Alternative: let each name span the tile's width plus the gap and allow wrapping only at spaces
+  (`overflow-wrap: normal`); this still overflows for the 12-character names at 320 px.
+
+## 11. `docs/spec/frontend.md` explicit constants: one new named constant
+
+`STALE_FILE_READS` (`web/src/workers/crypto.worker.ts`, FIX-STAT) is a browser check, not a number, but it
+changes behaviour: on Firefox each multi-chunk file is read twice (once to send, once to recheck before its last
+chunk). Worth listing with the other explicit constants, with its cost: for a very large file the final chunk
+waits for a full re-read.
+
