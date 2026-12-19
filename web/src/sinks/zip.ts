@@ -119,7 +119,10 @@ export class ZipSink {
       },
       { highWaterMark: 0 },
     );
-    this.push({ name: segments.join('/'), lastModified: new Date(mtime ?? this.now), decided, stream });
+    // protocol.md 5 allows any safe-integer mtime; past the Date range it would abort the archive (audit E7).
+    const t = new Date(mtime ?? this.now);
+    const lastModified = Number.isNaN(t.getTime()) ? new Date(this.now) : t;
+    this.push({ name: segments.join('/'), lastModified, decided, stream });
 
     let offset = 0;
     return {

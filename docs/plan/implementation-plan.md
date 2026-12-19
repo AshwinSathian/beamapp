@@ -542,6 +542,7 @@ Depends: every M1 task.
 - [x] **FIX-ROWS** Receiver rows and the Done screen totals use sets instead of a scan per file (audit N7)
 - [x] **FIX-NONCE-GUARD** Production builds refuse a repeated (key, nonce): exact set for control and signalling keys, increasing-nonce check for data keys (audit E5)
 - [x] **FIX-SIG-RECOVERY** Signalling is reopened (full join) after the client's rejoin schedule is spent while the data channel is open; a sender waiting for a receiver that never came is not timed out as peer_left (audit N2, N6)
+- [x] **FIX-MTIME** A manifest mtime outside the Date range falls back to the receive time instead of aborting the zip (audit E7)
 
 ## Self-review record
 

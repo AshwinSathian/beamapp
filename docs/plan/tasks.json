@@ -931,6 +931,18 @@
           "src/flows/sender.peerwait.test.ts"
         ]
       }
+    },
+    {
+      "id": "FIX-MTIME",
+      "title": "Out-of-range mtime does not abort a zip",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/sinks/zip.mtime.test.ts"
+        ]
+      }
     }
   ]
 }
