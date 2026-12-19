@@ -24,6 +24,12 @@ that is a bug: rotate the log (`sudo newsyslog -F /var/log/beamapp/server.log`) 
    - Config error: fix `/usr/local/etc/beamapp/config.json` (modes must be 0600, owner `_beamapp`), then
      `sudo launchctl kickstart -k system/com.beamapp.server`.
    - Port taken: `lsof -nP -iTCP:8791 -sTCP:LISTEN`.
+   - `job state = spawn failed`, `last exit code = 78: EX_CONFIG` and nothing new in `server.log`: launchd
+     never started the binary (seen 2026-12-19 after two `install.sh` runs within one 120 s drain). Reload the
+     job: `sudo launchctl bootout system/com.beamapp.server`, then
+     `sudo launchctl bootstrap system /Library/LaunchDaemons/com.beamapp.server.plist`. `install.sh` now does
+     this itself when its smoke test finds that state. Do not run `install.sh` again until the previous run
+     printed `healthz ok`.
 2. `tunnel_down`: `sudo launchctl print system/com.beamapp.cloudflared`, `tail -n 50
    /var/log/beamapp/cloudflared.log`, `cloudflared tunnel info beamapp`.
 3. Nothing answers at all after a power cut: FileVault is waiting at the unlock screen. Unlock it at the Mac.

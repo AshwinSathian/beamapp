@@ -118,7 +118,18 @@ if [[ $DRY -eq 0 ]]; then
     if curl -fsS --max-time 5 http://127.0.0.1:8791/healthz >/dev/null 2>&1; then ok=1; break; fi
     sleep 2
   done
-  [[ $ok -eq 1 ]] && echo "    healthz ok" || echo "    healthz FAILED after 140 s: see $LOGDIR/server.log"
+  # Two kickstarts during one drain (install.sh run twice within 2 min) can leave launchd at "spawn failed"
+  # (exit 78, EX_CONFIG) with nothing in server.log; a fresh bootout + bootstrap clears it (2026-12-19 outage).
+  if [[ $ok -eq 0 ]] && launchctl print system/com.beamapp.server 2>/dev/null | grep -q "spawn failed"; then
+    echo "    launchd reports spawn failed: reloading com.beamapp.server"
+    run launchctl bootout system/com.beamapp.server || true
+    run launchctl bootstrap system /Library/LaunchDaemons/com.beamapp.server.plist
+    for _ in $(seq 1 15); do
+      if curl -fsS --max-time 5 http://127.0.0.1:8791/healthz >/dev/null 2>&1; then ok=1; break; fi
+      sleep 2
+    done
+  fi
+  [[ $ok -eq 1 ]] && echo "    healthz ok" || echo "    healthz FAILED: see $LOGDIR/server.log and docs/ops/runbook.md (server down)"
 else
   echo "    (dry run) curl -fsS http://127.0.0.1:8791/healthz"
 fi
