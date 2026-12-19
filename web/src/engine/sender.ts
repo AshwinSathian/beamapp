@@ -381,6 +381,14 @@ export class SenderEngine {
     }
   }
 
+  // engine.md 3 rule 2: a rejected read is unreadable, unless a stat() right after it shows the file changed
+  // (WebKit rejects reads of a File modified since it was picked and reports the new lastModified).
+  private async readFailed(src: SourceFile, f: number, same: () => boolean): Promise<void> {
+    if (!same()) return;
+    const r = await this.check(src);
+    if (same()) this.markFailed(f, r === 'changed' ? 'changed' : 'unreadable', true);
+  }
+
   /** Incremental BLAKE3 of the bytes in send order; after a rewind it is rebuilt by re-reading the file head. */
   private async hashChunk(src: SourceFile, f: number, c: number, pt: Uint8Array): Promise<void> {
     let h = this.hash;
@@ -419,11 +427,7 @@ export class SenderEngine {
     try {
       pt = await src.read(c * CH, len);
     } catch {
-      // engine.md 3 rule 2: a rejected read is unreadable, unless a stat() right after it shows the file changed
-      // (WebKit rejects reads of a File modified since it was picked and reports the new lastModified).
-      if (!same()) return;
-      const r = await this.check(src);
-      if (same()) this.markFailed(f, r === 'changed' ? 'changed' : 'unreadable', true);
+      await this.readFailed(src, f, same);
       return;
     }
     if (!same()) return;
@@ -435,7 +439,7 @@ export class SenderEngine {
       try {
         await this.hashChunk(src, f, c, pt);
       } catch {
-        if (same()) this.markFailed(f, 'unreadable', true);
+        await this.readFailed(src, f, same); // the hash re-reads the file head after a rewind
         return;
       }
       if (!same()) return;
