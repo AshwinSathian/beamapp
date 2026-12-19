@@ -9,17 +9,15 @@ import (
 
 // Counter names. Close reasons are counted as "slot.close.<reason>".
 const (
-	SlotCreated    = "slot.created"
-	SlotClaimed    = "slot.claimed"
-	SlotActive     = "slot.active"
-	WSJoined       = "ws.joined"
-	WSRejected     = "ws.rejected"
-	TurnMinted     = "turn.minted"
-	TurnRevoked    = "turn.revoked"
-	TurnRefused    = "turn.refused"
-	LoginFailed    = "login.failed"
-	LoginSucceeded = "login.succeeded"
-	RateLimited    = "http.rate_limited"
+	SlotCreated = "slot.created"
+	SlotClaimed = "slot.claimed"
+	SlotActive  = "slot.active"
+	WSJoined    = "ws.joined"
+	WSRejected  = "ws.rejected"
+	TurnMinted  = "turn.minted"
+	TurnRevoked = "turn.revoked"
+	TurnRefused = "turn.refused"
+	RateLimited = "http.rate_limited"
 )
 
 // M is a set of counters. Unpublished, so tests can create many.

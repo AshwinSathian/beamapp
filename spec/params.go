@@ -41,16 +41,14 @@ type Params struct {
 		JanitorEveryMs     int64 `json:"janitorEveryMs"`
 		GlobalMax          int   `json:"globalMax"`
 		PerIPMax           int   `json:"perIpMax"`
+		PerNet48Max        int   `json:"perNet48Max"`
 		UnattendedActiveMs int64 `json:"unattendedActiveMs"`
 	} `json:"slot"`
 	Rate struct {
-		CreatePerMinPerIP             int   `json:"createPerMinPerIp"`
-		ClaimJoinPerMinPerIP          int   `json:"claimJoinPerMinPerIp"`
-		LoginFailuresPer15MinPerIP    int   `json:"loginFailuresPer15MinPerIp"`
-		LoginGlobalPerHourBeforeDelay int   `json:"loginGlobalPerHourBeforeDelay"`
-		LoginGlobalDelayMs            int64 `json:"loginGlobalDelayMs"`
-		InviteRedeemPerHourPerIP      int   `json:"inviteRedeemPerHourPerIp"`
-		TurnPerMinPerIP               int   `json:"turnPerMinPerIp"`
+		CreatePerMinPerIP    int `json:"createPerMinPerIp"`
+		ClaimJoinPerMinPerIP int `json:"claimJoinPerMinPerIp"`
+		TurnPerMinPerIP      int `json:"turnPerMinPerIp"`
+		TurnPerDayPerIP      int `json:"turnPerDayPerIp"`
 	} `json:"rate"`
 	Turn struct {
 		CredentialTTLSec       int `json:"credentialTtlSec"`
@@ -58,13 +56,6 @@ type Params struct {
 		DailyMintCap           int `json:"dailyMintCap"`
 		BillingAlertGBPerMonth int `json:"billingAlertGbPerMonth"`
 	} `json:"turn"`
-	Auth struct {
-		SessionTTLMs    int64  `json:"sessionTtlMs"`
-		Argon2MemoryKiB uint32 `json:"argon2MemoryKiB"`
-		Argon2Time      uint32 `json:"argon2Time"`
-		Argon2Threads   uint8  `json:"argon2Threads"`
-		InviteTTLMs     int64  `json:"inviteTtlMs"`
-	} `json:"auth"`
 	Server struct {
 		ReadHeaderTimeoutMs int64 `json:"readHeaderTimeoutMs"`
 		DrainMs             int64 `json:"drainMs"`

@@ -50,7 +50,7 @@ func TestPreJoinPerIPCap(t *testing.T) {
 		t.Fatalf("close %d msgs %v, want err rate_limited and 4008", code, got)
 	}
 	// The owner, from another IP, is unaffected.
-	sl, stok, _ := e.store.Create("203.0.113.1", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.1")
 	o := e.dialFrom("203.0.113.50")
 	send(t, o, join(sl.ID, slots.Sender, stok))
 	if m := recv(t, o); m["t"] != "joined" {
@@ -70,7 +70,7 @@ func TestPreJoinCapEvictsOldest(t *testing.T) {
 		}
 	}
 	testutil.Eventually(t, 5*time.Second, "cap reached", func() bool { return e.preLen() == maxPreJoin })
-	sl, stok, _ := e.store.Create("203.0.113.1", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.1")
 	o := e.dialFrom("203.0.113.50")
 	send(t, o, join(sl.ID, slots.Sender, stok))
 	if m := recv(t, o); m["t"] != "joined" {
@@ -90,7 +90,7 @@ func TestSlowReaderOnlyIsClosed(t *testing.T) {
 	e.hub.writeTimeout = 300 * time.Millisecond
 	// This test floods a slow reader on purpose; the relay limits (limits_test.go) are not what it checks.
 	e.hub.msgsPerSec, e.hub.relayBudget = 1<<20, 1<<40
-	sl, stok, _ := e.store.Create("203.0.113.1", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.1")
 	rtok, _ := e.store.Claim(sl.ID)
 	s := e.dial()
 	send(t, s, join(sl.ID, slots.Sender, stok))

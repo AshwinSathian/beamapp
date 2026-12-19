@@ -7,9 +7,7 @@ import (
 	"net"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 
 	"beamapp/spec"
@@ -37,7 +35,6 @@ type Turn struct {
 type Config struct {
 	Listen        string `json:"listen"`
 	Origin        string `json:"origin"`
-	OwnerHash     string `json:"ownerHash"` // empty until `beamapp passwd`; login then always fails
 	Turn          Turn   `json:"turn"`
 	MetricsListen string `json:"metricsListen"`
 	Dev           bool   `json:"dev"`
@@ -129,66 +126,4 @@ func (c Config) DrainTimeout() time.Duration {
 		return time.Duration(c.DrainMs) * time.Millisecond
 	}
 	return time.Duration(spec.P.Server.DrainMs) * time.Millisecond
-}
-
-// SetOwnerHash replaces ownerHash in the file at path atomically (temp file in the same directory, fsync,
-// rename), keeping every other field, mode 0600 and the original file's owner and group (it is normally
-// run with sudo against a file owned by _beamapp, so the temp file must be chowned before the rename).
-func SetOwnerHash(path, phc string) error {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	var m map[string]json.RawMessage
-	if err := json.Unmarshal(b, &m); err != nil {
-		return err
-	}
-	if m == nil {
-		m = map[string]json.RawMessage{}
-	}
-	if m["ownerHash"], err = json.Marshal(phc); err != nil {
-		return err
-	}
-	out, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		return err
-	}
-	st, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".config-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	ok := false
-	defer func() {
-		if !ok {
-			f.Close()
-			os.Remove(tmp)
-		}
-	}()
-	if _, err := f.Write(append(out, '\n')); err != nil {
-		return err
-	}
-	if err := f.Chmod(0o600); err != nil {
-		return err
-	}
-	if sys, isUnix := st.Sys().(*syscall.Stat_t); isUnix {
-		if err := f.Chown(int(sys.Uid), int(sys.Gid)); err != nil {
-			return err
-		}
-	}
-	if err := f.Sync(); err != nil {
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		return err
-	}
-	ok = true
-	return nil
 }

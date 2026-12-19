@@ -18,11 +18,12 @@ func TestParamsLoadedNonZero(t *testing.T) {
 		"slot.hardCapMs":             P.Slot.HardCapMs,
 		"slot.unattendedActiveMs":    P.Slot.UnattendedActiveMs,
 		"slot.globalMax":             int64(P.Slot.GlobalMax),
+		"slot.perNet48Max":           int64(P.Slot.PerNet48Max),
 		"rate.createPerMinPerIp":     int64(P.Rate.CreatePerMinPerIP),
 		"rate.turnPerMinPerIp":       int64(P.Rate.TurnPerMinPerIP),
 		"turn.credentialTtlSec":      int64(P.Turn.CredentialTTLSec),
 		"turn.dailyMintCap":          int64(P.Turn.DailyMintCap),
-		"auth.argon2MemoryKiB":       int64(P.Auth.Argon2MemoryKiB),
+		"rate.turnPerDayPerIp":       int64(P.Rate.TurnPerDayPerIP),
 		"server.drainMs":             P.Server.DrainMs,
 	}
 	for k, v := range checks {

@@ -74,7 +74,6 @@ func TestRoutesAndCaching(t *testing.T) {
 		{"/", "200", "no-cache, no-transform", "BeamApp", true},
 		{"/index.html", "200", "no-cache, no-transform", "BeamApp", true},
 		{"/r/AAAAAAAAAAAAAAAAAAAAAA", "200", "no-cache, no-transform", "BeamApp", true},
-		{"/i/BBBBBBBBBBBBBBBBBBBBBB", "200", "no-cache, no-transform", "BeamApp", true},
 		{"/sw.js", "200", "no-cache", "addEventListener", false},
 		{"/assets/app-abc123.js", "200", "public, max-age=31536000, immutable", "console", false},
 		{"/assets/nested/x-12.css", "200", "public, max-age=31536000, immutable", "a{}", false},

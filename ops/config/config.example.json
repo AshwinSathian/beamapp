@@ -1,7 +1,6 @@
 {
   "listen": "127.0.0.1:8791",
   "origin": "https://beam.ashwinsathian.com",
-  "ownerHash": "",
   "turn": { "enabled": false, "keyId": "", "apiTokenFile": "/usr/local/etc/beamapp/turn.token" },
   "metricsListen": "127.0.0.1:9091",
   "dev": false

@@ -1,12 +1,10 @@
-// Command beamapp is the BeamApp server: static app, owner auth, signalling hub, TURN minting.
+// Command beamapp is the BeamApp server: static app, slots, signalling hub, TURN minting.
 //
 //	beamapp serve   -config /usr/local/etc/beamapp/config.json
-//	beamapp passwd  -config /usr/local/etc/beamapp/config.json
 //	beamapp version
 package main
 
 import (
-	"bufio"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -15,14 +13,11 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
 
-	"beamapp/server/internal/auth"
 	"beamapp/server/internal/clock"
 	"beamapp/server/internal/config"
 	"beamapp/server/internal/httpapi"
@@ -43,7 +38,6 @@ const usage = `beamapp: BeamApp server
 
 Usage:
   beamapp serve   [-config path]   run the server (SIGTERM drains, then exits 0)
-  beamapp passwd  [-config path]   set the owner passphrase (prompts twice, no echo)
   beamapp version                  print the build version
 
 Default config: ` + defaultConfig + `
@@ -64,8 +58,6 @@ func main() {
 	switch cmd {
 	case "serve":
 		err = serve(*cfgPath)
-	case "passwd":
-		err = passwd(*cfgPath)
 	case "version":
 		fmt.Println(version)
 	case "-h", "--help", "help":
@@ -85,9 +77,6 @@ func serve(path string) error {
 	cfg, err := config.Load(path)
 	if err != nil {
 		return err
-	}
-	if cfg.OwnerHash == "" {
-		log.Warn("no owner passphrase set; run `beamapp passwd`", "event", "config")
 	}
 
 	c := clock.Real{}
@@ -118,7 +107,6 @@ func serve(path string) error {
 
 	router := httpapi.NewRouter(httpapi.Deps{
 		Config: cfg, Clock: c, Store: store,
-		Sessions: auth.NewSessions(c), Invites: auth.NewInvites(c), Throttle: auth.NewLoginThrottle(c),
 		Turn: turnSvc, Hub: hub, Metrics: m,
 		Static: web.New(web.Embedded(), cfg.Origin, cfg.Dev),
 	})
@@ -169,56 +157,4 @@ func serve(path string) error {
 	shutCtx, cancelShut := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelShut()
 	return srv.Shutdown(shutCtx)
-}
-
-func passwd(path string) error {
-	if _, err := os.Stat(path); err != nil {
-		return err
-	}
-	first, err := readSecret("New owner passphrase: ")
-	if err != nil {
-		return err
-	}
-	if len(first) < 12 {
-		return errors.New("passphrase must be at least 12 characters")
-	}
-	second, err := readSecret("Repeat passphrase: ")
-	if err != nil {
-		return err
-	}
-	if first != second {
-		return errors.New("passphrases do not match")
-	}
-	phc, err := auth.HashPassphrase(first)
-	if err != nil {
-		return err
-	}
-	if err := config.SetOwnerHash(path, phc); err != nil {
-		return err
-	}
-	fmt.Println("Owner passphrase updated. Restart the server to apply: sudo launchctl kickstart -k system/com.beamapp.server")
-	return nil
-}
-
-// readSecret reads one line from the terminal with echo off (stty, so no extra dependency).
-func readSecret(prompt string) (string, error) {
-	tty, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
-	if err != nil {
-		return "", fmt.Errorf("passwd needs a terminal: %w", err)
-	}
-	defer tty.Close()
-	fmt.Fprint(tty, prompt)
-	off := exec.Command("stty", "-echo")
-	off.Stdin = tty
-	if err := off.Run(); err != nil {
-		return "", err
-	}
-	defer func() {
-		on := exec.Command("stty", "echo")
-		on.Stdin = tty
-		_ = on.Run()
-		fmt.Fprintln(tty)
-	}()
-	line, err := bufio.NewReader(tty).ReadString('\n')
-	return strings.TrimRight(line, "\r\n"), err
 }

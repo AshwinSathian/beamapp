@@ -60,7 +60,7 @@ func TestRejectClosesTCPWithinGrace(t *testing.T) {
 // Drain's post-ctx bound holds even when a bad_message reject already owns the connection's close.
 func TestDrainBoundedDuringReject(t *testing.T) {
 	e := newEnv(t)
-	sl, stok, _ := e.store.Create("203.0.113.1", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.1")
 	s := e.dial()
 	send(t, s, join(sl.ID, slots.Sender, stok))
 	recv(t, s)

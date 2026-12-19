@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"beamapp/server/internal/clock"
+	"beamapp/server/internal/ratelimit"
 	"beamapp/spec"
 )
 
@@ -39,8 +40,6 @@ type Slot struct {
 	State     State
 	CreatedAt time.Time
 	ClaimedAt time.Time // zero until claimed
-	Guest     bool      // created through an invite
-	InviteID  string
 }
 
 var (
@@ -88,13 +87,14 @@ type Store struct {
 	cmu   sync.Mutex // guards the open counters
 	open  int
 	perIP map[string]int
+	per48 map[string]int // IPv6 /48 aggregate of perIP keys (slot.perNet48Max)
 
 	hmu   sync.Mutex // guards hooks
 	hooks []func(id ID, reason string)
 }
 
 func New(c clock.Clock, rnd io.Reader) *Store {
-	return &Store{clock: c, rnd: rnd, slots: map[ID]*slot{}, perIP: map[string]int{}}
+	return &Store{clock: c, rnd: rnd, slots: map[ID]*slot{}, perIP: map[string]int{}, per48: map[string]int{}}
 }
 
 func (s *Store) random(b []byte) error {
@@ -139,6 +139,11 @@ func (s *Store) closeLocked(sl *slot, now time.Time) {
 	s.open--
 	if s.perIP[sl.ip]--; s.perIP[sl.ip] <= 0 {
 		delete(s.perIP, sl.ip)
+	}
+	if g := ratelimit.Net48(sl.ip); g != "" {
+		if s.per48[g]--; s.per48[g] <= 0 {
+			delete(s.per48, g)
+		}
 	}
 	s.cmu.Unlock()
 }
@@ -185,8 +190,9 @@ func (s *Store) fire(evs ...closeEvent) {
 }
 
 // Create makes a slot in state Created and returns the sender token.
-// ErrLimit at slot.globalMax open slots; ErrIPLimit at slot.perIpMax open slots for ip.
-func (s *Store) Create(ip string, guest bool, inviteID string) (Slot, Token, error) {
+// ErrLimit at slot.globalMax open slots; ErrIPLimit at slot.perIpMax open slots for ip, or slot.perNet48Max for
+// the IPv6 /48 that holds ip.
+func (s *Store) Create(ip string) (Slot, Token, error) {
 	var id ID
 	var tok Token
 	if err := s.random(id[:]); err != nil {
@@ -200,35 +206,25 @@ func (s *Store) Create(ip string, guest bool, inviteID string) (Slot, Token, err
 		s.cmu.Unlock()
 		return Slot{}, Token{}, ErrLimit
 	}
-	if s.perIP[ip] >= spec.P.Slot.PerIPMax {
+	g := ratelimit.Net48(ip)
+	if s.perIP[ip] >= spec.P.Slot.PerIPMax || (g != "" && s.per48[g] >= spec.P.Slot.PerNet48Max) {
 		s.cmu.Unlock()
 		return Slot{}, Token{}, ErrIPLimit
 	}
 	s.open++
 	s.perIP[ip]++
+	if g != "" {
+		s.per48[g]++
+	}
 	s.cmu.Unlock()
 
 	now := s.clock.Now()
 	sl := &slot{ip: ip, senderTok: tok, lastTouch: now,
-		snap: Slot{ID: id, State: Created, CreatedAt: now, Guest: guest, InviteID: inviteID}}
+		snap: Slot{ID: id, State: Created, CreatedAt: now}}
 	s.mu.Lock()
 	s.slots[id] = sl
 	s.mu.Unlock()
 	return sl.snap, tok, nil
-}
-
-// CanCreate reports, without reserving anything, the error Create would return for ip right now (ErrLimit,
-// ErrIPLimit) or nil. SRV-HTTP asks before redeeming an invite so a refusal does not burn it (Q41).
-func (s *Store) CanCreate(ip string) error {
-	s.cmu.Lock()
-	defer s.cmu.Unlock()
-	switch {
-	case s.open >= spec.P.Slot.GlobalMax:
-		return ErrLimit
-	case s.perIP[ip] >= spec.P.Slot.PerIPMax:
-		return ErrIPLimit
-	}
-	return nil
 }
 
 // Claim moves Created or Waiting to Paired and returns the receiver token. Compare-and-swap: exactly one

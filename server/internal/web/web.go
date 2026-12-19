@@ -58,7 +58,7 @@ func SetSecurityHeaders(h http.Header, origin string, dev bool) {
 
 // New serves fsys:
 //   - "/" and "/index.html": index.html, Cache-Control "no-cache, no-transform", security headers
-//   - "/login", "/invites", "/r/*", "/i/*": index.html as above (SPA routes; Q59)
+//   - "/r/*": index.html as above (the receive route)
 //   - "/sw.js": Cache-Control "no-cache", Content-Type text/javascript, Service-Worker-Allowed "/"
 //   - "/assets/*", "/fonts/*": Cache-Control "public, max-age=31536000, immutable"
 //   - other existing files (favicon.svg, ...): Cache-Control "public, max-age=3600"
@@ -72,7 +72,7 @@ func New(fsys fs.FS, origin string, dev bool) http.Handler {
 			return
 		}
 		p := path.Clean("/" + r.URL.Path)
-		if p == "/" || p == "/index.html" || p == "/login" || p == "/invites" || strings.HasPrefix(p, "/r/") || strings.HasPrefix(p, "/i/") {
+		if p == "/" || p == "/index.html" || strings.HasPrefix(p, "/r/") {
 			body, err := fs.ReadFile(fsys, "index.html")
 			if err != nil {
 				http.Error(w, "BeamApp is not built yet", http.StatusServiceUnavailable)

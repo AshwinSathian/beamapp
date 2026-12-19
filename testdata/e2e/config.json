@@ -1,7 +1,6 @@
 {
   "listen": "127.0.0.1:8792",
   "origin": "http://127.0.0.1:8792",
-  "ownerHash": "$argon2id$v=19$m=65536,t=3,p=1$YmVhbWFwcC1lMmUtc2FsdA$wz8XGps2yd0WraC2Lrvi7xivM3oSd0YRy88knygqMBk",
   "turn": {
     "enabled": false,
     "keyId": "",

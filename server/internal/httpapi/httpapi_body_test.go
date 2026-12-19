@@ -10,10 +10,10 @@ import (
 func TestReadJSONLimitsAndTrailingData(t *testing.T) {
 	defer testutil.Recover(t)
 	a := newApp(t)
-	pad := `{"passphrase":"x"}` + strings.Repeat(" ", MaxBody)
-	expect(t, a.do("POST", "/api/login", pad, nil), 413, "too_large")
-	expect(t, a.do("POST", "/api/login", `{} {}`, nil), 400, "bad_request")
-	expect(t, a.do("POST", "/api/login", `{"passphrase":"x"}garbage`, nil), 400, "bad_request")
+	pad := `{"role":"s"}` + strings.Repeat(" ", MaxBody)
+	expect(t, a.do("POST", "/api/turn", pad, nil), 413, "too_large")
+	expect(t, a.do("POST", "/api/turn", `{} {}`, nil), 400, "bad_request")
+	expect(t, a.do("POST", "/api/turn", `{"role":"s"}garbage`, nil), 400, "bad_request")
 }
 
 func TestAPIRootNotFoundJSONAndNosniff(t *testing.T) {
@@ -26,8 +26,9 @@ func TestAPIRootNotFoundJSONAndNosniff(t *testing.T) {
 	}
 }
 
-func TestGarbageInviteIs401BeforeCapacity(t *testing.T) {
+// ADR-0013: an Authorization header from an old client is ignored, not refused.
+func TestAuthorizationHeaderIgnored(t *testing.T) {
 	defer testutil.Recover(t)
 	a := newApp(t)
-	expect(t, a.do("POST", "/api/slots", "", map[string]string{"Authorization": "Invite AAAAAAAAAAAAAAAAAAAAAA"}), 401, "unauthorized")
+	expect(t, a.do("POST", "/api/slots", "", map[string]string{"Authorization": "Invite AAAAAAAAAAAAAAAAAAAAAA"}), 201, "")
 }

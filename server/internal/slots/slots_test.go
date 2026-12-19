@@ -22,7 +22,7 @@ func newStore(t *testing.T) (*Store, *clock.Fake) {
 
 func mustCreate(t *testing.T, s *Store) (Slot, Token) {
 	t.Helper()
-	sl, tok, err := s.Create("203.0.113.1", false, "")
+	sl, tok, err := s.Create("203.0.113.1")
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -49,10 +49,6 @@ func TestCreate(t *testing.T) {
 	if a.ID == b.ID || ta == tb || a.ID == (ID{}) || ta == (Token{}) {
 		t.Fatal("ids and tokens must be random and distinct")
 	}
-	g, _, err := s.Create("203.0.113.9", true, "inv1")
-	if err != nil || !g.Guest || g.InviteID != "inv1" {
-		t.Fatalf("guest slot = %+v, %v", g, err)
-	}
 }
 
 func TestPerIPLimit(t *testing.T) {
@@ -60,7 +56,7 @@ func TestPerIPLimit(t *testing.T) {
 	s, _ := newStore(t)
 	var first ID
 	for i := 0; i < spec.P.Slot.PerIPMax; i++ {
-		sl, _, err := s.Create("198.51.100.7", false, "")
+		sl, _, err := s.Create("198.51.100.7")
 		if err != nil {
 			t.Fatalf("create %d: %v", i, err)
 		}
@@ -68,14 +64,14 @@ func TestPerIPLimit(t *testing.T) {
 			first = sl.ID
 		}
 	}
-	if _, _, err := s.Create("198.51.100.7", false, ""); !errors.Is(err, ErrIPLimit) {
+	if _, _, err := s.Create("198.51.100.7"); !errors.Is(err, ErrIPLimit) {
 		t.Fatalf("over per-IP limit: got %v, want ErrIPLimit", err)
 	}
-	if _, _, err := s.Create("198.51.100.8", false, ""); err != nil {
+	if _, _, err := s.Create("198.51.100.8"); err != nil {
 		t.Fatalf("other IP must be unaffected: %v", err)
 	}
 	s.Close(first, "test")
-	if _, _, err := s.Create("198.51.100.7", false, ""); err != nil {
+	if _, _, err := s.Create("198.51.100.7"); err != nil {
 		t.Fatalf("closing a slot must free its per-IP place: %v", err)
 	}
 }
@@ -85,11 +81,11 @@ func TestGlobalLimit(t *testing.T) {
 	s, _ := newStore(t)
 	for i := 0; i < spec.P.Slot.GlobalMax; i++ {
 		ip := "10." + string(rune('0'+i/250%10)) + ".0." + itoa(i%250)
-		if _, _, err := s.Create(ip, false, ""); err != nil {
+		if _, _, err := s.Create(ip); err != nil {
 			t.Fatalf("create %d: %v", i, err)
 		}
 	}
-	if _, _, err := s.Create("192.0.2.200", false, ""); !errors.Is(err, ErrLimit) {
+	if _, _, err := s.Create("192.0.2.200"); !errors.Is(err, ErrLimit) {
 		t.Fatalf("got %v, want ErrLimit", err)
 	}
 }

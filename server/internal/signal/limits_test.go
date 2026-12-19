@@ -105,7 +105,7 @@ func (h *closeHook) reason(id slots.ID) string {
 // activePair pairs two peers, makes the slot active and returns the sender's slot token too.
 func (e *env) activePair() (s, r *websocket.Conn, id slots.ID, stok slots.Token) {
 	e.t.Helper()
-	sl, stok, err := e.store.Create("203.0.113.1", false, "")
+	sl, stok, err := e.store.Create("203.0.113.1")
 	if err != nil {
 		e.t.Fatal(err)
 	}

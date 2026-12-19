@@ -59,29 +59,20 @@
     "janitorEveryMs": 30000,
     "globalMax": 200,
     "perIpMax": 5,
+    "perNet48Max": 20,
     "unattendedActiveMs": 900000
   },
   "rate": {
     "createPerMinPerIp": 10,
     "claimJoinPerMinPerIp": 30,
-    "loginFailuresPer15MinPerIp": 5,
-    "loginGlobalPerHourBeforeDelay": 60,
-    "loginGlobalDelayMs": 10000,
-    "inviteRedeemPerHourPerIp": 5,
-    "turnPerMinPerIp": 10
+    "turnPerMinPerIp": 10,
+    "turnPerDayPerIp": 20
   },
   "turn": {
     "credentialTtlSec": 21600,
     "maxMintsPerPeerPerSlot": 2,
     "dailyMintCap": 200,
     "billingAlertGbPerMonth": 800
-  },
-  "auth": {
-    "sessionTtlMs": 43200000,
-    "argon2MemoryKiB": 65536,
-    "argon2Time": 3,
-    "argon2Threads": 1,
-    "inviteTtlMs": 86400000
   },
   "server": {
     "readHeaderTimeoutMs": 5000,

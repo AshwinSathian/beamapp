@@ -61,7 +61,7 @@ func TestVanishingJoinerLeavesNoAttach(t *testing.T) {
 	defer testutil.Recover(t)
 	e := newEnv(t)
 	for i := 0; i < 10; i++ {
-		sl, stok, _ := e.store.Create("203.0.113.7", false, "")
+		sl, stok, _ := e.store.Create("203.0.113.7")
 		c := e.dial()
 		send(t, c, join(sl.ID, slots.Sender, stok))
 		_ = c.CloseNow()

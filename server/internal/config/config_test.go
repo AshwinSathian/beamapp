@@ -42,7 +42,7 @@ func TestLoadDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Listen != DefaultListen || c.MetricsListen != DefaultMetricsListen || c.Dev || c.OwnerHash != "" {
+	if c.Listen != DefaultListen || c.MetricsListen != DefaultMetricsListen || c.Dev {
 		t.Fatalf("defaults: %+v", c)
 	}
 }
@@ -120,30 +120,13 @@ func TestTurnToken(t *testing.T) {
 	}
 }
 
-func TestSetOwnerHash(t *testing.T) {
+// ADR-0013: production config files written before open sending still hold "ownerHash"; they must load.
+func TestLeftoverOwnerHashIgnored(t *testing.T) {
 	defer testutil.Recover(t)
-	dir := t.TempDir()
 	m := base()
-	m["listen"] = "127.0.0.1:8791"
-	p := write(t, dir, "config.json", m, 0o600)
-	phc := "$argon2id$v=19$m=65536,t=3,p=1$c2FsdHNhbHRzYWx0c2FsdA$aGFzaGhhc2hoYXNoaGFzaGhhc2hoYXNoaGFzaGhhc2g"
-	if err := SetOwnerHash(p, phc); err != nil {
-		t.Fatal(err)
-	}
-	c, err := Load(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.OwnerHash != phc || c.Listen != "127.0.0.1:8791" || c.Origin != "https://beam.ashwinsathian.com" {
-		t.Fatalf("after SetOwnerHash: %+v", c)
-	}
-	st, _ := os.Stat(p)
-	if st.Mode().Perm() != 0o600 {
-		t.Fatalf("mode %v", st.Mode().Perm())
-	}
-	entries, _ := os.ReadDir(dir)
-	if len(entries) != 1 {
-		t.Fatalf("temp files left behind: %v", entries)
+	m["ownerHash"] = "$argon2id$v=19$m=65536,t=3,p=1$c2FsdA$aGFzaA"
+	if _, err := Load(write(t, t.TempDir(), "config.json", m, 0o600)); err != nil {
+		t.Fatalf("Load with a leftover ownerHash: %v", err)
 	}
 }
 

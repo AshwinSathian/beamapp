@@ -99,7 +99,7 @@ func join(slot slots.ID, role slots.Role, tok slots.Token) msg {
 // pair creates a claimed slot and attaches both peers.
 func (e *env) pair() (s, r *websocket.Conn, id slots.ID) {
 	e.t.Helper()
-	sl, stok, err := e.store.Create("203.0.113.1", false, "")
+	sl, stok, err := e.store.Create("203.0.113.1")
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func (e *env) pair() (s, r *websocket.Conn, id slots.ID) {
 func TestSenderJoinMovesToWaiting(t *testing.T) {
 	defer testutil.Recover(t)
 	e := newEnv(t)
-	sl, stok, _ := e.store.Create("203.0.113.1", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.1")
 	c := e.dial()
 	send(t, c, join(sl.ID, slots.Sender, stok))
 	recv(t, c)
@@ -152,7 +152,7 @@ func TestForwardBothWays(t *testing.T) {
 func TestQueueWhilePeerAbsent(t *testing.T) {
 	defer testutil.Recover(t)
 	e := newEnv(t)
-	sl, stok, _ := e.store.Create("203.0.113.1", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.1")
 	s := e.dial()
 	send(t, s, join(sl.ID, slots.Sender, stok))
 	recv(t, s)
@@ -175,7 +175,7 @@ func TestQueueWhilePeerAbsent(t *testing.T) {
 func TestQueueOverflow(t *testing.T) {
 	defer testutil.Recover(t)
 	e := newEnv(t)
-	sl, stok, _ := e.store.Create("203.0.113.1", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.1")
 	s := e.dial()
 	send(t, s, join(sl.ID, slots.Sender, stok))
 	recv(t, s)
@@ -196,10 +196,10 @@ func TestQueueOverflow(t *testing.T) {
 func TestJoinRejections(t *testing.T) {
 	defer testutil.Recover(t)
 	e := newEnv(t)
-	sl, stok, _ := e.store.Create("203.0.113.1", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.1")
 	bad := stok
 	bad[0] ^= 0xff
-	closed, ctok, _ := e.store.Create("203.0.113.2", false, "")
+	closed, ctok, _ := e.store.Create("203.0.113.2")
 	e.store.Close(closed.ID, "test")
 	cases := []struct {
 		name  string
@@ -252,7 +252,7 @@ func TestMalformedJSON(t *testing.T) {
 func TestRoleTaken(t *testing.T) {
 	defer testutil.Recover(t)
 	e := newEnv(t)
-	sl, stok, _ := e.store.Create("203.0.113.1", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.1")
 	a := e.dial()
 	send(t, a, join(sl.ID, slots.Sender, stok))
 	recv(t, a)
@@ -289,7 +289,7 @@ func TestAppPing(t *testing.T) {
 func TestRejoinWithResumeToken(t *testing.T) {
 	defer testutil.Recover(t)
 	e := newEnv(t)
-	sl, stok, _ := e.store.Create("203.0.113.1", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.1")
 	rtok, _ := e.store.Claim(sl.ID)
 	s := e.dial()
 	send(t, s, join(sl.ID, slots.Sender, stok))
@@ -328,7 +328,7 @@ func TestRejoinWithResumeToken(t *testing.T) {
 func TestRejoinExpires(t *testing.T) {
 	defer testutil.Recover(t)
 	e := newEnv(t)
-	sl, stok, _ := e.store.Create("203.0.113.3", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.3")
 	rtok, _ := e.store.Claim(sl.ID)
 	c := e.dial()
 	send(t, c, join(sl.ID, slots.Sender, stok))
@@ -354,7 +354,7 @@ func TestRejoinExpires(t *testing.T) {
 func TestRejoinReplacesStaleSocket(t *testing.T) {
 	defer testutil.Recover(t)
 	e := newEnv(t)
-	sl, stok, _ := e.store.Create("203.0.113.4", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.4")
 	rtok, _ := e.store.Claim(sl.ID)
 	old := e.dial()
 	send(t, old, join(sl.ID, slots.Sender, stok))
@@ -396,7 +396,7 @@ func TestDPayloadLimit(t *testing.T) {
 func TestJoinRateLimit(t *testing.T) {
 	defer testutil.Recover(t)
 	e := newEnv(t)
-	sl, stok, _ := e.store.Create("203.0.113.5", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.5")
 	bad := stok
 	bad[0] ^= 0xff
 	for i := 0; i < spec.P.Rate.ClaimJoinPerMinPerIP; i++ {
@@ -422,7 +422,7 @@ func TestLogsCarryNoSecrets(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(prev) })
 
 	e := newEnv(t)
-	sl, stok, _ := e.store.Create("203.0.113.6", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.6")
 	rtok, _ := e.store.Claim(sl.ID)
 	s := e.dial()
 	send(t, s, join(sl.ID, slots.Sender, stok))
@@ -456,7 +456,7 @@ func TestPongTimeoutDropsPeer(t *testing.T) {
 	e := newEnv(t)
 	e.hub.pingEvery = 50 * time.Millisecond
 	e.hub.pongTimeout = 50 * time.Millisecond
-	sl, stok, _ := e.store.Create("203.0.113.1", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.1")
 	rtok, _ := e.store.Claim(sl.ID)
 	silent := e.dial() // never reads after join, so never answers pings
 	send(t, silent, join(sl.ID, slots.Sender, stok))
@@ -526,7 +526,7 @@ func TestDrainClosesRemainingAtDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	done := drain(t, e.hub, ctx)
-	sl, stok, _ := e.store.Create("203.0.113.9", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.9")
 	late := e.dial()
 	send(t, late, join(sl.ID, slots.Sender, stok))
 	if code, _ := closeStatus(t, late); code != CloseRestart {

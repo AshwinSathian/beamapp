@@ -22,7 +22,7 @@ func TestEvictionRaceNeverKillsAttached(t *testing.T) {
 	e := newEnv(t)
 	evicted, joined := 0, 0
 	for it := 0; it < 6; it++ {
-		sl, stok, _ := e.store.Create(fmt.Sprintf("203.0.%d.1", it), false, "")
+		sl, stok, _ := e.store.Create(fmt.Sprintf("203.0.%d.1", it))
 		j := e.dialFrom(fmt.Sprintf("10.%d.0.1", 100+it))
 		testutil.Eventually(t, 3*time.Second, "j registered", func() bool { return e.preLen() == 1 })
 		fill := make([]*websocket.Conn, 0, maxPreJoin)
@@ -77,7 +77,7 @@ func TestSlowReaderDropKeepsOrder(t *testing.T) {
 	e.hub.writeTimeout = 300 * time.Millisecond
 	// This test floods a slow reader on purpose; the relay limits (limits_test.go) are not what it checks.
 	e.hub.msgsPerSec, e.hub.relayBudget = 1<<20, 1<<40
-	sl, stok, _ := e.store.Create("203.0.113.1", false, "")
+	sl, stok, _ := e.store.Create("203.0.113.1")
 	rtok, _ := e.store.Claim(sl.ID)
 	s := e.dial()
 	send(t, s, join(sl.ID, slots.Sender, stok))
