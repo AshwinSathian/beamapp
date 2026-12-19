@@ -47,15 +47,26 @@ test('QR is a local SVG path; the link is selectable text; no network beyond the
 
 test('code: five tiles, visible lower-case names are the accessible text', async ({ receiver }) => {
   await receiver.goto('/?gallery&share');
+  // Names on one line under the tiles (owner-changes 10, audit U1); the tiles and the dots are aria-hidden.
   const code = receiver.locator('#g-code').getByRole('list').first();
-  await expect(code.getByRole('listitem')).toHaveText([
-    '🦊fox',
-    '🌵cactus',
-    '🚲bicycle',
-    '🍋lemon',
-    '🪁kite',
-  ]);
-  await expect(code.locator('[aria-hidden="true"]')).toHaveCount(5);
+  await expect(code.getByRole('listitem')).toHaveText(['fox·', 'cactus·', 'bicycle·', 'lemon·', 'kite']);
+  await expect(code.locator('[aria-hidden="true"]')).toHaveCount(4);
+  await expect(receiver.locator('#g-code .tiles[aria-hidden="true"] .glyph').first()).toHaveText('🦊');
+  await expect(receiver.locator('#g-code .tiles .glyph')).toHaveCount(
+    5 * (await receiver.locator('#g-code .sas').count()),
+  );
+});
+
+test('code: at 320 px no name breaks inside a word', async ({ receiver }) => {
+  await receiver.setViewportSize({ width: 320, height: 800 });
+  await receiver.goto('/?gallery&share');
+  const items = receiver.locator('#g-code .names li');
+  await expect(items.first()).toBeVisible();
+  // One line each: an item's height stays under two line boxes, whatever the name.
+  for (const h of await items.evaluateAll((els) =>
+    els.map((el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)),
+  ))
+    expect(h).toBeLessThan(1.5);
 });
 
 test('copy field: copies and toasts', async ({ receiver, context }) => {

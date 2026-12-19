@@ -26,7 +26,7 @@ func site() fstest.MapFS {
 
 func TestCSPExact(t *testing.T) {
 	defer testutil.Recover(t)
-	want := "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; " +
+	want := "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; " +
 		"connect-src 'self' wss://beam.ashwinsathian.com; worker-src 'self'; manifest-src 'self'; " +
 		"frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 	if got := CSP(origin, false); got != want {
@@ -40,8 +40,8 @@ func TestCSPExact(t *testing.T) {
 	if strings.Contains(CSP(origin, false), "5173") {
 		t.Fatal("the Vite origins must never appear in production")
 	}
-	if strings.Contains(CSP(origin, false), "unsafe") {
-		t.Fatal("no unsafe-* ever")
+	if strings.Contains(strings.ReplaceAll(CSP(origin, false), "'wasm-unsafe-eval'", ""), "unsafe") {
+		t.Fatal("no unsafe-* ever, except WebAssembly compilation (security.md 4)")
 	}
 }
 

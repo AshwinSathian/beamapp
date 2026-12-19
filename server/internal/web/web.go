@@ -40,7 +40,7 @@ func CSP(origin string, dev bool) string {
 		}
 	}
 	conn += ws
-	return "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; " +
+	return "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; " +
 		"connect-src " + conn + "; worker-src 'self'; manifest-src 'self'; " +
 		"frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 }

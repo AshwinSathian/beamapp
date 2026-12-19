@@ -124,7 +124,7 @@ Protocol between page and worker over a `MessageChannel`:
 | `{t:'chunk', id, data}` (`data` is a transferred `ArrayBuffer`) | `{t:'credit', id, bytes}` when the stream pulls |
 | `{t:'end', id}` | `{t:'closed', id}` after the browser finished reading |
 | `{t:'error', id}` | `{t:'cancelled', id}` if the user cancelled the download |
-| `{t:'ping'}` every `sink.swKeepAliveMs` | `{t:'pong'}` |
+| `{t:'ping', id}` every `sink.swKeepAliveMs` (production posts it on the global channel: only global-scope events keep a worker alive) | `{t:'pong', id}` on the stream's port while the worker holds `id`; otherwise `{t:'refused', id}` on the channel the ping came in on |
 
 - The page opens a hidden iframe or navigates an anchor with `download` to `/_stream/<id>`, `id` = b64u of 16
   random bytes, single use.
@@ -141,6 +141,11 @@ Cache-Control: no-store
 Content-Length: <size>        (single files only)
 ```
 
+- Liveness: a worker that died mid-download took the stream with it and cannot answer, which otherwise looks
+  like a paused download (writers would wait for credit forever). When `SW_MISSED_PONGS` (2) pings in a row
+  go unanswered, or `{t:'refused', id}` arrives on the stream's port, the page fails the sink: writes reject
+  with `SinkError('write_failed')`. (Production pings go out on the global channel, where a refusal is not
+  routed to the sink; there the missed pongs are what detect a dead worker.) A `{t:'ping'}` without `id` is the capability probe and gets `{t:'pong'}`.
 - A second request for the same id gets `410`. Range requests get `416`. Unknown ids get `404`.
 - On `{t:'error'}` the worker calls `controller.error()` so the browser marks the download failed instead of
   leaving a truncated file that looks complete.
@@ -181,6 +186,11 @@ Applied to every path from the manifest before any sink sees it.
    directory sink additionally skips names that already exist on disk (section 2).
 5. Full path (segments joined with `/`, measured in UTF-16 code units) longer than 260: truncate the deepest segment's base name further; if impossible,
    `SinkError('path_too_long')` and the file fails with a clear message.
+
+A file whose path fails rule 1 or rule 4 (`bad_path`) or rule 5 (`path_too_long`) fails alone: the receiver
+passes over it with `fileFailed{too_large_for_sink}` on the wire (the protocol has no other reason), reports
+the real reason locally, and the rest of the transfer arrives. A directory whose path fails still rejects the
+manifest.
 
 Filenames are always rendered in the UI inside `<bdi>`.
 

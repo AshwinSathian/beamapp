@@ -175,4 +175,8 @@ once as a named exported `const` in the owning module and imported everywhere el
 | `OPFS_NAME_PREFIX` | `beam-` | `sinks/opfsStore.ts` (re-exported by `sinks/opfs.ts`) |
 | `OPFS_PROBE_TIMEOUT_MS` | 3,000 | `sinks/opfs.ts` (`probeOpfs`) |
 | `OPFS_CLEANUP_DELAY_MS` | 600,000 | `sinks/opfs.ts` (staged file removed this long after Close; also the object-URL life after Close) |
+| `SW_MISSED_PONGS` | 2 | `sinks/swstream.ts` (unanswered liveness pings before a stream counts as lost, sinks.md 3) |
+| `FILE_DONE_BATCH_MS` | 50 | `flows/receiver.deps.ts` (fileDone events reach the receiver flow in batches; any other event flushes the batch first) |
+| `STALE_FILE_READS` | `true` on Firefox | `workers/crypto.worker.ts` (Firefox hands over a changed file's new bytes without an error, so each file over one chunk is re-read and compared before its final chunk; for a very large file the final chunk waits for that full re-read) |
+| `VERIFY_AFTER_SAVING` | `true` | `app/verify.ts` (read-back verification offered; needs `'wasm-unsafe-eval'`, security.md 4) |
 

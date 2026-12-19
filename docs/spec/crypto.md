@@ -143,8 +143,8 @@ Allow prompt and the receiver's waiting screen. It does not protect against a le
 - Raw key bytes (`PRK`, `key(label)`, `fileKey`) live only in the crypto worker. The main thread holds
   opaque handles.
 - Never log key material, nonces, `K_link`, plaintext, file names or paths.
-- Never call `encrypt` twice with the same `(key, nonce)`. The engine asserts this in debug builds with a
-  per-key nonce set.
+- Never call `encrypt` twice with the same `(key, nonce)`. Production builds check that each nonce under a
+  key is greater than the last one (O(1) per key); debug builds also keep the exact per-key set.
 - AES-GCM keys are imported with `importKey('raw', ...)` from the derived key bytes (engine.md 1 explains the
   caching rule and why the test nonce spy depends on raw import).
 - All test vectors are in `testdata/vectors/*.json`. If a vector and this document disagree, stop and ask.

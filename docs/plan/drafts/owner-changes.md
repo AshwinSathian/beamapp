@@ -1,7 +1,29 @@
 # Changes that need the owner (protected files)
 
 Each item below was blocked because the fix touches a file in `.claude/protected.json`, or contradicts one.
-Each gives what to change and why. Nothing here has been applied. After applying, retag `contract-baseline`.
+Each gives what to change and why.
+
+**Status 2026-12-19: all applied on the owner's instruction** (tasks FIX-SW-LIVENESS, FIX-RELAY-LIMITS,
+FIX-CSP-VERIFY, FIX-DECLINE-COPY, FIX-BADPATH-RX, FIX-UNSENDABLE-COPY, FIX-READFAIL-CHANGED, FIX-DONE-BATCH,
+FIX-GATE, FIX-SAS-NAMES). Deviations from the proposals, each for a reason given in place:
+
+- 2: over the message rate the close is `4008 rate_limited` (the existing rate-limit code the client already maps),
+  not `1008`; the relay budget closes `1008 too_large`.
+- 6, Chromium mapping: `transfer.test.ts` (a contract test) pins a rejected read mid-file as `unreadable`, and a
+  read can also fail for real I/O reasons. The rule applied is evidence-based instead: a rejected read is
+  `changed` when a `stat()` right after it shows a change (WebKit), else `unreadable`. Chromium keeps
+  `unreadable` because its `File` never reports the new `lastModified`.
+- 7: the reducer test was left as it is. `fileDone` events are batched every `FILE_DONE_BATCH_MS` (50 ms) in
+  `receiver.deps.ts` and the reducer takes a batch with one copy (`filesDone`), which removes the quadratic cost
+  without changing the state shape.
+- 8: `contract-tests.txt` now lists every done task's test files.
+- After a security review: the unattended-active window is its own parameter, `slot.unattendedActiveMs`
+  (15 min), not `resumeTokenTtlMs`, because a slot close revokes TURN and a relayed transfer must outlive a
+  tunnel outage; the message limiter allows bursts of twice the rate, because a client flushes its queued ICE
+  candidates at once on `joined`; a `filesDone` batch that trails a directly dispatched cancel or error still
+  counts its files.
+
+Retag `contract-baseline` after review: `git tag -f contract-baseline`.
 
 ## 1. `docs/spec/sinks.md` 3: service-worker stall (audit S1)
 

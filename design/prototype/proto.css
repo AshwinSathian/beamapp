@@ -750,19 +750,14 @@
 /* ================= CodeEmoji (five symbols) ================= */
 .c-sas {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 64px));
   gap: var(--b-space-2);
-  list-style: none;
-  margin: 0;
-  padding: 0;
+  justify-items: start;
 }
 
-.c-sas li {
+.c-sas__tiles {
   display: grid;
-  gap: var(--b-space-1);
-  justify-items: center;
-  align-content: start;
-  min-width: 0;
+  grid-template-columns: repeat(5, minmax(0, 64px));
+  gap: var(--b-space-2);
 }
 
 .c-sas__glyph {
@@ -776,16 +771,28 @@
   line-height: 1;
 }
 
-/* The spoken name sits under every tile: emoji look different on each platform, the words do not. */
-.c-sas__name {
+/* The spoken names, one line under the tiles, wrapping only between names: emoji look different on each
+   platform, the words do not, and a word broken mid-way is hard to read out. */
+.c-sas__names {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  margin: 0;
+  padding: 0;
   font-size: var(--b-fs-meta);
   line-height: var(--b-lh-tight);
   color: var(--b-text-2);
-  text-align: center;
-  overflow-wrap: anywhere;
 }
 
-.c-sas--sm {
+.c-sas__names li {
+  white-space: nowrap;
+}
+
+.c-sas__sep {
+  padding-inline: var(--b-space-1);
+}
+
+.c-sas--sm .c-sas__tiles {
   grid-template-columns: repeat(5, minmax(0, 52px));
 }
 

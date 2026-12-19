@@ -22,6 +22,7 @@ dev: ## Go server (dev config) on :8792 and Vite on :5173 with proxy
 .PHONY: build
 build: ## Build web into server/internal/web/dist, then the binary into bin/beamapp
 	cd $(WEB) && npm run build
+	@! grep -rq __beamTest server/internal/web/dist || (echo "dist holds test hooks (__beamTest)"; exit 1)
 	go build -trimpath -ldflags "-s -w -X main.version=$$(git describe --always --dirty 2>/dev/null || echo dev)" -o bin/beamapp ./server/cmd/beamapp
 
 .PHONY: vectors
@@ -54,9 +55,9 @@ fuzz: ## Short fuzz runs (FUZZTIME=10m for longer)
 	go test ./server/internal/signal -run='^$$' -fuzz=Fuzz -fuzztime=$${FUZZTIME:-30s}
 
 .PHONY: e2e
-e2e: ## Playwright (Chromium + Firefox; PROJECT=webkit on the Mac). Skipped until SRV-MAIN is done
+e2e: ## Playwright (Chromium + Firefox; PROJECT=webkit on the Mac). Fails until SRV-MAIN is done
 	@if ! grep -qE '^- \[[xX]\] \*\*SRV-MAIN\*\*' docs/plan/implementation-plan.md; then \
-		echo "e2e skipped: SRV-MAIN is not done yet (the server cannot start)"; exit 0; fi; \
+		echo "e2e cannot run: SRV-MAIN is not done yet (the server cannot start)"; exit 1; fi; \
 	cd $(WEB) && if [ -n "$$PROJECT" ]; then npx playwright test --project=$$PROJECT; \
 	else npx playwright test --project=chromium --project=firefox; fi
 

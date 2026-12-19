@@ -31,8 +31,9 @@ const (
 
 // Hub routes messages between the two peers of each slot.
 //
-// Contract for tests in this package: the unexported durations pingEvery, pongTimeout and writeTimeout are
-// initialised by NewHub from spec.P.Signalling and may be shortened by tests before the first connection.
+// Contract for tests in this package: the unexported durations pingEvery, pongTimeout and writeTimeout, and the
+// limits msgsPerSec and relayBudget, are initialised by NewHub from spec.P.Signalling and may be changed by tests
+// before the first connection.
 // draining is set by Drain before it starts waiting. Resume-token expiry uses the injected clock.
 //
 // Rules beyond protocol.md 2 (server.md 6):
@@ -43,6 +44,11 @@ const (
 //   - a rejoin with a valid, unused resume token is accepted even while the old socket of that role is still
 //     attached: the old socket is closed 1000 "replaced", the new one takes over, and the other peer gets no
 //     peer notice.
+//   - after join, each connection may send signalling.maxMsgsPerSec messages a second (bursts up to twice that
+//     number); over that: {"t":"err","code":"rate_limited"} and close 4008. A slot relays at most
+//     signalling.maxBytesPerSlot bytes of d over its life, both directions together; the msg that goes over gets
+//     {"t":"err","code":"too_large"} and close 1008 (security.md T12: no tunnelling bulk data through the host).
+//   - an active slot with no socket on either side for slot.unattendedActiveMs closes (slots.Unattended).
 //   - logs never contain tokens, resume tokens, IP addresses or d payloads.
 type Hub struct {
 	store        *slots.Store
@@ -51,12 +57,14 @@ type Hub struct {
 	pingEvery    time.Duration
 	pongTimeout  time.Duration
 	writeTimeout time.Duration
+	msgsPerSec   int // messages a connection may send per second after join (bursts of the same size)
+	relayBudget  int // bytes of d a slot may relay over its life
 	draining     atomic.Bool
 
 	limiter *ratelimit.Limiter // join and rejoin attempts per ClientIP
 
 	// mu guards everything below and is never held across a call into the slot store (its OnClose hook takes
-	// mu). ponytail: one hub-wide mutex; shard per slot if signalling ever shows contention.
+	// mu), except Store.Unattended, which fires no hook. ponytail: one hub-wide mutex; shard per slot if signalling ever shows contention.
 	mu      sync.Mutex
 	rooms   map[slots.ID]*room
 	resumes map[string]ref
@@ -75,6 +83,8 @@ func NewHub(store *slots.Store, c clock.Clock, m *metrics.M) *Hub {
 		pingEvery:    time.Duration(sp.PingMs) * time.Millisecond,
 		pongTimeout:  time.Duration(sp.PongTimeoutMs) * time.Millisecond,
 		writeTimeout: time.Duration(sp.WriteTimeoutMs) * time.Millisecond,
+		msgsPerSec:   sp.MaxMsgsPerSec,
+		relayBudget:  sp.MaxBytesPerSlot,
 		limiter:      ratelimit.NewPerMinute(spec.P.Rate.ClaimJoinPerMinPerIP),
 		rooms:        map[slots.ID]*room{},
 		resumes:      map[string]ref{},

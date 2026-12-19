@@ -1,6 +1,8 @@
 <script lang="ts">
-  // The five-symbol code. Emoji are drawn differently on every platform, so the spoken name sits under each
-  // glyph: the visible names are the accessible text (components.md), the glyphs are aria-hidden.
+  // The five-symbol code. Emoji are drawn differently on every platform, so the spoken names are what two people
+  // compare aloud. They sit on one line under the tiles, in order, and wrap only between names: a name broken
+  // mid-word in a 64px column is hard to read out (audit U1, components.md CodeEmoji). The tiles are decoration
+  // (aria-hidden); the list of names is the accessible text.
   interface Props {
     symbols: string[];
     names: string[];
@@ -9,32 +11,36 @@
   let { symbols, names, size = 'md' }: Props = $props();
 </script>
 
-<ul class="sas" class:sm={size === 'sm'} role="list" translate="no">
-  {#each symbols as s, i (i)}
-    <li>
-      <span class="glyph" aria-hidden="true">{s}</span><span class="name">{names[i]?.toLowerCase()}</span>
-    </li>
-  {/each}
-</ul>
+<div class="sas" class:sm={size === 'sm'} translate="no">
+  <div class="tiles" aria-hidden="true">
+    {#each symbols as s, i (i)}
+      <span class="glyph">{s}</span>
+    {/each}
+  </div>
+  <ol class="names" role="list">
+    {#each symbols as _, i (i)}
+      <!-- The dot ends a name, so a wrapped line never starts with one. -->
+      <li>
+        {names[i]?.toLowerCase()}{#if i < symbols.length - 1}<span class="sep" aria-hidden="true">·</span
+          >{/if}
+      </li>
+    {/each}
+  </ol>
+</div>
 
 <style>
   .sas {
     display: grid;
+    gap: var(--b-space-2);
+    justify-items: start;
+  }
+  .tiles {
+    display: grid;
     grid-template-columns: repeat(5, minmax(0, 64px));
     gap: var(--b-space-2);
-    list-style: none;
-    margin: 0;
-    padding: 0;
   }
-  .sm {
+  .sm .tiles {
     grid-template-columns: repeat(5, minmax(0, 52px));
-  }
-  li {
-    display: grid;
-    gap: var(--b-space-1);
-    justify-items: center;
-    align-content: start;
-    min-width: 0;
   }
   .glyph {
     display: grid;
@@ -49,11 +55,20 @@
   .sm .glyph {
     font-size: var(--b-fs-emoji-sm);
   }
-  .name {
+  .names {
+    display: flex;
+    flex-wrap: wrap;
+    list-style: none;
+    margin: 0;
+    padding: 0;
     font-size: var(--b-fs-meta);
     line-height: var(--b-lh-tight);
     color: var(--b-text-2);
-    text-align: center;
-    overflow-wrap: anywhere;
+  }
+  .names li {
+    white-space: nowrap;
+  }
+  .sep {
+    padding-inline: var(--b-space-1);
   }
 </style>

@@ -11,6 +11,9 @@ export const FAIL_TEXT: Record<FileFailReason, string> = {
   write_failed: 'Couldn’t be saved on their side',
 };
 
+/** copy.md files.unsendable: a readable file left out because its name cannot reach the receiver as is. */
+export const UNSENDABLE_TEXT = 'Name can’t be sent as is. Rename it and add it again.';
+
 export const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
 export const dirName = (path: string): string | undefined => {
   const i = path.lastIndexOf('/');

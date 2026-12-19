@@ -224,4 +224,7 @@ export function errorCopy(code: ErrorCode, who: Who, vars: ErrorVars = {}): Erro
   };
 }
 
+/** copy.md 7 cancelled_by_peer, sender, when the receiver declined the offer (nothing was sent). */
+export const PEER_DECLINED = { title: 'They declined', body: 'Nothing was sent.' } as const;
+
 export { ERROR_CODES };

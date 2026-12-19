@@ -12,8 +12,11 @@
 //   abort(): posts {t:'error', id}; resolves at once.
 //   {t:'cancelled', id} (the user cancelled the browser download): every pending and later write rejects with
 //           SinkError('cancelled').
-//   While open, posts {t:'ping'} every sink.swKeepAliveMs (Firefox and Safari stop idle workers); stops after
-//   close, abort or cancel.
+//   While open, posts {t:'ping', id} every sink.swKeepAliveMs (Firefox and Safari stop idle workers); stops after
+//   close, abort or cancel. The worker answers {t:'pong', id} on this port while it holds the stream. A worker that
+//   died took the stream with it and cannot answer, which is otherwise indistinguishable from a paused download:
+//   when SW_MISSED_PONGS pings in a row go unanswered, or the worker answers {t:'refused', id}, the sink fails and
+//   writes reject with SinkError('write_failed').
 //   newStreamId(): b64u of 16 random bytes.
 import type { Clock, FileSink } from '../engine/io';
 import { STREAM_PREFIX, SW_OPEN_TIMEOUT_MS, type PageToWorker, type WorkerToPage } from '../sw/streams';
@@ -25,6 +28,9 @@ export interface PortLike {
   postMessage(msg: unknown, transfer?: Transferable[]): void;
   onmessage: ((ev: { data: unknown }) => void) | null;
 }
+
+/** Unanswered liveness pings in a row before the stream counts as lost (sinks.md 3). */
+export const SW_MISSED_PONGS = 2;
 
 const realClock: Clock = {
   now: () => Date.now(),
@@ -47,6 +53,7 @@ export class SwStreamSink implements FileSink {
   private offset = 0;
   private state: State = 'open';
   private ping: unknown;
+  private unanswered = 0;
   private gotCredit = false;
   private creditTimer: unknown;
   private sendPing: () => void;
@@ -62,7 +69,7 @@ export class SwStreamSink implements FileSink {
     this.sendPing =
       sendPing ??
       (() => {
-        port.postMessage({ t: 'ping' } satisfies PageToWorker);
+        port.postMessage({ t: 'ping', id } satisfies PageToWorker);
       });
   }
 
@@ -127,6 +134,8 @@ export class SwStreamSink implements FileSink {
       this.gotCredit = true;
       this.clock.clearTimeout(this.creditTimer);
       this.wake();
+    } else if (m.t === 'pong') {
+      this.unanswered = 0;
     } else if (m.t === 'refused') {
       this.finish('aborted'); // worker-side failure after ready
     } else if (m.t === 'cancelled') {
@@ -140,6 +149,12 @@ export class SwStreamSink implements FileSink {
 
   private schedulePing(): void {
     this.ping = this.clock.setTimeout(() => {
+      if (this.unanswered >= SW_MISSED_PONGS) {
+        this.port.postMessage({ t: 'error', id: this.id } satisfies PageToWorker);
+        this.finish('aborted');
+        return;
+      }
+      this.unanswered++;
       this.sendPing();
       this.schedulePing();
     }, P.sink.swKeepAliveMs);

@@ -52,6 +52,7 @@ def check_protection(problems):
         if not os.path.exists(os.path.join(ROOT, t)):
             problems.append(f"MISSING contract test {t}")
     if os.environ.get("BEAMAPP_ALLOW_SPEC_EDIT") == "1":
+        print(f"WARN protection check OFF (BEAMAPP_ALLOW_SPEC_EDIT=1): protected paths are not compared with {TAG}")
         return
     if git("rev-parse", "-q", "--verify", f"refs/tags/{TAG}").returncode != 0:
         problems.append(f"no '{TAG}' git tag: the owner creates it at handoff (git tag {TAG})")
@@ -68,8 +69,15 @@ def load_tasks(problems):
         tasks = json.load(f)["tasks"]
     with open(PLAN, encoding="utf-8") as f:
         plan = f.read()
-    done = set(DONE_RE.findall(plan))
     ids = {t["id"] for t in tasks}
+    done = set(DONE_RE.findall(plan))
+    # A task done in the plan at the contract-baseline tag stays done: unticking it cannot hide its failures.
+    base_plan = git("show", f"{TAG}:docs/plan/implementation-plan.md")
+    if base_plan.returncode == 0:
+        unticked = (set(DONE_RE.findall(base_plan.stdout)) & ids) - done
+        for tid in sorted(unticked):
+            problems.append(f"UNTICKED {tid} was done at {TAG}: tick it again (its tests must pass)")
+        done |= unticked
     declared = set(ANY_RE.findall(plan))
     if declared != ids:
         problems.append(f"plan/tasks.json mismatch: plan-only {sorted(declared - ids)}, json-only {sorted(ids - declared)}")
@@ -115,13 +123,16 @@ def run_go():
     return pkgs
 
 
-def run_vitest():
+def run_vitest(problems):
     out = os.path.join(tempfile.mkdtemp(), "vitest.json")
-    subprocess.run(
+    proc = subprocess.run(
         ["npx", "vitest", "run", "--reporter=json", f"--outputFile={out}"],
         cwd=os.path.join(ROOT, "web"), capture_output=True, text=True,
         env={**os.environ, "FC_RUNS": os.environ.get("FC_RUNS", "200")},
     )
+    if not os.path.exists(out):
+        sys.stderr.write(proc.stdout[-4000:] + proc.stderr[-4000:])
+        sys.exit("vitest produced no results")
     with open(out, encoding="utf-8") as f:
         data = json.load(f)
     files = {}
@@ -142,6 +153,9 @@ def run_vitest():
             p["fail"] += 1
             p["other"] = True
         files[rel] = p
+    # Backlog failures make Vitest exit non-zero; an exit with no failing test is a crash or an unhandled error.
+    if proc.returncode != 0 and not any(p["fail"] for p in files.values()):
+        problems.append(f"VITEST exited {proc.returncode} with no failing test: an unhandled error or a crash (run npx vitest run in web/)")
     return files
 
 
@@ -157,7 +171,7 @@ def main():
             owner[("web", f)] = t["id"]
 
     results = {("go", k): v for k, v in run_go().items()}
-    results.update({("web", k): v for k, v in run_vitest().items()})
+    results.update({("web", k): v for k, v in run_vitest(problems).items()})
 
     per_task = {t["id"]: {"pass": 0, "fail": 0, "skip": 0, "other": False, "owned": 0} for t in tasks}
     for key, r in results.items():

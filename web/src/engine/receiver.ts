@@ -62,7 +62,8 @@ export class ReceiverEngine {
   private manifest: ManifestAssembler | undefined;
   private files: readonly ManifestFileEntry[] = [];
   private paths: string[][] = []; // by entry index i
-  private pathTooLong = new Set<number>();
+  /** Files whose path cannot be placed (sinks.md 5 rules 1 and 5): each fails alone, with its local reason. */
+  private unplaceable = new Map<number, 'bad_path' | 'path_too_long'>();
   private textSeen = false;
   private accepted: { verify: boolean } | undefined;
 
@@ -271,9 +272,14 @@ export class ReceiverEngine {
       try {
         this.paths[e.i] = alloc.allocate(splitAndSanitize(e.path), e.kind);
       } catch (err) {
-        // sinks.md 5 rule 5: a file whose path cannot fit fails alone; anything else rejects the manifest.
-        if (err instanceof SinkError && err.code === 'path_too_long' && e.kind === 'file')
-          this.pathTooLong.add(e.i);
+        // sinks.md 5: a file whose path cannot be placed (rule 1 bad_path, rule 5 path_too_long) fails alone;
+        // anything else, and any directory, rejects the manifest.
+        if (
+          err instanceof SinkError &&
+          (err.code === 'path_too_long' || err.code === 'bad_path') &&
+          e.kind === 'file'
+        )
+          this.unplaceable.set(e.i, err.code);
         else throw err;
       }
     }
@@ -319,7 +325,7 @@ export class ReceiverEngine {
     if (sk?.f !== f) {
       // Lazily, when the first chunk is about to be written.
       try {
-        if (this.pathTooLong.has(f)) throw new SinkError('too_large_for_sink');
+        if (this.unplaceable.has(f)) throw new SinkError('too_large_for_sink');
         const s = await this.o.openSink(entry, this.paths[f] as string[]);
         if (this.isOver()) {
           await s.abort().catch(() => undefined); // nobody owns it any more
@@ -402,7 +408,7 @@ export class ReceiverEngine {
     this.failed.set(f, 'too_large_for_sink');
     this.pipe.ctrl({ type: 'fileFailed', fileIdx: f, reason: 'too_large_for_sink' });
     // Wire reason stays too_large_for_sink (the protocol has no other); locally say what really happened.
-    this.o.events.onFileFailed(f, this.pathTooLong.has(f) ? 'path_too_long' : 'too_large_for_sink');
+    this.o.events.onFileFailed(f, this.unplaceable.get(f) ?? 'too_large_for_sink');
     this.advance();
     this.sendAck();
   }

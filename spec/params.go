@@ -30,15 +30,18 @@ type Params struct {
 		PongTimeoutMs    int64 `json:"pongTimeoutMs"`
 		WriteTimeoutMs   int64 `json:"writeTimeoutMs"`
 		ResumeTokenTtlMs int64 `json:"resumeTokenTtlMs"`
+		MaxMsgsPerSec    int   `json:"maxMsgsPerSec"`
+		MaxBytesPerSlot  int   `json:"maxBytesPerSlot"`
 	} `json:"signalling"`
 	Slot struct {
-		CreatedTtlMs   int64 `json:"createdTtlMs"`
-		WaitingTtlMs   int64 `json:"waitingTtlMs"`
-		PairedIdleMs   int64 `json:"pairedIdleMs"`
-		HardCapMs      int64 `json:"hardCapMs"`
-		JanitorEveryMs int64 `json:"janitorEveryMs"`
-		GlobalMax      int   `json:"globalMax"`
-		PerIPMax       int   `json:"perIpMax"`
+		CreatedTtlMs       int64 `json:"createdTtlMs"`
+		WaitingTtlMs       int64 `json:"waitingTtlMs"`
+		PairedIdleMs       int64 `json:"pairedIdleMs"`
+		HardCapMs          int64 `json:"hardCapMs"`
+		JanitorEveryMs     int64 `json:"janitorEveryMs"`
+		GlobalMax          int   `json:"globalMax"`
+		PerIPMax           int   `json:"perIpMax"`
+		UnattendedActiveMs int64 `json:"unattendedActiveMs"`
 	} `json:"slot"`
 	Rate struct {
 		CreatePerMinPerIP             int   `json:"createPerMinPerIp"`

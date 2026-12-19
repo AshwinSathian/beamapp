@@ -23,6 +23,19 @@ const NO_FIGURES: Figures = { percent: 0, doneBytes: 0, totalBytes: 0, bytesPerS
 
 type Env = Omit<SenderDepsEnv, 'selection' | 'onReconnecting'>;
 
+/** Appends the paths not listed yet. */
+function merge(list: string[], more: string[]): string[] {
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
+  const listed = new Set(list);
+  const out = [...list];
+  for (const p of more) {
+    if (listed.has(p)) continue;
+    listed.add(p);
+    out.push(p);
+  }
+  return out;
+}
+
 export class SenderSession {
   readonly flow: SenderFlow;
   reconnecting = $state(false);
@@ -32,6 +45,8 @@ export class SenderSession {
   toast = $state('');
   /** Files the browser would not hand over (Q57): shown as failed rows, never sent. */
   unreadable = $state<string[]>([]);
+  /** Readable files left out because the receiver would refuse their path (FIX-NAMES-SEND): copy files.unsendable. */
+  unsendable = $state<string[]>([]);
   tooMany = $state(false);
   /** Items read so far while a drop is being read, else null. */
   reading = $state<number | null>(null);
@@ -76,6 +91,10 @@ export class SenderSession {
 
   get state() {
     return this.flow.state;
+  }
+  /** True when the receiver declined the offer: nothing was sent (copy.md 7 cancelled_by_peer). */
+  get declined(): boolean {
+    return this.flow.state.error === 'cancelled_by_peer' && this.flow.failedFrom === 'offering';
   }
   dispatch = (e: SenderEvent): void => {
     this.#tap(e);
@@ -131,9 +150,8 @@ export class SenderSession {
       const badDirs = new Set(refused.dirs);
       this.#dirs = this.#dirs.filter((_, i) => !badDirs.has(i));
     }
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- a local lookup, not state
-    const listed = new Set(this.unreadable);
-    this.unreadable = [...this.unreadable, ...[...unreadable, ...unsendable].filter((p) => !listed.has(p))];
+    this.unreadable = merge(this.unreadable, unreadable);
+    this.unsendable = merge(this.unsendable, unsendable);
     this.tooMany = truncated;
     this.#text = undefined;
     this.#sync();
@@ -254,6 +272,7 @@ export class SenderSession {
     this.#sizes = [];
     this.#text = undefined;
     this.unreadable = [];
+    this.unsendable = [];
     this.tooMany = false;
     this.figures = { ...NO_FIGURES };
     this.#meter = new Meter();

@@ -88,6 +88,8 @@ func TestSlowReaderOnlyIsClosed(t *testing.T) {
 	defer testutil.Recover(t)
 	e := newEnv(t)
 	e.hub.writeTimeout = 300 * time.Millisecond
+	// This test floods a slow reader on purpose; the relay limits (limits_test.go) are not what it checks.
+	e.hub.msgsPerSec, e.hub.relayBudget = 1<<20, 1<<40
 	sl, stok, _ := e.store.Create("203.0.113.1", false, "")
 	rtok, _ := e.store.Claim(sl.ID)
 	s := e.dial()

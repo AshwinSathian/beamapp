@@ -5,6 +5,7 @@ import {
   senderReducer,
   type SenderEffect,
   type SenderEvent,
+  type SenderPhase,
   type SenderState,
 } from './sender';
 import { toErrorCode } from './errors';
@@ -16,6 +17,9 @@ export interface SenderFlowDeps {
 
 export class SenderFlow {
   state: SenderState = $state(initialSenderState());
+  /** The phase the flow was in when it entered `failed`; null otherwise. A peer cancel from `offering` is a
+   *  decline (engine.md: `decline` is legal only while offering), which the error screen words differently. */
+  failedFrom: SenderPhase | null = $state(null);
   private readonly q: SenderEvent[] = [];
   private busy = false;
   constructor(private readonly deps: SenderFlowDeps) {}
@@ -28,8 +32,10 @@ export class SenderFlow {
     this.busy = true;
     try {
       for (let ev; (ev = this.q.shift());) {
+        const prev = this.state.phase;
         const step = senderReducer(this.state, ev);
         this.state = step.state;
+        if (step.state.phase !== prev) this.failedFrom = step.state.phase === 'failed' ? prev : null;
         for (const fx of step.effects) {
           try {
             const r = this.deps.run(fx, this.dispatch);

@@ -189,17 +189,19 @@ export function browserReceiverEnv(
         const c = await controller();
         if (!c) throw new Error('no service worker');
         const ch = new MessageChannel();
+        const id = newStreamId();
         return SwStreamSink.open({
           port: ch.port1 as unknown as PortLike,
-          id: newStreamId(),
+          id,
           filename,
           ...(size !== undefined && { size }),
           sendOpen: (msg) => {
             c.postMessage(msg, [ch.port2]);
           },
           // Production keepalive goes through the controller: only global-scope events extend a worker's life (Q51(7)).
+          // The worker answers on the stream's port (sinks.md 3), so a dead worker shows as missed pongs.
           sendPing: () => {
-            c.postMessage({ t: 'ping' } satisfies PageToWorker);
+            c.postMessage({ t: 'ping', id } satisfies PageToWorker);
           },
           // A plain navigation, not `download=""`: Chrome sends download-attribute requests around the service worker
           // (the download then cancels), while Content-Disposition: attachment keeps the page where it is (Q66).

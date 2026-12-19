@@ -216,7 +216,8 @@ export interface SenderEvents {
      after any `attach`, and before sealing the final chunk of every file, call `stat()`. (The final-chunk check
      is what stops a file that changed between periodic rechecks from completing as a mix of old and new bytes.) If `size` or `lastModified` differs from the manifest, send
      `fileFailed{changed}`, emit `onFileFailed`, skip to the next file. A rejected `read` does the same with
-     `unreadable`.
+     `unreadable`, or with `changed` when a `stat()` right after it shows the file changed (WebKit rejects
+     reads of an edited file and reports its new `lastModified`).
    - Encrypt with `sealData` under the current `epoch`. Keep up to `transfer.encryptInFlight` seals pending.
    - Record `(fileIdx, chunkIdx)` in the in-flight queue.
 3. On `ack{fileIdx, next}`: remove every in-flight entry before that position. `inFlight` is the queue length.

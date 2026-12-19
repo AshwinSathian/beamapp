@@ -56,11 +56,13 @@ async function hostile(accept: boolean | 'verify' = true) {
 const codeOf = (e: Error | undefined) => (e as ProtocolError | undefined)?.code;
 
 describe('receiver rejects hostile manifests and sessions', () => {
-  it('runs the path sanitiser before openSink: ".." is refused and no sink opens (Q18)', async () => {
+  it('runs the path sanitiser before openSink: ".." never reaches a sink (Q18)', async () => {
     const h = await hostile();
     await h.send({ type: 'manifest', page: 0, pages: 1, entries: [file(0, '../evil', 3)] });
     await settle(() => [h.errors.length], 100);
-    expect(h.errors.map(codeOf)).toEqual(['bad_path']);
+    // sinks.md 5 (owner change, audit E3): the file fails alone instead of ending the session;
+    // transfer.badpath.test.ts covers the rest of the transfer.
+    expect(h.errors.map(codeOf)).toEqual([]);
     expect(h.opened).toEqual([]);
   });
 

@@ -13,7 +13,7 @@
 //                decline -> declined [declineTransfer, bye(cancel)]; notice dismissal is a UI concern
 //   choosingDestination destinationReady -> receiving [accept(verify), acquireWakeLock];
 //                pickerCancelled -> reviewing (not an error); folderBlocked -> reviewing with notice 'folder_blocked'
-//   receiving    progress, fileDone, fileFailed, verified, done -> done
+//   receiving    progress, fileDone, filesDone, fileFailed, verified, done -> done
 //   connecting..receiving: text (stores body), path (updates path)
 //   connecting: done -> done only when a manifest with fileCount 0 and dirCount 0 was stored (text-only send)
 //   claiming..receiving: error -> failed; peerLeft -> failed(peer_left); peerCancelled -> failed(cancelled_by_peer);
@@ -100,6 +100,8 @@ export type ReceiverEvent =
   | { type: 'decline' }
   | { type: 'progress'; writtenBytes: number; totalBytes: number }
   | { type: 'fileDone'; fileIdx: number }
+  /** Several fileDone at once, in order (receiver.deps batches them: audit N7). */
+  | { type: 'filesDone'; fileIdxs: number[] }
   | { type: 'fileFailed'; fileIdx: number; reason: FileFailReason }
   | { type: 'verified'; fileIdx: number; ok: boolean }
   | { type: 'done' }
@@ -200,6 +202,26 @@ function finish(
   return { state: { ...s, phase, error, receiverToken: null }, effects };
 }
 
+/** doneFiles plus a batch, or null when the batch adds nothing. One copy per batch, not per file (audit N7). */
+function withDone(s: ReceiverState, idxs: readonly number[]): ReceiverState | null {
+  // The engine finishes files in fileIdx order, so a batch usually lies wholly past the last done file and is
+  // appended as is; anything else is deduplicated.
+  const last = s.doneFiles.length ? (s.doneFiles[s.doneFiles.length - 1] as number) : -1;
+  const ordered = idxs.every((i, k) => i > (k ? (idxs[k - 1] as number) : last));
+  let add: readonly number[] = idxs;
+  if (!ordered) {
+    const seen = new Set(s.doneFiles);
+    const fresh: number[] = [];
+    for (const i of idxs) {
+      if (seen.has(i)) continue;
+      seen.add(i);
+      fresh.push(i);
+    }
+    add = fresh;
+  }
+  return add.length ? { ...s, doneFiles: [...s.doneFiles, ...add] } : null;
+}
+
 export function receiverReducer(s: ReceiverState, e: ReceiverEvent): ReceiverStep {
   const ignore: ReceiverStep = { state: s, effects: [] };
   const go = (patch: Partial<ReceiverState>, ...effects: ReceiverEffect[]): ReceiverStep => ({
@@ -214,6 +236,12 @@ export function receiverReducer(s: ReceiverState, e: ReceiverEvent): ReceiverSte
   }
   if (s.phase === 'landing')
     return e.type === 'receive' ? go({ phase: 'claiming' }, { type: 'claim' }) : ignore;
+  // A batch can trail a cancel or an error that was dispatched directly: its files were finished on disk before
+  // that, so they still count (the partial screens say how many arrived).
+  if ((s.phase === 'cancelled' || s.phase === 'failed') && e.type === 'filesDone') {
+    const next = withDone(s, e.fileIdxs);
+    return next ? { state: next, effects: [] } : ignore;
+  }
   if (!ACTIVE.includes(s.phase)) return ignore;
   switch (e.type) {
     case 'error':
@@ -284,6 +312,10 @@ export function receiverReducer(s: ReceiverState, e: ReceiverEvent): ReceiverSte
           return go({ progress: { writtenBytes: e.writtenBytes, totalBytes: e.totalBytes } });
         case 'fileDone':
           return s.doneFiles.includes(e.fileIdx) ? ignore : go({ doneFiles: [...s.doneFiles, e.fileIdx] });
+        case 'filesDone': {
+          const next = withDone(s, e.fileIdxs);
+          return next ? { state: next, effects: [] } : ignore;
+        }
         case 'fileFailed':
           return go({ failedFiles: [...s.failedFiles, { fileIdx: e.fileIdx, reason: e.reason }] });
         case 'verified':

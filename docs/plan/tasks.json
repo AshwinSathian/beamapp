@@ -979,6 +979,122 @@
           "src/workers/crypto.worker.stat.test.ts"
         ]
       }
+    },
+    {
+      "id": "FIX-SW-LIVENESS",
+      "title": "Service-worker stream liveness",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/sinks/swstream.liveness.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "FIX-RELAY-LIMITS",
+      "title": "Signalling relay limits and unattended active slots",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": []
+      },
+      "manual": true
+    },
+    {
+      "id": "FIX-DECLINE-COPY",
+      "title": "Sender decline copy",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/flows/sender.declined.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "FIX-BADPATH-RX",
+      "title": "Receiver: a refused path fails only its file",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/engine/transfer.badpath.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "FIX-UNSENDABLE-COPY",
+      "title": "Sender: unsendable rows",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/flows/sender.unsendable.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "FIX-READFAIL-CHANGED",
+      "title": "Rejected read after a change is changed",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/engine/sender.readfail.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "FIX-DONE-BATCH",
+      "title": "Receiver: fileDone in batches",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/flows/receiver.batch.test.ts"
+        ]
+      }
+    },
+    {
+      "id": "FIX-CSP-VERIFY",
+      "title": "Allow WebAssembly; read-back verification on",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": []
+      },
+      "manual": true
+    },
+    {
+      "id": "FIX-SAS-NAMES",
+      "title": "Code names on one line",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": []
+      },
+      "manual": true
+    },
+    {
+      "id": "FIX-GATE",
+      "title": "Gate and e2e target hardening",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": []
+      },
+      "manual": true
     }
   ]
 }

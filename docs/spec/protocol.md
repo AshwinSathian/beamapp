@@ -57,6 +57,8 @@ token (and the handshake, if the peer is gone).
 - If the other peer is absent, the server queues up to `signalling.queuePerSlot` (32) messages per direction
   and delivers them on attach. Overflow closes the sender of the overflowing message with `1008 queue_full`.
 - `proto` must be in `[protocol.minAcceptedVersion, protocol.version]`, otherwise close `4001`.
+- After `joined`, at most `signalling.maxMsgsPerSec` messages a second (else `rate_limited`, close `4008`), and
+  at most `signalling.maxBytesPerSlot` bytes of `d` per slot over its life (else `too_large`, close `1008`).
 
 ## 3. Signalling payload `d`
 

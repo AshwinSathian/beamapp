@@ -19,7 +19,9 @@
 //                               every queued byte; then the controller closes and {t:'closed', id} is sent. If a size
 //                               was declared and the byte count differs, the stream errors and no `closed` is sent.
 //   error {id}                  controller.error(...) so the browser marks the download failed; no reply
-//   ping                        reply {t:'pong'}
+//   ping                        reply {t:'pong'} (capability probe on the global channel)
+//   ping {id}                   stream liveness (sinks.md 3): the stream's port gets {t:'pong', id} while the id is live;
+//                               otherwise {t:'refused', id} goes back on the channel it came in on
 //   busy                        reply {t:'busy', busy}
 //   `busy` is true while any registered stream has not closed, errored or been cancelled. The worker never calls
 //   skipWaiting() while busy (sw.ts).
@@ -42,7 +44,7 @@ export type PageToWorker =
   | { t: 'chunk'; id: string; data: ArrayBuffer }
   | { t: 'end'; id: string }
   | { t: 'error'; id: string }
-  | { t: 'ping' }
+  | { t: 'ping'; id?: string }
   | { t: 'busy' };
 
 export type WorkerToPage =
@@ -51,7 +53,7 @@ export type WorkerToPage =
   | { t: 'credit'; id: string; bytes: number }
   | { t: 'closed'; id: string }
   | { t: 'cancelled'; id: string }
-  | { t: 'pong' }
+  | { t: 'pong'; id?: string }
   | { t: 'busy'; busy: boolean };
 
 export const STREAM_PREFIX = '/_stream/';
@@ -91,6 +93,7 @@ interface Entry {
   received: number;
   granted: number; // bytes of credit sent so far (absolute credit is only re-sent once the page has spent it)
   refuse?: (() => void) | undefined; // tells the page a worker-side failure happened
+  pong?: (() => void) | undefined; // answers a liveness ping on the stream's own port
   openerId?: string | undefined;
   timer?: unknown;
   closeReply?: (() => void) | undefined;
@@ -125,9 +128,16 @@ export class StreamRegistry {
     const msg = raw as PageToWorker | null;
     if (typeof msg !== 'object' || msg === null) return true;
     switch (msg.t) {
-      case 'ping':
-        reply({ t: 'pong' });
+      case 'ping': {
+        if (!('id' in msg)) {
+          reply({ t: 'pong' });
+          return true;
+        }
+        const e = this.live(msg.id);
+        if (e?.pong) e.pong();
+        else if (typeof msg.id === 'string' && ID_RE.test(msg.id)) reply({ t: 'refused', id: msg.id });
         return true;
+      }
       case 'busy':
         reply({ t: 'busy', busy: this.busy });
         return true;
@@ -195,7 +205,7 @@ export class StreamRegistry {
   private settle(e: Entry): void {
     e.finished = true;
     this.clock.clearTimeout(e.timer);
-    e.stream = e.controller = e.filename = e.closeReply = e.refuse = undefined;
+    e.stream = e.controller = e.filename = e.closeReply = e.refuse = e.pong = undefined;
   }
 
   /** notify: tell the page (worker-initiated failures); false for the page's own `error`. */
@@ -231,6 +241,9 @@ export class StreamRegistry {
       granted: 0,
       refuse: () => {
         reply({ t: 'refused', id });
+      },
+      pong: () => {
+        reply({ t: 'pong', id });
       },
     };
     e.stream = new ReadableStream<Uint8Array>(

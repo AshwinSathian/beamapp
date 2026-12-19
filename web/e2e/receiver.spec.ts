@@ -444,7 +444,10 @@ test.describe('sender to receiver, through the service-worker sink', () => {
     await expect(heading(receiver, '1 file, 500 B')).toBeVisible();
     await receiver.getByRole('button', { name: 'Decline' }).click();
     await expect(heading(receiver, 'You declined')).toBeFocused();
-    await expect(heading(sender, 'They stopped receiving')).toBeVisible();
+    // copy.md 7 cancelled_by_peer, sender: a decline says nothing was sent (owner-changes 5, audit U2).
+    await expect(heading(sender, 'They declined')).toBeVisible();
+    await expect(sender.getByText('Nothing was sent.', { exact: true })).toBeVisible();
+    await expect(sender.getByText(/Finished files are saved/)).toHaveCount(0);
   });
 
   test('Cancel while waiting for the sender: the sender is told', async ({ sender, receiver, makeFile }) => {
@@ -528,19 +531,14 @@ test.describe('sender to receiver, through File System Access (an OPFS folder st
     const link = await createLink(sender, [], join(workdir, 'src', 'Trip'));
     await connect(sender, receiver, link);
     await expect(heading(receiver, '2 files, 3.07 MB')).toBeVisible();
-    // Verify needs WebAssembly; a CSP without 'wasm-unsafe-eval' hides the option (open-questions Q66), never a failure.
-    const box = receiver.getByRole('checkbox', { name: 'Verify after saving' });
-    const verifyOffered = (await box.count()) > 0;
-    if (verifyOffered) await box.check();
+    // Verify needs WebAssembly: script-src allows 'wasm-unsafe-eval' (security.md 4, owner decision D7), so the
+    // option is offered and the CSP fixture fails the test on any violation while hashing.
+    await receiver.getByRole('checkbox', { name: 'Verify after saving' }).check();
     await receiver.getByRole('button', { name: 'Save to a folder' }).click();
     await expect(heading(receiver, 'Saved')).toBeVisible({ timeout: 30_000 });
     await expect(receiver.getByText('Every byte matched what was sent.')).toBeVisible();
-    if (verifyOffered) {
-      await expect(receiver.getByText('Checked after saving')).toBeVisible({ timeout: 30_000 });
-      await expect(receiver.getByText('Verified', { exact: true })).toHaveCount(2);
-    } else {
-      await expect(receiver.getByText(/Checked after saving|Verified/)).toHaveCount(0);
-    }
+    await expect(receiver.getByText('Checked after saving')).toBeVisible({ timeout: 30_000 });
+    await expect(receiver.getByText('Verified', { exact: true })).toHaveCount(2);
     const h = await hashesOf(receiver);
     expect(h['Trip/Alfama/a.jpg']).toBe(a.sha256);
     expect(h['Trip/b.bin']).toBe(b.sha256);

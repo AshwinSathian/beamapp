@@ -47,7 +47,9 @@
     "pingMs": 25000,
     "pongTimeoutMs": 10000,
     "writeTimeoutMs": 15000,
-    "resumeTokenTtlMs": 120000
+    "resumeTokenTtlMs": 120000,
+    "maxMsgsPerSec": 50,
+    "maxBytesPerSlot": 4194304
   },
   "slot": {
     "createdTtlMs": 900000,
@@ -56,7 +58,8 @@
     "hardCapMs": 14400000,
     "janitorEveryMs": 30000,
     "globalMax": 200,
-    "perIpMax": 5
+    "perIpMax": 5,
+    "unattendedActiveMs": 900000
   },
   "rate": {
     "createPerMinPerIp": 10,

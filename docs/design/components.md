@@ -214,12 +214,14 @@ pointers). Used for invite links (M2). Copy uses
 interface Props { symbols: string[]; names: string[]; size?: 'md' | 'sm' }   // 5 each, from spec/emoji.json
 ```
 
-- A five-column grid, each column at most 64px (`repeat(5, minmax(0, 64px))`, `sm` 52px), so it fits 320px.
-  Each item is a square tile (`aspect-ratio: 1`, `--b-surface-2`, `--b-radius-inner`, emoji `--b-fs-emoji`
-  24→32px, `sm` `--b-fs-emoji-sm`) with the **spoken name visible under it** (14px `--b-text-2`, centred,
-  wraps). Emoji are drawn differently on every platform; the words are what two people compare aloud.
-- Markup: `<ul role="list">`, each `<li>` holds the glyph (`aria-hidden="true"`) and the name (read normally).
-  No `aria-label` on the list: the visible names are the accessible text.
+- A row of five square tiles, each column at most 64px (`repeat(5, minmax(0, 64px))`, `sm` 52px), so it fits
+  320px (`aspect-ratio: 1`, `--b-surface-2`, `--b-radius-inner`, emoji `--b-fs-emoji` 24→32px, `sm`
+  `--b-fs-emoji-sm`). Under the row, the **five spoken names on one line**, in order, each followed by a
+  middle dot but the last (14px `--b-text-2`). Each name is `white-space: nowrap`, so the line wraps only
+  between names, never inside one: a name broken mid-word in a 64px column is hard to read aloud. Emoji are
+  drawn differently on every platform; the words are what two people compare aloud.
+- Markup: the tiles are one `aria-hidden="true"` group; the names are an `<ol role="list">`, one `<li>` per
+  name, the dots `aria-hidden`. No `aria-label`: the visible names are the accessible text.
 - Names come from `spec/emoji-names.json` (same order as `spec/emoji.json`), shown in lower case.
 - Shown in the sender's Allow dialog and on the receiver's waiting screen.
 

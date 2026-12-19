@@ -129,6 +129,9 @@ type Dest =
 /** Read through a function: TS would otherwise keep a `dead` narrowing from before an await. */
 const isDead = (run: Run): boolean => run.dead;
 
+/** Named constant (frontend.md explicit constants): fileDone events are handed to the flow in batches this often. */
+export const FILE_DONE_BATCH_MS = 50;
+
 class Run {
   kLink: Uint8Array | undefined;
   sig: SigLike | undefined;
@@ -239,10 +242,28 @@ export class ReceiverDeps implements ReceiverFlowDeps {
     };
     // Worker events reach the flow in the order the worker emitted them: the manifest waits for the service-worker
     // probe (async), and a text, progress or done that arrived meanwhile must not overtake it.
-    const next = (f: () => void | Promise<void>) => {
-      run.events = run.events.then(f).catch((e: unknown) => {
-        ev({ type: 'error', code: toErrorCode(e) });
-      });
+    // fileDone comes once per file, and a reducer step per file copies the done list each time: quadratic over
+    // 100k small files (audit N7). They go to the flow in batches every FILE_DONE_BATCH_MS instead, and every other
+    // event flushes the batch first, so the order the flow sees is unchanged.
+    let batch: number[] = [];
+    let batchTimer: ReturnType<typeof setTimeout> | undefined;
+    const flushDone = () => {
+      clearTimeout(batchTimer);
+      batchTimer = undefined;
+      if (batch.length === 0) return;
+      const fileIdxs = batch;
+      batch = [];
+      ev({ type: 'filesDone', fileIdxs });
+    };
+    const next = (f: () => void | Promise<void>, flush = true) => {
+      run.events = run.events
+        .then(() => {
+          if (flush) flushDone();
+          return f();
+        })
+        .catch((e: unknown) => {
+          ev({ type: 'error', code: toErrorCode(e) });
+        });
     };
     const { rpc } = run.worker;
     rpc.on('manifest', (m) => {
@@ -260,8 +281,11 @@ export class ReceiverDeps implements ReceiverFlowDeps {
     });
     rpc.on('fileDone', (f) => {
       next(() => {
-        ev({ type: 'fileDone', fileIdx: f.fileIdx });
-      });
+        batch.push(f.fileIdx);
+        batchTimer ??= setTimeout(() => {
+          next(() => undefined);
+        }, FILE_DONE_BATCH_MS);
+      }, false);
     });
     rpc.on('fileFailed', (f) => {
       next(() => {

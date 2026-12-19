@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"golang.org/x/time/rate"
 
 	"beamapp/server/internal/metrics"
 	"beamapp/server/internal/ratelimit"
@@ -34,7 +35,10 @@ type side struct {
 	bye     bool
 }
 
-type room struct{ side [2]side } // [0] sender, [1] receiver
+type room struct {
+	side    [2]side // [0] sender, [1] receiver
+	relayed int     // bytes of d forwarded or queued over the slot's life (signalling.maxBytesPerSlot)
+}
 
 type ref struct {
 	id   slots.ID
@@ -59,9 +63,10 @@ type conn struct {
 	ip      string // ClientIP, for the pre-join cap
 	net48   string // IPv6 /48 of ip ("" for IPv4), for the aggregate pre-join cap
 	rawMu   sync.Mutex
-	raw     net.Conn // the hijacked TCP conn, set by hijackRW
-	pre     bool     // in Hub.preq; guarded by Hub.mu
-	evicted bool     // chosen by the pre-join eviction; guarded by Hub.mu
+	raw     net.Conn      // the hijacked TCP conn, set by hijackRW
+	pre     bool          // in Hub.preq; guarded by Hub.mu
+	evicted bool          // chosen by the pre-join eviction; guarded by Hub.mu
+	msgs    *rate.Limiter // messages after join (signalling.maxMsgsPerSec); read loop only
 
 	// set once by attach, before the writer starts
 	id   slots.ID
@@ -430,6 +435,7 @@ func (h *Hub) attach(c *conn, id slots.ID, role slots.Role, resume string) attac
 	h.resumes[sd.resume] = ref{id, role}
 	old := sd.c
 	sd.c, sd.exp = c, time.Time{}
+	h.store.Unattended(id, false)
 	c.id, c.role = id, role
 	var full []*conn
 	if old == nil && other.c != nil && !other.c.trySend(frame(kv{"t": "peer", "state": "present"})) {
@@ -466,9 +472,13 @@ func salvage(sd *side, old *conn, max int) {
 // Caller holds h.mu.
 func (h *Hub) dropLocked(rm *room, i int, full *[]*conn, keep int) {
 	sd, other := &rm.side[i], &rm.side[1-i]
+	id := sd.c.id // callers drop an attached side
 	salvage(sd, sd.c, keep)
 	sd.c = nil
 	sd.exp = h.clock.Now().Add(time.Duration(spec.P.Signalling.ResumeTokenTtlMs) * time.Millisecond)
+	if other.c == nil {
+		h.store.Unattended(id, true)
+	}
 	if other.c != nil && !other.c.trySend(frame(kv{"t": "peer", "state": "gone"})) {
 		*full = append(*full, other.c)
 	}
@@ -500,9 +510,15 @@ func (h *Hub) remove(c *conn) {
 }
 
 func (h *Hub) readLoop(c *conn) {
+	// Bursts of twice the rate: a client flushes its queued ICE candidates at once on joined (server.md 6).
+	c.msgs = rate.NewLimiter(rate.Limit(h.msgsPerSec), 2*h.msgsPerSec)
 	for {
 		typ, data, err := c.ws.Read(c.ctx)
 		if err != nil {
+			return
+		}
+		if !c.msgs.Allow() {
+			h.reject(c, CloseRateLimit, "rate_limited")
 			return
 		}
 		e, perr := parseEnvelope(data)
@@ -522,8 +538,8 @@ func (h *Hub) readLoop(c *conn) {
 				h.reject(c, ClosePolicy, "too_large")
 				return
 			}
-			if !h.forward(c, frame(kv{"t": "msg", "d": *e.D})) {
-				h.reject(c, ClosePolicy, "queue_full")
+			if code := h.forward(c, frame(kv{"t": "msg", "d": *e.D}), len(*e.D)); code != "" {
+				h.reject(c, ClosePolicy, code)
 				return
 			}
 		case "active":
@@ -540,39 +556,43 @@ func (h *Hub) readLoop(c *conn) {
 
 // forward delivers b to the other peer, or queues it (up to queuePerSlot) while that peer is absent. A peer
 // whose own queue is full is the slow reader: it is dropped (its backlog returns to pending) and closed
-// with queue_full, then b is queued like for an absent peer.
-func (h *Hub) forward(c *conn, b []byte) bool {
+// with queue_full, then b is queued like for an absent peer. n is the length of d, counted against the slot's
+// relay budget. It returns the error code to close c with, or "".
+func (h *Hub) forward(c *conn, b []byte, n int) string {
 	var full []*conn
-	ok := h.forwardLocked(c, b, &full)
+	code := h.forwardLocked(c, b, n, &full)
 	h.kill(full)
-	return ok
+	return code
 }
 
-func (h *Hub) forwardLocked(c *conn, b []byte, full *[]*conn) bool {
+func (h *Hub) forwardLocked(c *conn, b []byte, n int, full *[]*conn) string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	rm := h.rooms[c.id]
 	if rm == nil {
-		return false
+		return "queue_full"
 	}
 	if rm.side[idx(c.role)].c != c {
-		return true // replaced socket: it is being closed, its messages are ignored
+		return "" // replaced socket: it is being closed, its messages are ignored
+	}
+	if rm.relayed += n; rm.relayed > h.relayBudget {
+		return "too_large"
 	}
 	i := 1 - idx(c.role)
 	other := &rm.side[i]
 	if other.c != nil {
 		if other.c.trySend(b) {
-			return true
+			return ""
 		}
 		*full = append(*full, other.c)
 		// One slot is kept free so b always fits and only the slow reader is closed.
 		h.dropLocked(rm, i, full, spec.P.Signalling.QueuePerSlot-1)
 	}
 	if len(other.pending) >= spec.P.Signalling.QueuePerSlot {
-		return false
+		return "queue_full"
 	}
 	other.pending = append(other.pending, b)
-	return true
+	return ""
 }
 
 // flag sets c's flag and reports whether both sides now have it.

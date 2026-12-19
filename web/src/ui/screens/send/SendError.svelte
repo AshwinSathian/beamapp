@@ -4,7 +4,7 @@
   import ErrorPanel from '../../ErrorPanel.svelte';
   import Screen from '../../Screen.svelte';
   import StageHeader from '../../StageHeader.svelte';
-  import { errorCopy, ACTION_LABELS, type ErrorAction } from '../../errors';
+  import { errorCopy, ACTION_LABELS, PEER_DECLINED, type ErrorAction } from '../../errors';
   import { formatCountdown } from '../../format';
   import { RATE_LIMIT_WAIT_S } from '../../../flows/owner.svelte';
   import type { SenderSession } from '../../../flows/sender.session.svelte';
@@ -18,7 +18,7 @@
   }
   let { session, onsignin }: Props = $props();
   const code = $derived(session.state.error ?? 'unexpected');
-  const c = $derived(errorCopy(code, 's'));
+  const c = $derived(session.declined ? { ...errorCopy(code, 's'), ...PEER_DECLINED } : errorCopy(code, 's'));
 
   // copy.md 7 rate_limited: Try again is enabled after 60 s and shows the countdown.
   let wait = $state(0);

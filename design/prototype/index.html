@@ -122,13 +122,10 @@ Door code is 1708, buzzer on the left.</textarea>
         <p id="allow-d" class="t-body">If they read out the same five symbols, allow them to receive 3 files.</p>
         <div class="c-field">
           <p class="t-label">Ask them which five symbols they see</p>
-          <ul class="c-sas" role="list">
-              <li><span class="c-sas__glyph" aria-hidden="true">🦊</span><span class="c-sas__name">fox</span></li>
-              <li><span class="c-sas__glyph" aria-hidden="true">🌵</span><span class="c-sas__name">cactus</span></li>
-              <li><span class="c-sas__glyph" aria-hidden="true">🚲</span><span class="c-sas__name">bicycle</span></li>
-              <li><span class="c-sas__glyph" aria-hidden="true">🍋</span><span class="c-sas__name">lemon</span></li>
-              <li><span class="c-sas__glyph" aria-hidden="true">🪁</span><span class="c-sas__name">kite</span></li>
-            </ul>
+          <div class="c-sas">
+            <div class="c-sas__tiles" aria-hidden="true"><span class="c-sas__glyph">🦊</span><span class="c-sas__glyph">🌵</span><span class="c-sas__glyph">🚲</span><span class="c-sas__glyph">🍋</span><span class="c-sas__glyph">🪁</span></div>
+            <ol class="c-sas__names" role="list"><li>fox<span class="c-sas__sep" aria-hidden="true">·</span></li><li>cactus<span class="c-sas__sep" aria-hidden="true">·</span></li><li>bicycle<span class="c-sas__sep" aria-hidden="true">·</span></li><li>lemon<span class="c-sas__sep" aria-hidden="true">·</span></li><li>kite</li></ol>
+          </div>
           <p class="c-field__hint">Allow only if all five match. If you can’t check, deny and send a new link.</p>
         </div>
         <div class="c-actions">
@@ -269,13 +266,10 @@ Door code is 1708, buzzer on the left.</textarea>
       <section class="c-stage" aria-labelledby="h">
         <h1 id="h" class="t-stage" data-reveal>Waiting for the sender to allow you</h1>
         <p class="t-lead" data-reveal>The sender will ask which five symbols you see. Read them out exactly as shown.</p>
-        <ul class="c-sas" role="list" data-reveal>
-              <li><span class="c-sas__glyph" aria-hidden="true">🦊</span><span class="c-sas__name">fox</span></li>
-              <li><span class="c-sas__glyph" aria-hidden="true">🌵</span><span class="c-sas__name">cactus</span></li>
-              <li><span class="c-sas__glyph" aria-hidden="true">🚲</span><span class="c-sas__name">bicycle</span></li>
-              <li><span class="c-sas__glyph" aria-hidden="true">🍋</span><span class="c-sas__name">lemon</span></li>
-              <li><span class="c-sas__glyph" aria-hidden="true">🪁</span><span class="c-sas__name">kite</span></li>
-            </ul>
+        <div class="c-sas" data-reveal>
+          <div class="c-sas__tiles" aria-hidden="true"><span class="c-sas__glyph">🦊</span><span class="c-sas__glyph">🌵</span><span class="c-sas__glyph">🚲</span><span class="c-sas__glyph">🍋</span><span class="c-sas__glyph">🪁</span></div>
+          <ol class="c-sas__names" role="list"><li>fox<span class="c-sas__sep" aria-hidden="true">·</span></li><li>cactus<span class="c-sas__sep" aria-hidden="true">·</span></li><li>bicycle<span class="c-sas__sep" aria-hidden="true">·</span></li><li>lemon<span class="c-sas__sep" aria-hidden="true">·</span></li><li>kite</li></ol>
+        </div>
         <div class="c-actions" data-reveal><button class="c-btn c-btn--ghost">Cancel</button></div>
       </section>
     </template>

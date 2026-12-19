@@ -4,7 +4,7 @@
   import Screen from '../../Screen.svelte';
   import StageHeader from '../../StageHeader.svelte';
   import { P } from '../../../engine/params';
-  import { senderRows } from '../../../flows/senderRows';
+  import { FAIL_TEXT, UNSENDABLE_TEXT, baseName, senderRows } from '../../../flows/senderRows';
   import type { SenderSession } from '../../../flows/sender.session.svelte';
   import { formatCount, formatSize } from '../../format';
 
@@ -25,12 +25,15 @@
   const rows = $derived([
     ...senderRows(files, 'pick', { sentBytes: 0, ackedBytes: 0 }, []),
     // Q57: what the browser would not hand over is shown, never dropped silently
-    ...session.unreadable.map((p, i) => ({
+    ...[
+      ...session.unreadable.map((p) => [p, FAIL_TEXT.unreadable] as const),
+      ...session.unsendable.map((p) => [p, UNSENDABLE_TEXT] as const),
+    ].map(([p, reason], i) => ({
       id: files.length + i,
-      name: p.slice(p.lastIndexOf('/') + 1),
+      name: baseName(p),
       size: 0,
       status: 'failed' as const,
-      reason: 'Couldn’t be read',
+      reason,
     })),
   ]);
   const blobCap = $derived(

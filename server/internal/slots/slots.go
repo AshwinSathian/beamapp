@@ -65,6 +65,7 @@ type slot struct {
 	recvTok   Token
 	claimed   bool
 	lastTouch time.Time // paired-idle timer base
+	alone     time.Time // when the last signalling socket of the slot went away; zero while one is attached
 	closedAt  time.Time // zero while open
 }
 
@@ -116,6 +117,10 @@ func (sl *slot) expiry(now time.Time) string {
 		dl = sl.snap.CreatedAt.Add(msec(spec.P.Slot.WaitingTtlMs))
 	case Paired:
 		dl = sl.lastTouch.Add(msec(spec.P.Slot.PairedIdleMs))
+	case Active:
+		if !sl.alone.IsZero() {
+			dl = sl.alone.Add(msec(spec.P.Slot.UnattendedActiveMs))
+		}
 	}
 	if !dl.IsZero() && now.After(dl) {
 		return "ttl"
@@ -304,6 +309,28 @@ func (s *Store) Touch(id ID) {
 	}
 	defer sl.mu.Unlock()
 	sl.lastTouch = s.clock.Now()
+}
+
+// Unattended records whether no signalling socket is attached to the slot. An Active slot unattended for
+// slot.unattendedActiveMs closes with reason "ttl" (server.md 1), so tabs left without a bye cannot hold slots
+// until the hard cap. The window is long because a close revokes TURN: a relayed transfer must outlive a tunnel
+// outage that takes both signalling sockets down. The hub calls this under its own lock, so it never checks expiry or fires hooks.
+func (s *Store) Unattended(id ID, yes bool) {
+	s.mu.RLock()
+	sl := s.slots[id]
+	s.mu.RUnlock()
+	if sl == nil {
+		return
+	}
+	sl.mu.Lock()
+	defer sl.mu.Unlock()
+	switch {
+	case sl.snap.State == Closed:
+	case !yes:
+		sl.alone = time.Time{}
+	case sl.alone.IsZero():
+		sl.alone = s.clock.Now()
+	}
 }
 
 // Close closes an open slot (idempotent) and fires OnClose hooks once.

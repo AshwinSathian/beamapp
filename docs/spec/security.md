@@ -33,7 +33,7 @@ scripts, and Cloudflare script-injection features turned off.
 | T9 | Same-origin XSS through a downloaded file | fixed SW response headers incl. `sandbox` CSP; never the sender's MIME type | `sw` e2e checks headers |
 | T10 | XSS in the app | strict CSP; no `{@html}`; no inline scripts or style attributes; Trusted Types report-only | e2e zero CSP violations |
 | T11 | Sibling-subdomain attacks (other apps on `*.ashwinsathian.com`) | section 3 | auth tests |
-| T12 | Open-proxy abuse | owner gate; single-use invites; rate limits; no data relay on the Mac | httpapi tests |
+| T12 | Open-proxy abuse | owner gate; single-use invites; rate limits; no data relay on the Mac; signalling message rate and per-slot relay budget (`signalling.maxMsgsPerSec`, `signalling.maxBytesPerSlot`) | httpapi tests, signal `limits_test.go` |
 | T13 | TURN credential theft or runaway spend | minted only after ICE fails, per paired slot, ≤ 2 per peer, daily cap auto-kills, revoked on close, billing alert | turn tests |
 | T14 | Spoofed client IP | bind loopback; trust `CF-Connecting-IP` only from loopback; IPv6 /64 | ratelimit tests |
 | T15 | Brute-force owner login | argon2id; per-IP 5 per 15 min; global delay (never lockout) | auth tests |
@@ -66,7 +66,7 @@ Set by `server/internal/web` on HTML responses. `<origin-ws>` is `config.origin`
 <origin-ws>` (server.md 6).
 
 ```
-Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self';
+Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self';
   img-src 'self' blob: data:; connect-src 'self' <origin-ws>; worker-src 'self'; manifest-src 'self';
   frame-ancestors 'none'; base-uri 'none'; form-action 'none'
 Content-Security-Policy-Report-Only: require-trusted-types-for 'script'
@@ -85,7 +85,8 @@ Consequences for frontend code, enforced by review and the e2e CSP test:
 - No static `style="..."` attributes in Svelte markup (Svelte clones templates via `innerHTML`, so a static
   style attribute is an inline style and is blocked). Use classes, or `style:prop={value}` directives, which
   Svelte applies through the CSSOM and CSP allows.
-- No `{@html}`. No `eval`, no `new Function`.
+- No `{@html}`. No `eval`, no `new Function`. `'wasm-unsafe-eval'` allows WebAssembly compilation only (BLAKE3
+  for read-back verification, sinks.md 6, owner decision D7); it does not allow `eval` or `new Function`.
 - Trusted Types stay report-only until Svelte's template creation is confirmed compatible (task SEC-TT).
 
 M2 only: the guest-invite page `/i/*` may add `https://challenges.cloudflare.com` to `script-src` and

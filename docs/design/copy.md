@@ -196,6 +196,7 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `files.earlier` | one: 1 earlier · other: {n} earlier (first line of a windowed list, screens.md 5) |
 | `files.changed` | Changed while sending |
 | `files.unreadable` | Couldn’t be read |
+| `files.unsendable` | Name can’t be sent as is. Rename it and add it again. |
 | `files.tooLargeForSink` | Too large for their browser |
 | `files.writeFailed` | Couldn’t be saved on their side |
 | `send.done.title` | Sent |
@@ -327,7 +328,7 @@ object column as an `ErrorPanel` (heading + sentence); otherwise the screen uses
 | `permission_denied` | R | BeamApp can’t save there | The browser didn’t allow saving to that folder. | Choose a folder | Download instead | — |
 | `folder_blocked` | R | Choose a different folder | Chrome doesn’t let websites save straight into {folder}. Make a new folder inside it, or pick another one. | Choose a folder | Download as zip | — |
 | `peer_left` | S, R | The other device left | S: They closed the page or lost their connection, so sending stopped. What already arrived is safe on their side. R: The sender closed their page or lost their connection. Finished files are saved; the unfinished one was removed. | S: Send again; R: Close | — | — |
-| `cancelled_by_peer` | S, R | S: They stopped receiving / R: The sender stopped sending | Finished files are saved on the receiving device; the unfinished one was removed. | S: Send again; R: Close | — | — |
+| `cancelled_by_peer` | S, R | S: They stopped receiving / R: The sender stopped sending | Finished files are saved on the receiving device; the unfinished one was removed. S, when they declined the offer (nothing was sent): title **They declined**, body **Nothing was sent.** | S: Send again; R: Close | — | — |
 | `file_changed` | S | (row reason only) Changed while sending | — | — | — | Appears in the file list and the partial screen, never as a full error. |
 | `file_unreadable` | S | (row reason only) Couldn’t be read | — | — | — | As above. Common for iCloud files not downloaded yet. |
 | `write_failed` | R | This device couldn’t save a file | The browser stopped writing to {folder}. Finished files are saved; the unfinished one was removed. | Close | — | — |

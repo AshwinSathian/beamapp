@@ -419,7 +419,11 @@ export class SenderEngine {
     try {
       pt = await src.read(c * CH, len);
     } catch {
-      if (same()) this.markFailed(f, 'unreadable', true);
+      // engine.md 3 rule 2: a rejected read is unreadable, unless a stat() right after it shows the file changed
+      // (WebKit rejects reads of a File modified since it was picked and reports the new lastModified).
+      if (!same()) return;
+      const r = await this.check(src);
+      if (same()) this.markFailed(f, r === 'changed' ? 'changed' : 'unreadable', true);
       return;
     }
     if (!same()) return;

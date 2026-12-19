@@ -55,6 +55,7 @@ func (s *Store) Authenticate(id ID, role Role, tok Token) (Slot, error)         
 func (s *Store) SenderJoined(id ID) error                                             // created -> waiting
 func (s *Store) MarkActive(id ID) error                                               // paired -> active (needs both peers' "active")
 func (s *Store) Touch(id ID)                                                          // resets paired-idle timer on any signalling traffic
+func (s *Store) Unattended(id ID, yes bool)                                           // hub: no socket on either side (active timer); fires no hook
 func (s *Store) Close(id ID, reason string)
 func (s *Store) Get(id ID) (Slot, error)
 func (s *Store) Sweep() []ID                                                          // closes expired slots, returns them; called by the janitor
@@ -68,7 +69,7 @@ Transitions (anything else returns an error and changes nothing):
 | none | `Create` | created | `slot.createdTtlMs` |
 | created | sender `join` | waiting | `slot.waitingTtlMs` from creation |
 | created or waiting | `Claim` | paired | `slot.pairedIdleMs`, reset by `Touch` |
-| paired | both peers sent `active` | active | none |
+| paired | both peers sent `active` | active | none while a signalling socket is attached; `slot.unattendedActiveMs` once neither peer has one (`Unattended`) |
 | any open state | `slot.hardCapMs` since creation, TTL expiry, both `bye`, `Close` | closed | none |
 
 A closed slot is kept as a tombstone for 10 minutes so late requests get `ErrExpired` (410) rather than
@@ -151,6 +152,14 @@ Further hub rules (tests in `signal/hub_test.go` pin each one):
   limiter). Over the limit: `{"t":"err","code":"rate_limited"}`, close `4008`.
 - A `msg` whose `d` is longer than 12,288 bytes gets `{"t":"err","code":"too_large"}`, close `1008`. A whole
   frame over `signalling.maxMessageBytes` is closed `1009` by the WebSocket library.
+- After `joined`, a connection may send `signalling.maxMsgsPerSec` messages a second (bursts of twice that, for the candidates a client flushes on `joined`);
+  over that: `{"t":"err","code":"rate_limited"}`, close `4008`. A slot relays at most
+  `signalling.maxBytesPerSlot` bytes of `d` over its life, both directions together; the `msg` that goes over
+  gets `{"t":"err","code":"too_large"}`, close `1008` (security.md T12: no bulk data through the host).
+- An `active` slot with no socket on either side for `slot.unattendedActiveMs` closes with reason `ttl`, so
+  tabs closed without a `bye` cannot hold the owner's slots until the hard cap. The window is far longer than
+  a resume token's because a slot close revokes TURN (T13): a relayed transfer must outlive a tunnel outage
+  that takes both signalling sockets down.
 - A `rejoin` with a valid, unused resume token is accepted even while the old socket of that role is still
   attached (its network died without a close). The old socket is closed `1000` with reason `replaced`, the new
   one takes over, and the other peer receives no `peer` notice.

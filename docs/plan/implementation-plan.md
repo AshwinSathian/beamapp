@@ -546,6 +546,16 @@ Depends: every M1 task.
 - [x] **FIX-BACKPRESSURE** Sender backpressure counts frames queued to the main thread (E8). Test: `web/src/workers/crypto.worker.backpressure.test.ts`.
 - [x] **FIX-NAMES-SEND** A picked name with `:`, `\\`, a drive prefix or over 255 bytes is offered sanitised; a path over the manifest limits is a failed row (E3, sender half). Test: `web/src/engine/names.sendable.test.ts`.
 - [x] **FIX-STAT** Firefox reads a changed file's new bytes silently; the sender now re-reads each multi-chunk file before its final chunk and compares a SHA-256 chain of what it sent (E2). Tests: `web/src/workers/crypto.worker.stat.test.ts`; e2e `web/e2e/source-change.spec.ts` (Chromium, Firefox).
+- [x] **FIX-SW-LIVENESS** A service worker that dies mid-download fails the sink instead of stalling forever: pings carry the stream id, the worker answers on the stream port, two unanswered pings or a refused fail the sink (owner-changes 1, audit S1). Tests: `web/src/sinks/swstream.liveness.test.ts`.
+- [x] **FIX-RELAY-LIMITS** Per-connection message rate (`signalling.maxMsgsPerSec`, close 4008), per-slot relay budget (`signalling.maxBytesPerSlot`, close 1008 too_large), and an active slot with no socket on either side for `signalling.resumeTokenTtlMs` closes with ttl (owner-changes 2, audit G1, G2). Tests: `server/internal/signal/limits_test.go` (package owned by SRV-SIGNAL).
+- [x] **FIX-DECLINE-COPY** A receiver that declines shows the sender "They declined. Nothing was sent." instead of the finished-files line (owner-changes 5, audit U2). Tests: `web/src/flows/sender.declined.test.ts`.
+- [x] **FIX-BADPATH-RX** A file whose path the sanitiser refuses (rule 1 or rule 4) fails alone; the rest arrive (owner-changes 6, audit E3). Tests: `web/src/engine/transfer.badpath.test.ts`.
+- [x] **FIX-UNSENDABLE-COPY** Readable files left out for their name show `files.unsendable`, not "Couldn't be read" (owner-changes 6). Tests: `web/src/flows/sender.unsendable.test.ts`.
+- [x] **FIX-READFAIL-CHANGED** A rejected read is `changed` when a stat right after it shows the file changed, else `unreadable` (owner-changes 6, engine.md 3 rule 2). Tests: `web/src/engine/sender.readfail.test.ts`.
+- [x] **FIX-DONE-BATCH** fileDone events reach the receiver flow in batches every `FILE_DONE_BATCH_MS`, one list copy per batch (owner-changes 7, audit N7). Tests: `web/src/flows/receiver.batch.test.ts`.
+- [x] **FIX-CSP-VERIFY** script-src gains 'wasm-unsafe-eval' and `VERIFY_AFTER_SAVING` is on (owner-changes 4, decision D7). Tests: `TestCSPExact` (SRV-WEB), e2e.
+- [x] **FIX-SAS-NAMES** The five spoken names sit on one line under the tiles and wrap only between names (owner-changes 10, audit U1). Tests: e2e and visual baselines.
+- [x] **FIX-GATE** Gate reads done tasks from the baseline plan too, fails on a Vitest crash, warns when the protection check is off; `make e2e` fails when the server cannot start; `make build` refuses a dist with test hooks; contract tests list every done task's tests (owner-changes 8, Q70).
 
 ## Self-review record
 
