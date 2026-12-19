@@ -116,8 +116,8 @@ keep going because the server is not on the data path.
 | Direct ICE fails | 2.5 s timer or `failed` | TURN on demand, ICE restart |
 | Path change mid-transfer | ICE `disconnected` | `restartIce()`; data channel survives |
 | Peer connection dies | `connectionState = failed` after restart | new PC + DC, engine resume by position |
-| Signalling socket drops | WS close | `rejoin` with resume token within 120 s |
-| Source file changed | `stat()` recheck | `fileFailed{changed}`, continue with other files |
+| Signalling socket drops | WS close | `rejoin` with resume token within 120 s; once the rejoin schedule is spent, a fresh client with a full `join` (the server keeps each side's pending frames) |
+| Source file changed | `stat()` recheck; on Firefox, which reads changed files silently, a re-read of the bytes before the last chunk (`STALE_FILE_READS`) | `fileFailed{changed}`, continue with other files |
 | Disk full / permission revoked | sink write rejects | `fileFailed{write_failed}`, transfer stops with a clear error |
 | Tab backgrounded on a phone | `visibilitychange` | wake lock re-request; "Keep this screen open"; resume on return |
 | Server down | `/ws` fails | "BeamApp's host is offline. Try again later." |

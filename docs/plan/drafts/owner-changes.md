@@ -75,6 +75,9 @@ The text says signalling recovers by `rejoin` with the resume token within 120 s
 schedule is spent, the app now opens a fresh client with a full `join` (the server keeps each side's pending
 frames). Worth one sentence in the spec.
 
+Applied 2026-12-19: `docs/architecture.md` is not protected, so section 5 (failure modes) now says this, and
+notes the Firefox re-read for a changed source file.
+
 ## 10. `design/prototype/proto.css` and `docs/design/`: code names break mid-word (audit U1)
 
 The app matches the prototype exactly: `.c-sas__name` has `overflow-wrap: anywhere` in a column of at most 64 px
