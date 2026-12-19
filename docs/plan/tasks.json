@@ -894,6 +894,18 @@
           "src/workers/rpc.dead.test.ts"
         ]
       }
+    },
+    {
+      "id": "FIX-ROWS",
+      "title": "Linear receiver rows and done totals",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/flows/receiverRows.scale.test.ts"
+        ]
+      }
     }
   ]
 }

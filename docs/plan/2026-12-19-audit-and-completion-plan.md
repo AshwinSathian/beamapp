@@ -468,3 +468,4 @@ One line per task: id, commit, verification, reviewer verdicts, anything open.
 |---|---|---|---|
 | FIX-PEER-RECOVERY | this commit | `make verify` exit 0; 7 new tests | security-reviewer: approve. Open (low): receiver whose own TURN fetch fails before ICE ever connected reports at once instead of waiting for the sender's relay restart |
 | FIX-WORKER-DEAD | this commit | `make verify` exit 0; 3 new tests | self-reviewed; small change in shared `RpcPeer` |
+| FIX-ROWS | this commit | `make verify` exit 0; new test fails at 4.5 s without fix | open: reducer `fileDone` still copies and scans `doneFiles` (O(n) per event; ~13 s spread over a 100k-file transfer) because the protected reducer tests pin `doneFiles` as an array |

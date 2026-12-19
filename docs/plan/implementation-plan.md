@@ -539,6 +539,7 @@ Depends: every M1 task.
 
 - [x] **FIX-PEER-RECOVERY** PeerLink: a refused TURN fetch ends only a connection that never connected; a rebuilt connection that fails is rebuilt again; late answers from an earlier connection are dropped (audit N1, N3, N4)
 - [x] **FIX-WORKER-DEAD** A crashed or unloadable crypto worker raises `error` once and rejects every pending and later call, on both sides (audit E4)
+- [x] **FIX-ROWS** Receiver rows and the Done screen totals use sets instead of a scan per file (audit N7)
 
 ## Self-review record
 

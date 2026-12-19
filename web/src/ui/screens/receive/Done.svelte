@@ -32,19 +32,13 @@
   const failed = $derived(s.failedFiles.length);
   // A cancel after some files finished (fsa-dir) lands here too: only the finished ones count as arrived.
   const cancelled = $derived(s.phase === 'cancelled');
-  const ok = $derived(
-    cancelled
-      ? s.doneFiles.filter((i) => !s.failedFiles.some((f) => f.fileIdx === i)).length
-      : total - failed,
-  );
+  // Sets, not per-file scans: 100k files would make these quadratic (audit N7).
+  const failedSet = $derived(new Set(s.failedFiles.map((f) => f.fileIdx)));
+  const doneSet = $derived(new Set(s.doneFiles));
+  const ok = $derived(cancelled ? s.doneFiles.filter((i) => !failedSet.has(i)).length : total - failed);
   const okBytes = $derived(
     session.entries
-      .filter(
-        (e) =>
-          e.kind === 'file' &&
-          !s.failedFiles.some((f) => f.fileIdx === e.i) &&
-          (!cancelled || s.doneFiles.includes(e.i)),
-      )
+      .filter((e) => e.kind === 'file' && !failedSet.has(e.i) && (!cancelled || doneSet.has(e.i)))
       .reduce((n, e) => n + e.size, 0),
   );
   const one = $derived(ok === 1);

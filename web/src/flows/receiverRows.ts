@@ -19,6 +19,7 @@ export function receiverRows(
   s: Pick<ReceiverState, 'phase' | 'progress' | 'doneFiles' | 'failedFiles' | 'verified' | 'verify'>,
 ): FileRowData[] {
   const failed = new Map(s.failedFiles.map((f) => [f.fileIdx, f.reason]));
+  const doneSet = new Set(s.doneFiles); // one row per file: a scan per row is quadratic (audit N7)
   const receiving = s.phase === 'receiving';
   const finished = s.phase === 'done';
   let base = 0;
@@ -35,7 +36,7 @@ export function receiverRows(
       rows.push({ ...row, status: 'failed', reason: RECEIVER_FAIL_TEXT[reason] });
       continue;
     }
-    const done = s.doneFiles.includes(e.i);
+    const done = doneSet.has(e.i);
     const checked = s.verify ? s.verified[e.i] : undefined;
     if (done && checked === false) {
       rows.push({ ...row, status: 'failed', reason: MISMATCH });
