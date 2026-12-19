@@ -466,3 +466,4 @@ One line per task: id, commit, verification, reviewer verdicts, anything open.
 
 | Task | Commit | Verified | Notes |
 |---|---|---|---|
+| FIX-PEER-RECOVERY | this commit | `make verify` exit 0; 7 new tests | security-reviewer: approve. Open (low): receiver whose own TURN fetch fails before ICE ever connected reports at once instead of waiting for the sender's relay restart |

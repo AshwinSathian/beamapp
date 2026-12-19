@@ -870,6 +870,18 @@
       },
       "manual": true,
       "owner": true
+    },
+    {
+      "id": "FIX-PEER-RECOVERY",
+      "title": "PeerLink recovery: no-relay is not fatal, rebuild loop, stale answers",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/net/peer.recovery.test.ts"
+        ]
+      }
     }
   ]
 }

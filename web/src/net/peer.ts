@@ -10,6 +10,13 @@
 //     restarts). Applies whether or not relay was requested.
 //   - 'failed' with relay requested but no restart yet: 'none' (the relay flow is already restarting ICE).
 //   - 'failed' after a restart -> rebuild (sender only): new RTCPeerConnection + data channel, engines resume.
+//     A rebuild counts as a restart, so a rebuilt connection that fails is rebuilt again.
+//   - No relay (TURN fetch refused) is fatal only while nothing else can carry the transfer: the channel never
+//     connected and ICE is 'new' or 'failed'. Otherwise the error is held, ICE keeps going on STUN, and it is
+//     reported if ICE fails before it ever connected (engine.md 7 rule 3 asks for TURN; it does not make its
+//     absence end a working or recoverable connection).
+//   - Sender: an answer with no offer outstanding, or one carrying a fingerprint from an earlier connection,
+//     is dropped (it answers an offer this connection never made).
 //   - Otherwise 'none'.
 //   - TURN URLs on port 53 are dropped (browsers block it; Cloudflare lists it).
 //   - The Direct/Relayed tag comes from the selected candidate pair: relay on either side -> 'relayed'.
@@ -219,6 +226,9 @@ export class PeerLink {
   #rejectChannel!: (e: Error) => void;
   #gotChannel = false; // receiver: the single remote data channel of this pc has been seen
   #remoteSid: string | null = null;
+  #everConnected = false; // ICE reached connected/completed at least once on this link
+  #relayError: AppError | undefined; // TURN refused while ICE could still connect without it
+  #staleFp: string | null = null; // sender: remote fingerprint of the connection last rebuilt away
 
   constructor(o: PeerLinkOptions) {
     const RTC =
@@ -274,11 +284,7 @@ export class PeerLink {
       if (msg.type === 'ice') return this.#addIce(msg.candidate);
       if (msg.type !== 'sdp') return;
       if (msg.sdp.type === 'offer' && this.#o.role === 'r') return this.#answer(msg.sdp);
-      if (msg.sdp.type === 'answer' && this.#o.role === 's' && this.#pc) {
-        await this.#pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp.sdp ?? '' });
-        this.#answerApplied();
-        await this.#flushIce();
-      }
+      if (msg.sdp.type === 'answer' && this.#o.role === 's' && this.#pc) return this.#applyAnswer(msg.sdp);
     });
   }
 
@@ -313,6 +319,7 @@ export class PeerLink {
   }
 
   #build(): RTCPeerConnection {
+    if (this.#o.role === 's' && this.#remoteFp !== null) this.#staleFp = this.#remoteFp;
     this.#pc?.close();
     this.#stopTimer();
     this.#iceState = 'new';
@@ -387,6 +394,16 @@ export class PeerLink {
     this.#o.sendSignal({ type: 'sdp', sdp: { type: 'offer', sdp: offer.sdp ?? '' } });
   }
 
+  async #applyAnswer(sdp: { sdp?: string }): Promise<void> {
+    const pc = this.#pc;
+    const fp = fingerprint(sdp.sdp);
+    if (!pc || pc.signalingState === 'stable' || (fp !== null && fp === this.#staleFp)) return;
+    await pc.setRemoteDescription({ type: 'answer', sdp: sdp.sdp ?? '' });
+    this.#remoteFp = fp ?? this.#remoteFp;
+    this.#answerApplied();
+    await this.#flushIce();
+  }
+
   async #answer(sdp: { sdp?: string }): Promise<void> {
     const fp = fingerprint(sdp.sdp);
     const sid = sessionId(sdp.sdp);
@@ -448,8 +465,10 @@ export class PeerLink {
       return;
     }
     this.#disconnectedSince = null;
-    if (s === 'connected' || s === 'completed') this.#samplePath();
-    else if (s === 'failed') this.#evaluate();
+    if (s === 'connected' || s === 'completed') {
+      this.#everConnected = true;
+      this.#samplePath();
+    } else if (s === 'failed') this.#evaluate();
   }
 
   #schedule(ms: number): void {
@@ -477,7 +496,10 @@ export class PeerLink {
       },
       this.#clock.now(),
     );
-    if (action === 'none') return;
+    if (action === 'none') {
+      if (this.#iceState === 'failed' && this.#relayError) this.#noRelayFailed(this.#relayError);
+      return;
+    }
     void this.#run(async () => {
       if (action === 'requestRelay') await this.#relay(true);
       else if (action === 'restartIce') await this.#restart();
@@ -493,11 +515,32 @@ export class PeerLink {
     if (this.#relayRequested || !pc) return;
     this.#relayRequested = true;
     if (local) this.#o.sendSignal({ type: 'needRelay' });
-    const turn = await this.#o.fetchTurn(); // api.turn: only here, never earlier
+    let turn: IceServerInit[];
+    try {
+      turn = await this.#o.fetchTurn(); // api.turn: only here, never earlier
+    } catch (e) {
+      const err = e instanceof AppError ? e : new AppError('connect_failed');
+      if (!this.#everConnected && (this.#iceState === 'new' || this.#iceState === 'failed')) throw err;
+      this.#relayError = err;
+      if (this.#iceState === 'failed') this.#noRelayFailed(err);
+      return;
+    }
     this.#servers = [...STUN_SERVERS, ...filterIceServers(turn)];
     if (this.#closed) return;
     pc.setConfiguration({ iceServers: this.#servers });
     if (this.#o.role === 's') await this.#restart();
+  }
+
+  /** ICE failed with no relay to fall back on: if it never connected, report; else the sender restarts. */
+  #noRelayFailed(err: AppError): void {
+    if (!this.#everConnected) {
+      this.#fail(err);
+      return;
+    }
+    if (this.#o.role !== 's' || this.#restartedAt !== null) return;
+    void this.#run(() => this.#restart()).catch((e: unknown) => {
+      this.#fail(e);
+    });
   }
 
   async #restart(): Promise<void> {
@@ -509,6 +552,7 @@ export class PeerLink {
 
   async #rebuild(): Promise<void> {
     this.#build();
+    this.#restartedAt = this.#clock.now();
     await this.#offer();
   }
 
