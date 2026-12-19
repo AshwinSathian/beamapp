@@ -30,8 +30,9 @@ Option 1, plus two new limits:
   whole /48, so without it one network could rotate /64s and take all of `slot.globalMax`. The daily TURN count
   applies to the /48 too.
 
-A sender that leaves the page cancels and says `bye`, so its slot usually stops counting against the address's
-`slot.perIpMax` at once. The browser may unload before the message leaves; the slot then expires on its TTL.
+A sender that leaves the page cancels and says `bye`. The server closes a slot nobody has claimed on the
+sender's `bye` alone (before 1.0.1 it waited for both sides), so it usually stops counting against the
+address's `slot.perIpMax` at once. The browser may unload before the message leaves; the slot then expires on its TTL.
 
 Removed: `/api/login`, `/api/logout`, `/api/session`, `/api/invites*`, the `/login`, `/invites` and `/i/*` pages,
 the `__Host-s` cookie, `beamapp passwd`, `config.ownerHash`, `auth.*` and the login and invite rate parameters,

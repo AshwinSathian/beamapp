@@ -547,7 +547,7 @@ func (h *Hub) readLoop(c *conn) {
 				_ = h.store.MarkActive(c.id)
 			}
 		case "bye":
-			if h.flag(c, func(s *side) { s.bye = true }, func(s *side) bool { return s.bye }) {
+			if h.flag(c, func(s *side) { s.bye = true }, func(s *side) bool { return s.bye }) || h.unclaimed(c) {
 				h.store.Close(c.id, "bye")
 			}
 		}
@@ -596,6 +596,16 @@ func (h *Hub) forwardLocked(c *conn, b []byte, n int, full *[]*conn) string {
 }
 
 // flag sets c's flag and reports whether both sides now have it.
+// unclaimed reports whether c is the sender of a slot nobody has claimed: nobody else can use it, so its bye
+// closes it at once instead of holding one of the address's slot.perIpMax places until the TTL (ADR-0013).
+func (h *Hub) unclaimed(c *conn) bool {
+	if c.role != slots.Sender {
+		return false
+	}
+	sl, err := h.store.Get(c.id)
+	return err == nil && (sl.State == slots.Created || sl.State == slots.Waiting)
+}
+
 func (h *Hub) flag(c *conn, set func(*side), get func(*side) bool) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()

@@ -148,7 +148,8 @@ The header comments of these files are part of the specification and hold the ex
   stripped; `popstate` ignores the hash.
 - **Leaving the sender page** (`ui/App.svelte`): `pagehide` calls `SenderSession.leave()`: it dispatches `cancel`
   and `SenderDeps.leave()` sends `bye` at once, without waiting for queued sealed messages, in a live send and in
-  the done grace. The slot then stops counting against the address's `slot.perIpMax`. If the socket is not open
+  the done grace. A slot nobody claimed closes on that `bye` (server.md 1 `slots`) and stops counting against the
+  address's `slot.perIpMax`; a claimed one closes when the receiver leaves too. If the socket is not open
   yet, or the browser unloads first, the slot TTL frees it.
 - **Env** (`app/env.ts`): `inAppName` gives the display name used in the `in_app_browser` copy's `{app}` placeholder.
 - **Receiver initial checks** (`flows/receiver.ts`): first match wins: `link_invalid`, `in_app_browser`,

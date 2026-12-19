@@ -69,6 +69,7 @@ Transitions (anything else returns an error and changes nothing):
 | created or waiting | `Claim` | paired | `slot.pairedIdleMs`, reset by `Touch` |
 | paired | both peers sent `active` | active | none while a signalling socket is attached; `slot.unattendedActiveMs` once neither peer has one (`Unattended`) |
 | any open state | `slot.hardCapMs` since creation, TTL expiry, both `bye`, `Close` | closed | none |
+| created or waiting | sender `bye` (nobody can use the link any more, ADR-0013) | closed | none |
 
 A closed slot is kept as a tombstone for 10 minutes so late requests get `ErrExpired` (410) rather than
 `ErrNotFound` (404), then removed. The hard cap closes only the signalling slot; a transfer already running

@@ -147,3 +147,4 @@ server/internal/httpapi/httpapi_open_test.go
 server/internal/ratelimit/ratelimit_perday_test.go
 web/e2e/home.spec.ts
 server/internal/slots/slots_net48_test.go
+server/internal/signal/hub_bye_test.go

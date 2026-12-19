@@ -3,6 +3,14 @@
 All notable changes to BeamApp. Versions follow [Semantic Versioning](https://semver.org/); the wire protocol
 has its own version in [spec/params.json](spec/params.json) (`protocol.version`).
 
+## 1.0.1 (2026-12-19)
+
+### Fixed
+
+- A sender who closes the page before anyone opens the link now frees it at once. In 1.0.0 the server closed a
+  slot only after both sides said goodbye, so an unopened link kept one of the address's five places until it
+  expired (15 minutes).
+
 ## 1.0.0 (2026-12-19)
 
 First public release.
