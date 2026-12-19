@@ -169,7 +169,9 @@ export class FileSource implements SourceFile {
   async read(offset: number, length: number): Promise<Uint8Array> {
     // A length mismatch is left to the engine, which marks the file `changed` (sender.ts).
     const b = new Uint8Array(await this.f.slice(offset, offset + length).arrayBuffer());
-    // The engine reads chunks one at a time in order; a re-read after a resume (offset < upTo) is not hashed again.
+    // The engine reads chunks one at a time in order; a re-read after a resume (offset < upTo) is not hashed again,
+    // but it may carry bytes changed since the last recheck, so the next final stat rechecks again.
+    if (this.sent && offset < this.upTo) this.same = undefined;
     if (this.sent && offset === this.upTo && b.length === length) {
       this.sent = await chain(this.sent, b);
       this.upTo += b.length;

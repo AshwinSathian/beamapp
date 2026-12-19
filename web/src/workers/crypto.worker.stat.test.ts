@@ -47,6 +47,16 @@ describe('FileSource recheck', () => {
     expect((await src.stat()).lastModified).toBe(file.lastModified);
   });
 
+  it('a change made while a finished file resumes is reported on the re-sent tail', async () => {
+    const { bytes, file } = liveFile(size);
+    const src = new FileSource(0, file, true);
+    await readAll(src);
+    expect((await src.stat()).lastModified).toBe(file.lastModified); // the first final stat passed
+    bytes[2 * CH + 5] = 255 - (bytes[2 * CH + 5] as number); // edited during the reconnect
+    await readAll(src, [2, 3]); // the receiver's position rewinds to chunk 2
+    expect((await src.stat()).lastModified).not.toBe(file.lastModified);
+  });
+
   it('a resume re-read of earlier chunks is not hashed twice', async () => {
     const { file } = liveFile(size);
     const src = new FileSource(0, file, true);
