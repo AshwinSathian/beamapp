@@ -59,8 +59,6 @@ its jokes or motifs.)
 |---|---|
 | `app.name` | BeamApp |
 | `shell.skip` | Skip to content |
-| `shell.invites` | Invites (M2: hidden in M1) |
-| `shell.signOut` | Sign out |
 | `beam.thisDevice` | This device |
 | `beam.noOneYet` | No one yet |
 | `beam.shareToConnect` | Share a link to connect |
@@ -277,30 +275,12 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 | `recv.cancelled.title` | You cancelled |
 | `recv.cancelled.lead` | Nothing was saved. Changed your mind? Ask the sender for a new link. (shown when the receiver cancels before anything was saved) |
 
-## 6. Owner and other screens
+## 6. Other screens
+
+There are no owner screens: sending is open to anyone (ADR-0013).
 
 | Key | String |
 |---|---|
-| `visitor.title` | This BeamApp belongs to someone else |
-| `visitor.lead` | If someone is sending you files, open the link they gave you. |
-| `visitor.signIn` | Owner sign in |
-| `login.title` | Sign in to send |
-| `login.label` | Passphrase |
-| `login.submit` | Sign in |
-| `login.busy` | Signing in… |
-| `invites.title` | Invites |
-| `invites.lead` | An invite lets one person send you files once, within 24 hours. |
-| `invites.new` | New invite |
-| `invites.labelField` | Who is it for? (optional) |
-| `invites.colFor` | For |
-| `invites.colExpires` | Expires |
-| `invites.colStatus` | Status |
-| `invites.expiresIn` | in {n} h |
-| `invites.unused` | Not used |
-| `invites.used` | Used |
-| `invites.revoke` | Revoke |
-| `invites.revokeConfirm` | Revoke this invite? The link stops working at once. |
-| `invites.copied` | Invite link copied |
 | `notFound.title` | Nothing here |
 | `notFound.lead` | Check the link, or ask whoever sent it for a new one. |
 
@@ -309,7 +289,7 @@ Device labels come from the user agent as "{Browser} on {OS}" ("Chrome on Androi
 `ErrorCode` ids are fixed (docs/spec/frontend.md 3). Each failed state renders: the stage headline = **Title**,
 the lead = **Body**, the actions = **Primary** / **Secondary**. When a **Detail** is given, it appears in the
 object column as an `ErrorPanel` (heading + sentence); otherwise the screen uses the single-column notice layout.
-"S" = sender, "R" = receiver, "O" = owner pages.
+"S" = sender, "R" = receiver.
 
 | Code | Who | Title | Body | Primary | Secondary | Detail (heading / sentence) |
 |---|---|---|---|---|---|---|
@@ -334,10 +314,8 @@ object column as an `ErrorPanel` (heading + sentence); otherwise the screen uses
 | `file_changed` | S | (row reason only) Changed while sending | — | — | — | Appears in the file list and the partial screen, never as a full error. |
 | `file_unreadable` | S | (row reason only) Couldn’t be read | — | — | — | As above. Common for iCloud files not downloaded yet. |
 | `write_failed` | R | This device couldn’t save a file | The browser stopped writing to {folder}. Finished files are saved; the unfinished one was removed. | Close | — | — |
-| `rate_limited` | S, R, O | Too many tries | Wait a minute, then try again. | Try again (enabled after 60 s, shows countdown) | — | — |
-| `login_failed` | O | (inline field error) That passphrase didn’t match. Try again. | — | — | — | Shown under the field, focus returns to the field. |
-| `session_expired` | O | You’ve been signed out | Sign in again to keep sending. Anything you were about to send is still selected. | Sign in | — | — |
-| `unexpected` | S, R | This page hit a problem | Nothing was sent past this point. Reload the page to start again. If it keeps happening, tell the owner of this BeamApp. | Reload | — | — |
+| `rate_limited` | S, R | Too many tries | Wait a minute, then try again. | Try again (enabled after 60 s, shows countdown) | — | — |
+| `unexpected` | S, R | This page hit a problem | Nothing was sent past this point. Reload the page to start again. | Reload | — | — |
 
 Picker cancelled is not an error: the flow stays on the review screen. Connection drops that resume on their
 own never show an error screen: the BeamLine stage label reads "Reconnecting…" (`stage.reconnecting`) and the
@@ -360,7 +338,6 @@ the real browser has no key and lands on `link_invalid`.
 | `error.sendAgain` | Send again |
 | `error.chooseFolder` | Choose a folder |
 | `error.downloadInstead` | Download instead |
-| `error.signIn` | Sign in |
 
 ## 9. Revision log: type and voice pass (v2)
 

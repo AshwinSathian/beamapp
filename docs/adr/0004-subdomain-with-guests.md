@@ -1,6 +1,6 @@
 # ADR-0004: Run on beam.ashwinsathian.com, guests allowed
 
-Status: accepted, 2026-11-10 (supersedes the v2 plan's "separate domain before guests")
+Status: accepted, 2026-11-10 (supersedes the v2 plan's "separate domain before guests"); amended by ADR-0013 (open sending)
 
 ## Context
 The owner does not want usage blocked on buying a dedicated domain. Sibling apps (yt., booklet.) share the
@@ -13,5 +13,5 @@ exact Origin check plus `Sec-Fetch-Site: same-origin` on every state-changing re
 `frame-ancestors 'none'`, no stable download URLs. The hostname exists only in `config.origin`.
 
 ## Migration trigger
-Any Safe Browsing warning, any abuse report involving a guest, or any compromise of a sibling app: move to a
+Any Safe Browsing warning, any abuse report (ADR-0013: sending is open, so not only guests), or any compromise of a sibling app: move to a
 dedicated domain (config change plus a tunnel ingress rule).

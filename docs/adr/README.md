@@ -14,6 +14,7 @@
 | [0010](0010-single-params-file.md) | One parameters file for Go and TypeScript |
 | [0011](0011-hosting-launchdaemon-dedicated-tunnel.md) | LaunchDaemon and a dedicated tunnel |
 | [0012](0012-spec-first-contract-tests.md) | Spec first, contract tests before implementation |
+| [0013](0013-open-sending.md) | Open sending: anyone can create a link, no owner login |
 
 New decision: copy the format, next number, add a row. Changing an accepted decision needs a new ADR that
 supersedes it.

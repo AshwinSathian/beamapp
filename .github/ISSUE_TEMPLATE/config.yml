@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/AshwinSathian/beamapp/security/advisories/new
+    about: Privately, so a fix can ship before details are public.

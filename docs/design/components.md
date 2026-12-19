@@ -25,9 +25,8 @@ Every other value is a class.
 No footer. The shell is a flex column, `main` grows (`.c-shell`).
 
 - Header: wordmark link (mark + "BeamApp", `translate="no"`, goes to `/`; Bricolage 700 at `--b-fs-wordmark`
-  22px, tracking -0.03em, one text colour: the mark is the only amber), right side owner actions as ghost
-  compact buttons: M1 shows `Sign out` only; `Invites` appears from M2. Visitors and receivers see the
-  wordmark only.
+  22px, tracking -0.03em, one text colour: the mark is the only amber). Nothing else: there are no accounts
+  (ADR-0013), so the header has no actions.
 - Landmarks: `header`, `main`; the BeamLine is `role="group"` with `aria-label="Connection"`.
 
 ## BeamLine
@@ -112,7 +111,7 @@ interface Props {
 - danger: transparent, danger ring and text (confirm dialogs only).
 - disabled: `--b-surface-2` fill, `--b-text-disabled` label, no ring, `cursor: not-allowed`; a sentence next to
   it says why.
-- Busy: label becomes the copy's in-progress form ("Signing in…"), button stays enabled-looking but ignores
+- Busy: label becomes the copy's in-progress form ("Creating link…"), button stays enabled-looking but ignores
   clicks; never a spinner.
 - Motion: hover lift -2px (hover-capable pointers), press `translateY(1px) scale(.99)`.
 
@@ -204,7 +203,7 @@ interface QRProps { value: string; label: string }   // label = copy send.share.
 
 `{ value: string; label: string; buttonLabel: string }`. A pill field with the value in mono (a technical string; ellipsis,
 `direction: ltr`) and an inset primary or secondary button, `--b-control-sm` tall (`--b-touch` on coarse
-pointers). Used for invite links (M2). Copy uses
+pointers). Used for the share link. Copy uses
 `navigator.clipboard.writeText` and shows the toast; if the clipboard is unavailable, select the text and show
 "Press Ctrl+C or ⌘C to copy".
 
@@ -250,7 +249,7 @@ interface Props { device: string; count: number; symbols: string[]; names: strin
 
 ## Dialog (generic) and Sheet
 
-Same shell as AllowPrompt for the cancel confirmation and invite revocation: title, one sentence, actions
+Same shell as AllowPrompt for the cancel confirmation: title, one sentence, actions
 (the safe action first, the consequential one as primary or danger). Initial focus on the safe action.
 
 ## StageHeader
@@ -300,10 +299,10 @@ Object column for errors with a Detail entry in copy.md: `--b-danger-tint` panel
 heading in danger (Bricolage 700, `--b-fs-panel` 20px, tracking -0.02em, balanced), body in `--b-text` (max 52ch, `text-wrap: pretty`). **No `role="alert"`**: the focused headline (described by its lead)
 already announces the error; the panel is read in normal order. It adds the "what usually helps" detail.
 
-## Notice layout (errors without detail, login, visitor, not found)
+## Notice layout (errors without detail, not found)
 
 `.c-main--single`: one column, stage only. The BeamLine stays when the error belongs to a transfer (with
-`track="error"`), and is omitted on login, visitor and not-found.
+`track="error"`), and is omitted on not-found.
 
 ## Facts list
 
@@ -341,20 +340,6 @@ lists never render empty (a transfer always has at least one entry or text).
 4. Finalising a large file: "Finalising…" directly under the percent (`.c-percent__sub`) while `close()` runs.
 Nothing else. No skeletons, no shimmer, no spinners.
 
-## LoginForm
-
-Single field form in a panel: label "Passphrase", `type="password"`, `autocomplete="current-password"`,
-`name="passphrase"`, paste allowed, then primary "Sign in" (busy "Signing in…"). Error: field gets
-`aria-invalid="true"`, inline `.c-field__error` with the alert icon tied by `aria-describedby`, focus returns to
-the field. 429: the rate_limited copy replaces the error line.
-
-## InviteList (M2)
-
-A `<table>` in a panel: For / Expires / Status / action. Headers 14px `--b-text-3` sentence case, 1px
-`--b-line` row rules, expiry Figtree tabular. Status "Not used" plain text, "Used" positive badge. Revoke is a ghost
-compact button that opens the confirmation dialog. New invite: primary in the stage, opens a sheet with the
-optional label field, then shows the invite link in a CopyField.
-
 ## Badge
 
 `{ tone: 'positive' | 'danger'; icon?: IconName; text: string }`. 24px pill, tint background, same-hue text,
@@ -376,6 +361,6 @@ One place to check a component against the scale. Faces: D = Bricolage, F = Figt
 | CodeEmoji | glyph 24 → 32px; spoken name F 14px | tiles unchanged |
 | Panel title, ErrorPanel heading | D 700, 20px | -0.02em, balanced |
 | Dialog title, drop zone title | D 700, `--b-fs-title` | -0.025em, balanced |
-| Share link, host name, invite link | M, 14–16px | the only mono |
+| Share link, host name | M, 14–16px | the only mono |
 | TextMessage | F 16/18px | user text, no balance |
 

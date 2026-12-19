@@ -66,6 +66,9 @@ Verify: `make test-task T=OPEN-SEND`, `make verify`, `make e2e`, `PROJECT=webkit
   (request 21 from one IP in a day answers 429 `rate_limited`; another IP is still served).
 - Code: `ratelimit.NewPerDay` (one line next to `NewPerHour`); in `httpapi` a second limiter checked after
   `a.turnLim` in `turnCreds`.
+- Changed in review (2026-12-19): the daily limit is `ratelimit.Daily` (fixed UTC-day window, also per IPv6
+  /48, spent after the slot checks and refunded on a failed mint) instead of a `NewPerDay` token bucket, and
+  `slot.perNet48Max` (20) caps open slots per /48. server.md 1 and 2 describe the result.
 - Check what the client shows for 429 on the turn route (`mapApiError` in `web/src/net/api.ts`) and that
   `copy.md` has a line for it. If it has none, stop and report; do not invent copy.
 

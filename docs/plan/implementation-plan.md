@@ -559,6 +559,14 @@ Depends: every M1 task.
 - [x] **FIX-COPY-GAPS** Copy gaps decided (Q73): receiver cancel says You cancelled; connect_failed detail per side without "same link"; sender slot_expired wording with Try again; too_large_for_browser drops Copy link and Decline for Close; a receiver stop before the offer is accepted reads They declined / Nothing was sent. Tests: `src/ui/errors.copygaps.test.ts`, e2e `receiver.spec.ts`.
 - [x] **FIX-WEBKIT-E2E** WebKit e2e green (Q73): top-level dropped files fall back to getAsFile() when the entry cannot be read; owner 429 test blocks the service worker so route() sees the login; skip link uses Option+Tab in WebKit; in-app test grants no clipboard permission in WebKit; real transfers in `receiver.spec.ts` skip on WebKit (WEBKIT_NO_P2P). Tests: `src/ui/dropEntries.direct.test.ts`.
 
+## Open sending (1.0.0, ADR-0013)
+
+Plan: `docs/plan/2026-12-19-open-for-all-plan.md`. Design: `docs/superpowers/specs/2026-12-19-open-for-all-design.md`.
+
+- [x] **OPEN-SEND** Anyone can create a link: `POST /api/slots` needs no credential; `/` is the sender home for everyone; login, sessions, invites, `beamapp passwd`, the visitor, login and invites screens and `golang.org/x/crypto` are removed; a sender leaving the page says bye. Tests: `server/internal/httpapi/httpapi_open_test.go`, `server/internal/web/web_removed_routes_test.go`, e2e `web/e2e/home.spec.ts`.
+- [x] **OPEN-RELAY-CAP** `rate.turnPerDayPerIp` (20) on `POST /api/turn`; limiters read the injected clock; any 429 on the turn route maps to `connect_failed_relay_off`. Tests: `server/internal/ratelimit/ratelimit_perday_test.go`, `TestTurnPerDayPerIP`.
+- [x] **OPEN-DOCS** ADR-0013; server, security, frontend, screens, copy, components, prototype, product, architecture, ops and public docs follow open sending.
+
 ## Self-review record
 
 Spec coverage, step scan, type consistency, Review Focus and proportion were checked when this plan was written

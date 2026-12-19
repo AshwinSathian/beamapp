@@ -9,12 +9,8 @@ const root = document.getElementById('root');
 
 function header(kind) {
   if (kind === 'none') return '';
-  // M1 owner header: Sign out only. Invites appears from M2 (data-header="owner-m2").
-  const invites = kind === 'owner-m2' ? `<a class="c-btn c-btn--ghost c-btn--sm" href="?s=invites">Invites</a>` : '';
-  const right = kind.startsWith('owner')
-    ? `<div class="c-header-actions">${invites}<button class="c-btn c-btn--ghost c-btn--sm">Sign out</button></div>`
-    : '';
-  return `<header class="c-header"><a class="c-wordmark" href="?s=send-home"><svg aria-hidden="true" viewBox="0 0 32 16"><use href="${ICONS}#i-mark"/></svg><span translate="no">BeamApp</span></a>${right}</header>`;
+  // Wordmark only: there are no accounts, so no header actions (ADR-0013).
+  return `<header class="c-header"><a class="c-wordmark" href="?s=send-home"><svg aria-hidden="true" viewBox="0 0 32 16"><use href="${ICONS}#i-mark"/></svg><span translate="no">BeamApp</span></a></header>`;
 }
 
 function beamline(d) {
@@ -58,7 +54,7 @@ function render() {
   const banner = d.banner
     ? `<div class="c-banner ${d.bannerAlways ? 'c-banner--always' : ''}" role="status">${icon(d.bannerIcon ?? 'screen')}<span>${d.banner}</span></div>`
     : '';
-  root.innerHTML = `<div class="c-shell">${header(d.header ?? 'owner')}${beamline(d)}${banner}<main class="c-main ${d.single ? 'c-main--single' : ''}" id="main"></main></div>`;
+  root.innerHTML = `<div class="c-shell">${header(d.header)}${beamline(d)}${banner}<main class="c-main ${d.single ? 'c-main--single' : ''}" id="main"></main></div>`;
   const main = root.querySelector('main');
   main.append(tpl.content.cloneNode(true));
   // Expand <i data-i="name"> placeholders into sprite icons.

@@ -701,9 +701,7 @@
       ],
       "tests": {
         "go": [],
-        "web": [
-          "src/flows/owner.svelte.test.ts"
-        ]
+        "web": []
       },
       "manual": true
     },
@@ -1119,6 +1117,46 @@
           "src/ui/dropEntries.direct.test.ts"
         ]
       }
+    },
+    {
+      "id": "OPEN-SEND",
+      "title": "Open sending: anyone can create a link; owner login, sessions and invites removed (ADR-0013)",
+      "milestone": "1.0",
+      "deps": [
+        "SRV-HTTP",
+        "SCR-OWNER"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      },
+      "manual": true
+    },
+    {
+      "id": "OPEN-RELAY-CAP",
+      "title": "Per-IP daily relay limit rate.turnPerDayPerIp (ADR-0013)",
+      "milestone": "1.0",
+      "deps": [
+        "OPEN-SEND"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      },
+      "manual": true
+    },
+    {
+      "id": "OPEN-DOCS",
+      "title": "Specs, design, ops and public docs for open sending and 1.0.0",
+      "milestone": "1.0",
+      "deps": [
+        "OPEN-SEND"
+      ],
+      "tests": {
+        "go": [],
+        "web": []
+      },
+      "manual": true
     }
   ]
 }

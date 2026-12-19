@@ -47,7 +47,6 @@ on the Mac and the router is the mitigation.
 make build                                   # web build + Go binary at bin/beamapp
 sudo ops/scripts/install.sh --dry-run        # read what it will do
 sudo ops/scripts/install.sh                  # user, dirs, binary, config, log rotation, daemons
-sudo /usr/local/bin/beamapp passwd -config /usr/local/etc/beamapp/config.json
 sudo launchctl kickstart -k system/com.beamapp.server
 curl -fsS http://127.0.0.1:8791/healthz      # ok
 ```

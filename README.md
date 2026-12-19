@@ -6,6 +6,8 @@ Open [beam.ashwinsathian.com](https://beam.ashwinsathian.com), pick files, a fol
 the one-time link or QR code. The other person opens it, checks the five emoji match, and the files go
 straight from your browser to theirs.
 
+![The BeamApp send page: "Send files straight to another device", with buttons to choose files, a folder or text, and a drop zone](docs/images/home.png)
+
 Both pages have to stay open while the transfer runs. BeamApp moves files live, the way AirDrop does; it does
 not store them for later.
 
@@ -46,7 +48,7 @@ The bytes written on the receiving device equal the bytes the sending browser re
 
 The hosted instance runs on one Mac behind a Cloudflare tunnel. To keep it usable for everyone, each network
 address gets five open links at a time and ten new links a minute, and relayed connections are capped per
-address per day. Values live in [spec/params.json](spec/params.json).
+address per day. IPv6 addresses count per /64, and each /48 also has a shared cap. Values live in [spec/params.json](spec/params.json).
 
 ## Run your own
 

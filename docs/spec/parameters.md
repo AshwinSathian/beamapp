@@ -24,9 +24,8 @@ Change the JSON, not code; a change to `protocol` or `frame` values is a protoco
 | `sink.zip64WarnBytes` | 4 GiB − 1 | above this the zip needs Zip64; show the Archive Utility warning |
 | `signalling.*` | see JSON | WebSocket limits and timers (server.md 1 `signal`) |
 | `slot.*` | see JSON | slot TTLs and caps (server.md 1 `slots`) |
-| `rate.*` | see JSON | per-IP and global limits (server.md 2) |
+| `rate.*` | see JSON | per-IP limits (server.md 2). `turnPerDayPerIp` (20) keeps one address, or one IPv6 /48, from spending the whole `turn.dailyMintCap` and switching the relay off for everyone (ADR-0013) |
 | `turn.credentialTtlSec` | 21,600 | 6 h: credentials can't be refreshed inside a live allocation (M0 gate 10 confirms) |
 | `turn.maxMintsPerPeerPerSlot` / `dailyMintCap` | 2 / 200 | spend and leak bounds; the daily cap trips the kill switch until UTC midnight |
 | `turn.billingAlertGbPerMonth` | 800 | set in the Cloudflare dashboard, not enforced by code |
-| `auth.*` | see JSON | session lifetime, argon2id cost, invite lifetime |
 | `server.readHeaderTimeoutMs` / `drainMs` | 5 s / 120 s | slowloris guard; graceful shutdown window |

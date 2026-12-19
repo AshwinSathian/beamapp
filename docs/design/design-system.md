@@ -89,7 +89,7 @@ Three self-hosted variable faces, all SIL OFL 1.1 (licences in `design/prototype
 |---|---|---|
 | Bricolage Grotesque Variable | stage headlines, dialog and panel titles, the wordmark, the live percent | 700, tracking -0.03em (stage) / -0.025em (titles) / -0.02em (panel titles, error heading), leading 0.98 / 1.08, `text-wrap: balance`. The live percent is 600 with `tabular-nums` |
 | Figtree Variable | everything else: body, labels, buttons, file names, and every other figure (sizes, speed, time left, countdown, counts) | 400 body, 600 labels and buttons, 500 figures, always with `font-variant-numeric: tabular-nums` |
-| JetBrains Mono Variable | technical strings only: the share link, the host name in the receiver meta line, the invite link | 500, never for words, labels or numbers that are not part of such a string |
+| JetBrains Mono Variable | technical strings only: the share link, the host name in the receiver meta line | 500, never for words, labels or numbers that are not part of such a string |
 
 **Why figures left mono (type v2).** Numerals set in mono read as code, and the screen's job is calm, not
 technical. Bricolage and Figtree both ship tabular numerals, so `font-variant-numeric: tabular-nums` gives the
@@ -179,7 +179,7 @@ Implement as `web/src/ui/icons/Icon.svelte` with a name → path map; render `ar
 | `download` | Receive, Download as zip |
 | `share` | native Share |
 | `retry` | Try again, Send the skipped file |
-| `plus` | Add more, Send more, drag-over, New invite |
+| `plus` | Add more, Send more, drag-over |
 | `screen` | keep-screen-open banner |
 | `qr` | reserved for the M2 "Scan a code" action |
 | `lock` | "Nothing is stored online" fact on the receiver landing |

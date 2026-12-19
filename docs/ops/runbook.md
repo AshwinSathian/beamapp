@@ -13,7 +13,7 @@ curl -s http://127.0.0.1:9091/debug/vars | python3 -m json.tool
 
 Note: `turn.revoked` in `/debug/vars` counts FAILED TURN credential revokes (Q43), not successful ones.
 
-Logs never contain IPs, tokens, invite tokens, passphrases, file names or signalling payloads. If you see one,
+Logs never contain IPs, tokens, file names or signalling payloads. If you see one,
 that is a bug: rotate the log (`sudo newsyslog -F /var/log/beamapp/server.log`) and file it.
 
 ## Host down (heartbeat alert)
@@ -64,17 +64,23 @@ Signs: Cloudflare billing alert at 800 GB, or `turn.minted` climbing fast in `/d
    `sudo launchctl kickstart -k system/com.beamapp.server`. Direct transfers keep working.
 2. **dashboard**: Realtime > TURN > the `beamapp` key > rotate (or delete) it. Credentials already handed out
    stop working.
-3. Review guest invites (owner UI, Invites) and revoke any you do not recognise.
+3. Check `http.rate_limited` in `/debug/vars`: a steady climb means one address keeps hitting
+   `rate.turnPerDayPerIp`. Lower it in `spec/params.json` and redeploy if many addresses share the load.
 4. Re-enable with the new token file when understood.
 
 The server also turns minting off by itself for the rest of the UTC day after `turn.dailyMintCap` mints.
 
 ## Abuse report
 
-1. Revoke the invite involved, or all invites if unknown (owner UI, Invites).
-2. Record: time of report, what was alleged, the slot id prefix and times from `server.log` if given.
+Sending is open to anyone (ADR-0013), so there is no account to suspend. Reports arrive through the GitHub
+repository (security advisories or issues) until an abuse address is published (open question A5).
+
+1. Record: time of report, what was alleged, the slot id prefix and times from `server.log` if given.
    BeamApp never sees file contents or names, so there is nothing else to look up.
-3. Reply within 48 hours. If the report is credible and ongoing, turn off guest invites and TURN until resolved.
+2. Reply within 48 hours. If the report is credible and ongoing, turn TURN off (above); if the service itself
+   is being misused, stop it: `sudo launchctl bootout system/com.beamapp.server`.
+3. Any abuse report is the ADR-0004 trigger to move BeamApp to its own registrable domain (`config.origin`
+   and the tunnel ingress).
 
 ## Cloudflare notice (terms, abuse, suspension warning)
 
@@ -92,19 +98,3 @@ The server also turns minting off by itself for the rest of the UTC day after `t
 3. cloudflared: `brew upgrade cloudflared`, then `sudo launchctl kickstart -k system/com.beamapp.cloudflared`
    (auto-update is off on purpose).
 4. Go and npm dependencies: `make audit` in the repo; deploy as above.
-
-## Owner passphrase reset
-
-```bash
-sudo /usr/local/bin/beamapp passwd -config /usr/local/etc/beamapp/config.json
-sudo launchctl kickstart -k system/com.beamapp.server   # also logs out every session (sessions are in memory)
-```
-
-## Locked out by the login throttle
-
-Five failures from one IP block that IP for 15 minutes. Wait, or restart the server (throttle state is in
-memory). Global attempts beyond 60 per hour are delayed by 10 s each, never refused.
-
-## Cloudflare rate-limit rule for /api/login
-
-The server serialises logins and caps its queue (open-questions Q42), but no server-side design can promise the owner is never locked out by a distributed attacker. In the Cloudflare dashboard add a rate-limiting rule (WAF > Rate limiting rules) on `URI Path equals /api/login`, for example 10 requests per 10 minutes per IP, action Block. Do not use a Managed Challenge on `/api/login`: it cannot be solved by a `fetch` POST and would block every login. Any challenge belongs on the HTML page `/` instead.

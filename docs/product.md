@@ -3,18 +3,17 @@
 ## What it is
 
 BeamApp sends files from one browser to another. Neither person installs anything. The only thing that lands on
-a device is the file that was sent. The service runs on the owner's Mac at `beam.ashwinsathian.com` and is used
-by the owner and people the owner invites.
+a device is the file that was sent. The service runs on the owner's Mac at `beam.ashwinsathian.com` and anyone
+who opens it can send (ADR-0013).
 
 It is a **live** tool: both people have the page open at the same time. It does not store files for later.
 The first screen says so.
 
 ## Who uses it and when
 
-- The owner, moving files between their own devices (phone to laptop, laptop to a friend's laptop on the same
-  Wi-Fi) without cables, cloud uploads or app installs.
-- A friend the owner sends a link to, who receives on whatever browser they have.
-- From M2: a friend the owner invites to send *to* the owner ("request a file").
+- Anyone moving files between their own devices (phone to laptop, laptop to a friend's laptop on the same Wi-Fi)
+  without cables, cloud uploads, accounts or app installs.
+- The person they send a link to, who receives on whatever browser they have.
 
 ## Goals and budgets
 
@@ -48,8 +47,8 @@ is complete only when all chunks are written and the size matches.
 | Milestone | Features |
 |---|---|
 | M0 | Throwaway spike: measure throughput, memory, Safari/iOS downloads, TURN behaviour (testing.md 4) |
-| M1 | Owner login; send files, folders and text by link or QR; receiver on any modern browser; direct or relayed connection; resume after drops; cancel; File System Access and streamed-download saving; zip for folders where needed; three-stage UI; full error catalog; mobile keep-awake; in-app browser handling |
-| M2 | Guest invites on the same subdomain; "request a file"; QR scanning in the browser; optional read-back verification; passkeys; Turnstile on guest pages (optional); expiry shown in the UI; translations scaffolding |
+| M1 | Send files, folders and text by link or QR, open to anyone (ADR-0013, released as 1.0.0); receiver on any modern browser; direct or relayed connection; resume after drops; cancel; File System Access and streamed-download saving; zip for folders where needed; three-stage UI; full error catalog; mobile keep-awake; in-app browser handling |
+| M2 | QR scanning in the browser; expiry shown in the UI; translations scaffolding. (Guest invites, "request a file", passkeys and Turnstile on guest pages were dropped with ADR-0013; read-back verification shipped in 1.0.0) |
 | M3 (optional) | Typed short codes (CPace, with outside review); PWA install and Web Share Target; static UI on Cloudflare Pages with a "host offline" page |
 | Cut | multiple receivers, nearby discovery, stored delivery, WebSocket data relay, channel striping |
 
@@ -57,7 +56,8 @@ is complete only when all chunks are written and the size matches.
 
 Non-goals: accounts, native apps, cloud storage, background transfer on phones, async delivery.
 
-Anti-goals (failure even if the code works): an open proxy for strangers; a silent in-memory fallback that
+Anti-goals (failure even if the code works): an open data relay for strangers (anyone may start a transfer, but
+the server never carries file data and TURN only connects the two peers of a slot, ADR-0013); a silent in-memory fallback that
 crashes on big files; trusting the server with plaintext or keys; a "Verified" label that verifies nothing.
 
 ## The honest objection

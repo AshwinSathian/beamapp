@@ -9,9 +9,8 @@ Status: locked. Cryptography is in `crypto.md`; this document covers everything 
 | File contents and names | sender and receiver browsers | reach the server, Cloudflare (except as TURN ciphertext), logs |
 | `K_link` | URL fragment, then worker memory | reach the server, history, logs, Referer |
 | Session keys | crypto worker memory | leave the worker, be logged |
-| Owner passphrase hash | `/usr/local/etc/beamapp/config.json` (0600) | be readable by other users |
 | TURN API token | `/usr/local/etc/beamapp/turn.token` (0600) | appear in config, plist, logs, client |
-| Owner session ids, slot tokens, invite tokens | server memory, client memory | be logged |
+| Slot tokens | server memory, client memory | be logged |
 
 Trusted: the two browsers and the JavaScript they run. Trusted for availability only: the Mac, Cloudflare,
 Cloudflare TURN. Residual risk accepted and stated in the product: whoever serves the JavaScript (the Mac, and
@@ -32,11 +31,10 @@ scripts, and Cloudflare script-injection features turned off.
 | T8 | Hostile names (`..`, RTL override, reserved, case collision) | `names.ts` sanitiser; `<bdi>` rendering; `filename*` | `names.test.ts`, e2e |
 | T9 | Same-origin XSS through a downloaded file | fixed SW response headers incl. `sandbox` CSP; never the sender's MIME type | `sw` e2e checks headers |
 | T10 | XSS in the app | strict CSP; no `{@html}`; no inline scripts or style attributes; Trusted Types report-only | e2e zero CSP violations |
-| T11 | Sibling-subdomain attacks (other apps on `*.ashwinsathian.com`) | section 3 | auth tests |
-| T12 | Open-proxy abuse | owner gate; single-use invites; rate limits; no data relay on the Mac; signalling message rate and per-slot relay budget (`signalling.maxMsgsPerSec`, `signalling.maxBytesPerSlot`) | httpapi tests, signal `limits_test.go` |
-| T13 | TURN credential theft or runaway spend | minted only after ICE fails, per paired slot, ≤ 2 per peer, daily cap auto-kills, revoked on close, billing alert | turn tests |
-| T14 | Spoofed client IP | bind loopback; trust `CF-Connecting-IP` only from loopback; IPv6 /64 | ratelimit tests |
-| T15 | Brute-force owner login | argon2id; per-IP 5 per 15 min; global delay (never lockout) | auth tests |
+| T11 | Sibling-subdomain attacks (other apps on `*.ashwinsathian.com`) | section 3 | `auth` origin-guard tests, httpapi `/ws` origin tests |
+| T12 | Open-proxy abuse (sending is open to anyone, ADR-0013) | per-IP, per-IPv6-/48 (`slot.perNet48Max`) and global slot caps; per-IP create rate; no data relay on the Mac; signalling message rate and per-slot relay budget (`signalling.maxMsgsPerSec`, `signalling.maxBytesPerSlot`) | httpapi tests, slots `TestPerNet48Limit`, signal `limits_test.go` |
+| T13 | TURN credential theft or runaway spend | minted only after ICE fails, per paired slot, ≤ 2 per peer, per-IP limits per minute and per day (`rate.turnPerDayPerIp`, also per IPv6 /48, so one network cannot trip the global cap), daily cap auto-kills, revoked on close, billing alert. Residual: a credential relays to any peer until revoked or expired, and many addresses together can still spend the daily cap (ADR-0013) | turn tests, httpapi `TestTurnPerDayPerIP` |
+| T14 | Spoofed client IP | bind loopback; trust `CF-Connecting-IP` only from loopback; IPv6 keyed per /64, with a /48 aggregate for open slots and daily TURN mints | ratelimit tests |
 | T16 | Denial of service on signalling | read limits, queues, deadlines, per-IP caps, global caps | signal tests |
 | T17 | Malicious or buggy peer (protocol fuzzing) | strict validation order, limits before allocation, fatal errors close cleanly | fuzz tests on `decodeFrame`, `parseCtrl`, manifest |
 | T19 | Plaintext left at rest by the OPFS staging sink (sinks.md 1b) | random `beam-` names, no file names in OPFS; removal on abort, error, cancel, run teardown, Discard, `pagehide`, 10 min after Close, and sweep at next start; per-file Web Locks so a sweep never touches another tab's file; feature off by default | `opfs*.test.ts`, `receiver.opfs*.test.ts`, `receiver.opfs.spec.ts` |
@@ -47,16 +45,14 @@ scripts, and Cloudflare script-injection features turned off.
 BeamApp runs at `beam.ashwinsathian.com`, a sibling of other apps on the same registrable domain. Siblings are
 *same-site*, so `SameSite` cookies do not stop cross-subdomain requests. Controls, all mandatory:
 
-1. Session cookie is `__Host-s`: host-only, `Secure`, `Path=/`, so a sibling cannot set or overwrite it
-   (cookie tossing).
-2. Every state-changing request requires `Origin` equal to the configured origin exactly, and rejects
+1. Every state-changing request requires `Origin` equal to the configured origin exactly, and rejects
    `Sec-Fetch-Site` values other than `same-origin` (`same-site` from a sibling is rejected).
-3. `/ws` rejects any `Origin` other than the configured origin.
-4. No `Access-Control-Allow-*` headers anywhere. No JSONP. No CORS.
-5. `frame-ancestors 'none'`.
-6. Download reputation: files are never hosted at stable URLs on the domain (service-worker stream ids are
+2. `/ws` rejects any `Origin` other than the configured origin.
+3. No `Access-Control-Allow-*` headers anywhere. No JSONP. No CORS.
+4. `frame-ancestors 'none'`.
+5. Download reputation: files are never hosted at stable URLs on the domain (service-worker stream ids are
    single-use and synthetic). Owner watches Google Search Console for the domain.
-7. Migration trigger: any Safe Browsing warning, any abuse report involving a guest, or any sibling compromise
+6. Migration trigger: any Safe Browsing warning, any abuse report, or any sibling compromise
    moves BeamApp to its own registrable domain. Only `config.origin` and the tunnel ingress change.
 
 ## 4. HTTP headers (exact)
@@ -89,8 +85,7 @@ Consequences for frontend code, enforced by review and the e2e CSP test:
   for read-back verification, sinks.md 6, owner decision D7); it does not allow `eval` or `new Function`.
 - Trusted Types stay report-only until Svelte's template creation is confirmed compatible (task SEC-TT).
 
-M2 only: the guest-invite page `/i/*` may add `https://challenges.cloudflare.com` to `script-src` and
-`frame-src` for Turnstile. No other page gets a third-party origin.
+No page gets a third-party origin.
 
 ## 5. Secrets and logging
 
@@ -101,8 +96,13 @@ M2 only: the guest-invite page `/i/*` may add `https://challenges.cloudflare.com
 
 ## 6. Abuse posture
 
-- M1: owner-only sending. Guests (M2) by single-use invite only, revocable, 24 h life.
-- Published abuse contact on the about page (address chosen by the owner at deploy, see open-questions.md).
-- Response: revoke the invite, flip the TURN kill switch if needed, reply within 48 h.
+- Sending is open to anyone (ADR-0013). There are no accounts to suspend; the controls are the limits in T12
+  and T13. They stop one address or one IPv6 /48, not a botnet or proxy pool: many addresses together can fill
+  `slot.globalMax` or spend `turn.dailyMintCap`. Both fail closed and recover by themselves (slots expire, the
+  mint count resets at UTC midnight).
+- Abuse reports go through the repository's GitHub security advisories and issues until the owner publishes an
+  address (open question A5).
+- Response: set `turn.enabled` to false and restart if relay spend is the problem; stop the daemon if the
+  service itself is misused; move to a dedicated domain on the section 3 trigger; reply within 48 h.
 - Not legal advice: E2E means the operator cannot inspect content. The mere-conduit position was not verified
   with counsel.

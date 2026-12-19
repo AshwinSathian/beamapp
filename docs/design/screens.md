@@ -48,21 +48,18 @@ regions for states. The only live regions are the progress announcer (every 10%)
 | receiver | `declined` | notice layout with `recv.declined.*` | — |
 | receiver | `failed` | error screen, e.g. `recv-error-expired`, `recv-error-disk` | stage per error |
 | receiver | `cancelled` | `cancelled_by_peer` error screen if the sender cancelled; own cancel returns to `recv.declined.*` | — |
-| owner | `/` signed out | `visitor-home` | — |
-| owner | `/login` | `login` | — |
-| owner | `/invites` (M2) | `invites` | — |
 | any | unknown route | `not-found` | — |
 
 ## 2. Sender screens
 
-### send-home (`/`, owner, `pick`)
+### send-home (`/`, anyone, `pick`)
 - BeamLine: from "This device" / "Ready"; to "No one yet" / "Share a link to connect", node empty; track
   `rest`, no stage label.
 - Stage: `send.home.title`, `send.home.lead`, actions Choose files (primary, file icon), Choose a folder
   (secondary, folder icon, hidden on iOS), Send text (ghost, text icon). iOS adds `send.home.iosNote` as meta.
 - Object: DropZone idle (≥ 960px, fine pointer) with `send.drop.hint` (the screen's one dry touch). Phones show
   no object column, so no dry touch there.
-- Focus order: skip link, wordmark, Invites, Sign out, Choose files, Choose a folder, Send text.
+- Focus order: skip link, wordmark, Choose files, Choose a folder, Send text.
 
 ### send-dragover
 Same as send-home while a drag is over the window: DropZone `over` with the item count. The drop is accepted
@@ -143,7 +140,7 @@ object column ErrorPanel with the detail. Errors without a Detail use the notice
 ## 3. Receiver screens
 
 ### recv-landing (`/r/<id>#key`, `landing`, `claiming`)
-- No owner actions in the header. BeamLine: from "The sender" / "Waiting for you", to "This device" / device
+- Header: wordmark only. BeamLine: from "The sender" / "Waiting for you", to "This device" / device
   label, node empty, track `rest`.
 - Stage: `recv.landing.title`, `recv.landing.lead`, `recv.landing.host` meta line (the host is the trust cue:
   no owner name is shown), Receive (primary, download icon; busy "Opening…").
@@ -224,18 +221,15 @@ progress > 0 and the code stops a transfer). Codes with no BeamLine use the noti
 | `peer_left` | `stage.peerLeft` | the far end | far: `beam.left` | far: `beam.left` |
 | `cancelled_by_peer` | `stage.cancelled` | the far end | far: `beam.cancelled` | far: `beam.cancelled` |
 | `rate_limited` | `stage.tooManyTries` | none | last state | last state |
-| `session_expired`, `login_failed` | no BeamLine | — | — | — |
 | `unexpected` | `stage.broke` | the viewer's end | viewer: `beam.stopped` | viewer: `beam.stopped` |
 | `file_changed`, `file_unreadable` | none (row reasons only) | — | — | — |
 
-## 4. Owner and other screens
+## 4. Other screens
 
-- `visitor-home`: notice layout, no BeamLine, `visitor.*`, "Owner sign in" as a text link.
-- `login`: notice layout, no BeamLine, title `login.title`, LoginForm in a panel under the title (max 480px).
-  The prototype shows the error state; the default has no error line.
-- `invites` (M2): notice layout, title, lead, New invite (primary), InviteList panel. The header's Invites
-  link exists only from M2; M1 owner headers show Sign out alone.
 - `not-found`: notice layout, `notFound.*`.
+
+There are no owner screens: sending is open to anyone (ADR-0013), so the visitor home, login and invites screens
+were removed.
 
 ## 5. States every screen must handle
 

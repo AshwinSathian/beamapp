@@ -1,0 +1,48 @@
+name: Transfer problem or bug
+description: A transfer failed, stalled, or something on screen was wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems go to the **Security** tab (Report a vulnerability), not here.
+        Never paste a full receive link: the part after `#` is the key.
+  - type: input
+    id: sender
+    attributes:
+      label: Sending side
+      description: Browser, version and device, e.g. "Chrome 142 on macOS 16".
+    validations:
+      required: true
+  - type: input
+    id: receiver
+    attributes:
+      label: Receiving side
+      description: Browser, version and device, e.g. "Safari on iPhone, iOS 26".
+    validations:
+      required: true
+  - type: dropdown
+    id: path
+    attributes:
+      label: Connection
+      description: The receive screen shows "Relayed" when the connection went through the relay.
+      options: [Direct, Relayed, Never connected, Not sure]
+    validations:
+      required: true
+  - type: input
+    id: size
+    attributes:
+      label: What was sent
+      description: Number of files or a folder, and the total size.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The exact error text on each screen, and what you expected instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [beam.ashwinsathian.com, My own instance]

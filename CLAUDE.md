@@ -1,7 +1,7 @@
 # BeamApp: instructions for Claude Code
 
-BeamApp sends files from one browser to another, end to end encrypted, with no installs. It runs on the owner's
-Mac at `beam.ashwinsathian.com`. One owner (Ashwin). The design, specs, test vectors, contract tests and
+BeamApp sends files from one browser to another, end to end encrypted, with no installs, for anyone who opens
+it (ADR-0013). It runs on the owner's Mac at `beam.ashwinsathian.com`. One owner (Ashwin). The design, specs, test vectors, contract tests and
 harnesses were written first; your job is to implement the plan so those tests pass without changing them.
 
 Read this file fully before any task. Then read the task in `docs/plan/implementation-plan.md` and every spec
@@ -79,7 +79,7 @@ and nothing protected changed. Tasks marked `"owner": true` in tasks.json need t
 
 ```
 make setup          # npm ci (scripts off) + Playwright browsers + go mod download
-make dev            # Go server :8792 (dev config) + Vite :5173 with proxy; owner passphrase: correct horse battery staple
+make dev            # Go server :8792 (dev config) + Vite :5173 with proxy; anyone can send, no sign-in
 make test-task T=ID # only the tests a plan task names
 make verify         # lint + gate (all suites; fails only on done-task regressions) + bundle size
 make gate           # per-task test table: which tasks are green, pending, regressed

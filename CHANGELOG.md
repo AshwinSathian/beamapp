@@ -11,8 +11,10 @@ First public release.
 
 Anyone who opens the site can send; there is no sign-in, owner account or invite. Slot creation is limited
 per network address (five open links, ten new links a minute) and relayed connections have a per-address
-daily cap, so one visitor cannot use up the relay for everyone. Login, sessions, invites and the
-`beamapp passwd` command are removed. See [ADR-0013](docs/adr/0013-open-sending.md).
+daily cap, so one visitor cannot use up the relay for everyone. IPv6 addresses are counted per /64, and each
+/48 has a shared cap on open links and relay credentials. A sender who closes the page frees its link at once.
+Login, sessions, invites and the `beamapp passwd` command are removed; config files that still hold
+`ownerHash` load as before. See [ADR-0013](docs/adr/0013-open-sending.md).
 
 ### Features
 

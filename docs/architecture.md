@@ -15,7 +15,7 @@ flowchart LR
   R <-->|"/ws signalling"| G
   G --- CF[cloudflared tunnel] --- E[Cloudflare edge<br/>beam.ashwinsathian.com]
   G -->|"mint and revoke credentials<br/>only after ICE fails"| T
-  O[Owner] -->|"login, create slot, invites"| G
+  S -->|"create slot (anyone)"| G
 ```
 
 | Component | Runs where | Responsibility | Never |
@@ -25,7 +25,7 @@ flowchart LR
 | Engine (`web/src/engine`) | inside the worker | sender and receiver algorithms, flow control, resume | touches DOM or WebRTC |
 | Net layer (`web/src/net`) | main thread | WebSocket signalling, RTCPeerConnection, TURN fallback | parses file data |
 | Sinks (`web/src/sinks`) + service worker | receiver | write files to disk or browser downloads | stage copies in OPFS |
-| Go server | owner's Mac | static files, owner auth, slots, signalling relay, TURN minting | sees file bytes, names, keys or SDP |
+| Go server | owner's Mac | static files, slots, signalling relay, TURN minting, per-IP limits | sees file bytes, names, keys or SDP |
 | Cloudflare TURN | Cloudflare | relays ciphertext when direct fails | can read content |
 
 ## 2. Threads in the browser
@@ -59,10 +59,10 @@ File System Access and service-worker messaging need it.
 
 ```mermaid
 sequenceDiagram
-  participant O as Sender (owner)
+  participant O as Sender
   participant G as Server
   participant R as Receiver
-  O->>G: POST /api/slots (owner cookie)
+  O->>G: POST /api/slots (no credential, ADR-0013)
   G-->>O: slotId, senderToken
   Note over O: K_link = 16 random bytes<br/>link = /r/slotId#K_link (QR or copy)
   R->>R: open link, strip fragment, click Receive
@@ -102,10 +102,8 @@ sequenceDiagram
 | `epoch`, seq counters | crypto worker | the key schedule; never reset |
 | Receiver `position` | receiver engine | the transfer |
 | Open sinks | receiver main thread | per file |
-| Owner session | server memory + `__Host-s` cookie | 12 h or server restart |
-| Invites (M2) | server memory | 24 h or server restart |
 
-Server restart: slots and sessions are lost, signalling sockets close with 1012, clients reconnect with resume
+Server restart: slots are lost, signalling sockets close with 1012, clients reconnect with resume
 tokens which fail after a restart, so in-flight handshakes fail; transfers whose data channel is already open
 keep going because the server is not on the data path.
 

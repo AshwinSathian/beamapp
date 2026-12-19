@@ -3,8 +3,8 @@
 Status: accepted, 2026-11-10
 
 ## Decision
-One Go 1.27 binary, standard library plus coder/websocket, x/crypto/argon2 and x/time/rate. All state in
-memory (slots, sessions, invites). The web build is embedded with `embed`.
+One Go 1.27 binary, standard library plus coder/websocket, x/crypto/argon2 (removed by ADR-0013) and x/time/rate. All state in
+memory (slots; sessions and invites until ADR-0013 removed them). The web build is embedded with `embed`.
 
 ## Rejected
 Node (would share TS types, but the server touches almost no protocol types and Go gives a single static binary

@@ -34,12 +34,9 @@ web/src/
 
 | Path | Screen | Notes |
 |---|---|---|
-| `/` | Owner: Send home. Visitor: "This BeamApp belongs to someone else. Open the link they sent you." with a small "Owner sign in" link | `GET /api/session` decides |
-| `/login` | Owner sign-in | passphrase field, no username |
+| `/` | Send home, for everyone (ADR-0013) | no network call until Create link |
 | `/r/<slotId>` with `#<K_link>` | Receive | fragment read once, then `history.replaceState(null, '', location.pathname)` before any network call. Restored (`restoreLink`) only when the receiver stops before any network call because this browser can't receive: `in_app_browser` or `webrtc_unavailable` |
-| `/i/<inviteToken>` | Guest send (M2) | invite token in path, redeemed on Create |
-| `/invites` | Owner invites (M2) | |
-| anything else | Not found | |
+| anything else | Not found | `/login`, `/invites` and `/i/*` were removed with ADR-0013; the server answers 404 for them |
 
 The router (`app/router.ts`) is a plain TypeScript module: a `Router` class holding the current route, updated on
 `popstate` and by `navigate(path)`, with `onChange` listeners. `App.svelte` mirrors it into a `$state`. No hash
@@ -51,7 +48,7 @@ emits `restoreLink`, which puts `#<K_link>` back with `history.replaceState`, so
 browser's own share menu carry a working link. The screen's Copy link builds `<origin>/r/<slotId>#<K_link>` from
 memory (`receiveUrl`). Nothing is restored after a claim: a claimed link is already used.
 
-The receiver landing never names the owner. It shows the host (`beam.ashwinsathian.com`) as the trust cue.
+The receiver landing names no person. It shows the host (`beam.ashwinsathian.com`) as the trust cue.
 
 ## 3. Flows
 
@@ -136,7 +133,7 @@ The header comments of these files are part of the specification and hold the ex
   `AppError(code)` carries an `ErrorCode`.
 - **HTTP to ErrorCode** (`net/api.ts` header): 502/503/504/520–530 and network failure → `host_offline`;
   `createSlot` 503 `capacity` → `rate_limited`; `/api/turn` 429 `slot_cap` and 503 `relay_disabled` →
-  `connect_failed_relay_off`; `createSlot` 401 → `session_expired` (owner) or `link_invalid` (invite).
+  `connect_failed_relay_off`, and so does any other 429 on `/api/turn` (the per-minute or per-day relay limit: the relay is off for this address for now).
 - **Signalling client** (`net/signalling.ts` header): close/err codes map through `closeToErrorCode`; 4001, 4004 and
   4009 are fatal (no retry); `bad_token` on rejoin makes the next attempt a full `join`; `onPeer` fires on every
   successful rejoin but not on the first connect; `SeqGuard` enforces strictly increasing sealed `seq`.
@@ -146,9 +143,13 @@ The header comments of these files are part of the specification and hold the ex
 - **Worker RPC** (`workers/rpc.ts`): typed `WorkerMethods`, `MainMethods`, `MainEvents`, `WorkerEvents`; errors keep
   their class and code across the boundary; unknown method → `ProtocolError('unknown_method')`; sink calls go from
   the worker to the main thread.
-- **Router** (`app/router.ts`): trailing `/` ignored; slot ids and invite tokens must be 22 base64url characters
+- **Router** (`app/router.ts`): trailing `/` ignored; slot ids must be 22 base64url characters
   (else `notFound`); a fragment that does not decode to 16 bytes gives `kLink: null` → `link_invalid`; any hash is
   stripped; `popstate` ignores the hash.
+- **Leaving the sender page** (`ui/App.svelte`): `pagehide` calls `SenderSession.leave()`: it dispatches `cancel`
+  and `SenderDeps.leave()` sends `bye` at once, without waiting for queued sealed messages, in a live send and in
+  the done grace. The slot then stops counting against the address's `slot.perIpMax`. If the socket is not open
+  yet, or the browser unloads first, the slot TTL frees it.
 - **Env** (`app/env.ts`): `inAppName` gives the display name used in the `in_app_browser` copy's `{app}` placeholder.
 - **Receiver initial checks** (`flows/receiver.ts`): first match wins: `link_invalid`, `in_app_browser`,
   `webrtc_unavailable`; `initialReceiverEffects` returns `[restoreLink]` for the last two (section 2).
@@ -179,4 +180,6 @@ once as a named exported `const` in the owning module and imported everywhere el
 | `FILE_DONE_BATCH_MS` | 50 | `flows/receiver.deps.ts` (fileDone events reach the receiver flow in batches; any other event flushes the batch first) |
 | `STALE_FILE_READS` | `true` on Firefox | `workers/crypto.worker.ts` (Firefox hands over a changed file's new bytes without an error, so each file over one chunk is re-read and compared before its final chunk; for a very large file the final chunk waits for that full re-read) |
 | `VERIFY_AFTER_SAVING` | `true` | `app/verify.ts` (read-back verification offered; needs `'wasm-unsafe-eval'`, security.md 4) |
+| `RATE_LIMIT_WAIT_S` | 60 | `flows/errors.ts` (copy.md 7 `rate_limited`: Try again enabled after this) |
+| `SENDER_DONE_GRACE_MS` | 30,000 | `net/channelBridge.ts` (sender keeps a finished run for a rebuilt channel this long, engine.md 6 rule 4) |
 

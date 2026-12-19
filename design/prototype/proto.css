@@ -47,11 +47,6 @@
   color: var(--b-beam);
 }
 
-.c-header-actions {
-  display: flex;
-  gap: var(--b-space-2);
-}
-
 /* ================= BeamLine: the motif. Sender node, track, receiver node. ================= */
 .c-beamline {
   /* Row 1: who is at each end. Row 2: node, beam, node (always full width). Row 3: stage and path. */
@@ -1224,37 +1219,6 @@
 .c-facts span {
   color: var(--b-text-2);
   font-size: var(--b-fs-small);
-}
-
-/* ================= Invites table (M2) ================= */
-.c-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--b-fs-small);
-}
-
-.c-table th {
-  text-align: start;
-  font-weight: var(--b-weight-strong);
-  color: var(--b-text-3);
-  font-size: var(--b-fs-meta);
-  padding: 0 0 var(--b-space-3);
-}
-
-.c-table td {
-  padding: var(--b-space-4) 0;
-  border-top: 1px solid var(--b-line);
-  color: var(--b-text);
-}
-
-.c-table td.num {
-  font-family: var(--b-font-figure);
-  color: var(--b-text-2);
-}
-
-.c-table td:last-child,
-.c-table th:last-child {
-  text-align: end;
 }
 
 /* ================= Prototype-only helpers (not ported) ================= */

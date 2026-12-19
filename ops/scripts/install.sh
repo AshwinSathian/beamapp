@@ -5,7 +5,7 @@
 #
 # Does: _beamapp user and group, directories with strict modes, binary (keeps beamapp.prev for rollback),
 # example config if none exists, LaunchDaemons (server, cloudflared, heartbeat), newsyslog rotation.
-# Does NOT: create the Cloudflare tunnel, set the passphrase, write secrets. See docs/ops/hosting.md.
+# Does NOT: create the Cloudflare tunnel or write secrets. See docs/ops/hosting.md.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -83,7 +83,6 @@ if [[ -f "$ETC/config.json" ]]; then
   echo "    $ETC/config.json exists, left unchanged"
 else
   run install -o "$USER_NAME" -g "$USER_NAME" -m 0600 "$REPO/ops/config/config.example.json" "$ETC/config.json"
-  echo "    next: sudo $BIN passwd -config $ETC/config.json   (keeps the file owned by $USER_NAME)"
 fi
 for f in "$ETC"/*; do
   [[ -e "$f" ]] || continue

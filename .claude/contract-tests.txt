@@ -64,10 +64,6 @@ web/src/engine/transfer.hardening.test.ts
 web/src/engine/transfer.hardening2.test.ts
 web/src/engine/transfer.framesize.test.ts
 web/src/engine/transfer.cancelreattach.test.ts
-server/internal/slots/slots_cancreate_test.go
-server/internal/auth/auth_attemptctx_test.go
-server/internal/auth/auth_queue_test.go
-server/internal/auth/auth_throttle_attempt_test.go
 server/internal/turn/service_close_test.go
 server/internal/turn/service_extra_test.go
 server/internal/signal/fuzz_test.go
@@ -77,7 +73,7 @@ server/internal/signal/review_test.go
 server/internal/signal/round3_test.go
 server/internal/signal/round4_test.go
 server/internal/signal/round5_test.go
-server/internal/web/web_owner_routes_test.go
+server/internal/web/web_removed_routes_test.go
 server/internal/httpapi/httpapi_body_test.go
 server/internal/httpapi/httpapi_security_test.go
 server/cmd/beamapp/main_test.go
@@ -120,7 +116,6 @@ web/src/net/channelBridge.sinks.test.ts
 web/src/workers/crypto.worker.verifygate.test.ts
 web/src/sinks/readback.test.ts
 web/src/sinks/zip.transfer.test.ts
-web/src/flows/owner.svelte.test.ts
 web/src/sinks/select.opfs.test.ts
 web/src/sinks/opfs.probe.test.ts
 web/src/sinks/opfs.test.ts
@@ -147,3 +142,8 @@ web/src/engine/sender.readfail.test.ts
 web/src/flows/receiver.batch.test.ts
 web/src/ui/errors.copygaps.test.ts
 web/src/ui/dropEntries.direct.test.ts
+# Added with owner approval (ADR-0013, open sending, 2026-12-19).
+server/internal/httpapi/httpapi_open_test.go
+server/internal/ratelimit/ratelimit_perday_test.go
+web/e2e/home.spec.ts
+server/internal/slots/slots_net48_test.go

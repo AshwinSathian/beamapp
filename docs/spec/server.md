@@ -1,23 +1,23 @@
 # Server specification
 
 Status: locked. One Go binary (`beamapp`) on the owner's Mac, behind `cloudflared`. It never sees file bytes,
-file names, keys or plaintext SDP. It serves the static app, authenticates the owner, forwards opaque signalling
-messages between the two peers of a slot, and mints Cloudflare TURN credentials on demand.
+file names, keys or plaintext SDP. It serves the static app, creates slots for anyone (ADR-0013), forwards opaque
+signalling messages between the two peers of a slot, and mints Cloudflare TURN credentials on demand.
 
 Go module: `beamapp` at the repository root (`go.mod`). Go 1.27. Dependencies, exhaustive:
-`github.com/coder/websocket`, `golang.org/x/crypto` (argon2 only), `golang.org/x/time` (rate only).
+`github.com/coder/websocket`, `golang.org/x/time` (rate only).
 Everything else is the standard library. Values come from `spec/params.json` through package `beamapp/spec`.
 
 ## 1. Package layout and contracts
 
 ```
 spec/                       package spec: //go:embed params.json; var P Params (typed struct, loaded in init, panics on parse error)
-server/cmd/beamapp/         main: subcommands serve, passwd, version
+server/cmd/beamapp/         main: subcommands serve, version
 server/internal/clock/      type Clock interface { Now() time.Time }; Real; Fake (Advance)
 server/internal/config/     Load(path string) (Config, error)
 server/internal/slots/      slot store and state machine (pure, injected clock and randomness)
 server/internal/ratelimit/  token buckets keyed by client IP; ClientIP(r)
-server/internal/auth/       passphrase hashing, sessions, invites, request guards
+server/internal/auth/       SameOriginGuard (the only request guard)
 server/internal/turn/       Cloudflare TURN client, caps, kill switch, revocation
 server/internal/signal/     WebSocket hub: join, rejoin, forward, queue, ping
 server/internal/httpapi/    HTTP routes and handlers (JSON)
@@ -41,15 +41,13 @@ type Slot struct {             // snapshot; the store owns the real one
     State     State
     CreatedAt time.Time
     ClaimedAt time.Time        // zero until claimed
-    Guest     bool             // created through an invite
-    InviteID  string
 }
 
 var (ErrNotFound, ErrExpired, ErrAlreadyClaimed, ErrBadToken, ErrBadState, ErrLimit, ErrIPLimit error) // sentinel errors
 
 type Store struct{ /* mutex per slot + map */ }
 func New(c clock.Clock, rnd io.Reader) *Store
-func (s *Store) Create(ip string, guest bool, inviteID string) (Slot, Token, error)   // sender token; ErrLimit at slot.globalMax, ErrIPLimit at slot.perIpMax
+func (s *Store) Create(ip string) (Slot, Token, error)                                // sender token; ErrLimit at slot.globalMax, ErrIPLimit at slot.perIpMax for ip or slot.perNet48Max for its IPv6 /48
 func (s *Store) Claim(id ID) (Token, error)                                           // receiver token; compare-and-swap; ErrAlreadyClaimed
 func (s *Store) Authenticate(id ID, role Role, tok Token) (Slot, error)               // constant-time token compare; ErrBadToken
 func (s *Store) SenderJoined(id ID) error                                             // created -> waiting
@@ -85,32 +83,26 @@ func ClientIP(r *http.Request) string
 type Limiter struct{ /* map[key]*rate.Limiter with LRU eviction at 10,000 keys */ }
 func NewPerMinute(n int) *Limiter
 func NewPerHour(n int) *Limiter
+func (l *Limiter) WithClock(c clock.Clock) *Limiter    // read time from the injected clock (httpapi passes Deps.Clock)
 func (l *Limiter) Allow(key string) bool
+func Net48(key string) string                          // "2001:db8:1:2::/64" -> "2001:db8:1::/48"; "" for IPv4
+type Daily struct{ /* counts per key per UTC day, reset at midnight, no refill in between */ }
+func NewDaily(n int) *Daily                            // at most n per key, and n per IPv6 /48 of the key
+func (d *Daily) WithClock(c clock.Clock) *Daily
+func (d *Daily) Allow(key string) bool                 // a refused call counts nothing
+func (d *Daily) Refund(key string)                     // give one back when the work it paid for was refused
 ```
 
 ### `auth`
 
 ```go
-func HashPassphrase(pass string) (string, error)       // argon2id PHC string with params from auth.*
-func VerifyPassphrase(phc, pass string) (bool, error)  // constant time
-type Sessions struct{}                                  // in-memory, 128-bit random ids, sessionTtlMs
-func (s *Sessions) Create() (id string, expires time.Time)
-func (s *Sessions) Valid(id string) bool
-func (s *Sessions) Revoke(id string)
-type Invites struct{}                                   // in-memory, token stored as SHA-256
-func (i *Invites) Create(label string) (inv Invite, token string)
-func (i *Invites) Redeem(token string) (Invite, error) // single use; ErrInviteUsed, ErrInviteExpired, ErrInviteUnknown
-func (i *Invites) Revoke(id string) error
-func (i *Invites) List() []Invite
 func SameOriginGuard(allowed ...string) func(http.Handler) http.Handler
     // For non-GET/HEAD/OPTIONS: require Origin to equal one of allowed AND Sec-Fetch-Site == "same-origin"
     // (when present). Else 403 {"error":"bad_origin"}. Production passes exactly config.origin (section 6).
-type LoginThrottle struct{}                             // rate.loginFailuresPer15MinPerIp per IP, then 429;
-                                                        // above rate.loginGlobalPerHourBeforeDelay globally, delay each attempt by loginGlobalDelayMs (never refuse)
 ```
 
-Cookie: `__Host-s=<b64u 16 B>; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=43200`. In dev mode
-(`config.Dev`, localhost only) the `Secure` attribute and `__Host-` prefix are dropped and the name is `s`.
+There are no sessions, cookies, passphrases or invites: sending is open to anyone (ADR-0013). The guard still
+matters, because sibling subdomains are same-site and could otherwise make a visitor's browser create slots.
 
 ### `turn`
 
@@ -157,7 +149,7 @@ Further hub rules (tests in `signal/hub_test.go` pin each one):
   `signalling.maxBytesPerSlot` bytes of `d` over its life, both directions together; the `msg` that goes over
   gets `{"t":"err","code":"too_large"}`, close `1008` (security.md T12: no bulk data through the host).
 - An `active` slot with no socket on either side for `slot.unattendedActiveMs` closes with reason `ttl`, so
-  tabs closed without a `bye` cannot hold the owner's slots until the hard cap. The window is far longer than
+  tabs closed without a `bye` cannot hold an address's slots until the hard cap. The window is far longer than
   a resume token's because a slot close revokes TURN (T13): a relayed transfer must outlive a tunnel outage
   that takes both signalling sockets down.
 - A `rejoin` with a valid, unused resume token is accepted even while the old socket of that role is still
@@ -176,35 +168,28 @@ Rate limits, all keyed by `ClientIP`, each route with its own limiter; over the 
 
 | Route | Limit |
 |---|---|
-| `POST /api/login` | `LoginThrottle`: `rate.loginFailuresPer15MinPerIp` failures per IP, then 429; above `rate.loginGlobalPerHourBeforeDelay` attempts per hour globally, each attempt is delayed `rate.loginGlobalDelayMs` (never refused) |
-| `POST /api/slots` | `rate.createPerMinPerIp`; with an invite also `rate.inviteRedeemPerHourPerIp` |
+| `POST /api/slots` | `rate.createPerMinPerIp` |
 | `POST /api/slots/{slotId}/claim` | `rate.claimJoinPerMinPerIp` |
-| `POST /api/turn` | `rate.turnPerMinPerIp` |
+| `POST /api/turn` | `rate.turnPerMinPerIp`; then, after the slot token and paired state check out, `rate.turnPerDayPerIp` per address and per IPv6 /48 (`ratelimit.Daily`), refunded if no credential is minted |
 | `GET /ws` (`join`, `rejoin`) | `rate.claimJoinPerMinPerIp`, enforced by the hub (section 1 `signal`) |
-| everything else | not rate limited (`/healthz`, static files, `/api/session`, `/api/logout`, owner-only `/api/invites*`) |
+| everything else | not rate limited (`/healthz`, static files) |
 
 | Method and path | Auth | Request | Success | Errors |
 |---|---|---|---|---|
-| `POST /api/login` | none | `{"passphrase":string}` | 204, sets cookie | 401 `bad_credentials`, 429 `rate_limited` |
-| `POST /api/logout` | owner | none | 204, clears cookie | |
-| `GET /api/session` | none | | 200 `{"owner":true}` | 401 `no_session` |
-| `POST /api/slots` | owner cookie **or** `Authorization: Invite <token>` | none | 201 `{"slotId","senderToken","expiresAt"}` | 401, 403 `invite_used`, 429, 503 `capacity` (global slot cap, or the server is draining) |
+| `POST /api/slots` | none (ADR-0013); an `Authorization` header is ignored | none | 201 `{"slotId","senderToken","expiresAt"}` | 429 `too_many_slots` or `rate_limited`, 503 `capacity` (global slot cap, or the server is draining) |
 | `POST /api/slots/{slotId}/claim` | none | none | 200 `{"receiverToken"}` | 404 `slot_not_found`, 409 `already_claimed`, 410 `slot_expired`, 429 |
-| `POST /api/turn` | slot token | `{"slotId","role","token"}` | 200 `{"iceServers":[...],"ttl":21600}` | 403 `bad_token`, 409 `not_paired`, 429 `slot_cap`, 503 `relay_disabled` (kill switch, no key, or the daily mint cap: `ErrDisabled` and `ErrDailyCap` both map here) |
-| `POST /api/invites` | owner | `{"label"?:string ≤ 60}` | 201 `{"inviteId","token","expiresAt"}` | 401 |
-| `GET /api/invites` | owner | | 200 `[{"inviteId","label","expiresAt","used"}]` | 401 |
-| `DELETE /api/invites/{id}` | owner | | 204 | 401, 404 |
+| `POST /api/turn` | slot token | `{"slotId","role","token"}` | 200 `{"iceServers":[...],"ttl":21600}` | 403 `bad_token`, 409 `not_paired`, 429 `slot_cap` or `rate_limited`, 503 `relay_disabled` (kill switch, no key, or the daily mint cap: `ErrDisabled` and `ErrDailyCap` both map here) |
 | `GET /ws` | slot token in `join` | WebSocket | | close codes, protocol.md 2 |
 | `GET /healthz` | none | | 200 `ok` | |
 
-Ids and tokens travel as base64url of 16 bytes (22 characters). The invite URL is built by the client as
-`<origin>/i/<token>` and never logged by the server.
+Ids and tokens travel as base64url of 16 bytes (22 characters). The removed owner routes (`/api/login`,
+`/api/logout`, `/api/session`, `/api/invites*`) answer 404 `not_found` like any unknown route.
 
 ## 3. Static files and headers
 
 - `index.html`, `/sw.js`: `Cache-Control: no-cache`. Hashed assets under `/assets/`: `public, max-age=31536000,
   immutable`. Fonts under `/fonts/`: same as assets.
-- SPA fallback: `/r/*` and `/i/*` serve `index.html`.
+- SPA fallback: `/r/*` serves `index.html`. `/login`, `/invites` and `/i/*` are 404.
 - Headers on every HTML response (security.md 4 holds the exact strings):
   `Content-Security-Policy`, `Content-Security-Policy-Report-Only` (Trusted Types trial),
   `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, `Permissions-Policy`,
@@ -216,14 +201,12 @@ Ids and tokens travel as base64url of 16 bytes (22 characters). The invite URL i
 - `beamapp serve -config /usr/local/etc/beamapp/config.json`. Binds `config.Listen` (default
   `127.0.0.1:8791`). Refuses to bind a non-loopback address unless `config.Dev` is true.
 - Metrics listener `127.0.0.1:9091` (`/debug/vars`). Never routed through the tunnel.
-- `beamapp passwd -config ...` prompts twice (no echo), writes the PHC hash into the config file atomically
-  (write temp, fsync, rename), mode 0600.
 - SIGTERM: `Hub.Drain` with a context of `config.DrainTimeout()` (`server.drainMs`; in dev, `drainMs` from the
   config file when set, so the smoke test is fast). While draining, `POST /api/slots` answers 503 `capacity` and
   the hub refuses joins. After `Drain` returns, the metrics listener closes and `http.Server.Shutdown` runs with
   a fresh 5 s context. Exit 0.
 - Logs: `log/slog` JSON to stderr. Allowed fields: `event`, `slot` (first 4 characters of the id), `reason`,
-  `status`, `dur_ms`, `version`. Never IPs, tokens, invite tokens, passphrases, `d` payloads.
+  `status`, `dur_ms`, `version`. Never IPs, tokens, `d` payloads.
 
 ## 5. Config file
 
@@ -231,7 +214,6 @@ Ids and tokens travel as base64url of 16 bytes (22 characters). The invite URL i
 {
   "listen": "127.0.0.1:8791",
   "origin": "https://beam.ashwinsathian.com",
-  "ownerHash": "$argon2id$v=19$m=65536,t=3,p=1$...",
   "turn": { "enabled": true, "keyId": "", "apiTokenFile": "/usr/local/etc/beamapp/turn.token" },
   "metricsListen": "127.0.0.1:9091",
   "dev": false
@@ -241,8 +223,8 @@ Ids and tokens travel as base64url of 16 bytes (22 characters). The invite URL i
 The TURN API token lives in its own file (mode 0600, owner `_beamapp`), never in `config.json` and never in
 the LaunchDaemon plist (plists in `/Library/LaunchDaemons` are world-readable). `Load` refuses to start if
 either file is readable by group or other, unless `dev` is true (test fixtures live in git with default modes).
-The e2e fixture `testdata/e2e/config.json` holds the hash of the test passphrase `correct horse battery staple`
-(PHC string: argon2id, standard base64 without padding for salt and hash, as produced by `golang.org/x/crypto/argon2`). `origin` is the only place the public hostname appears;
+Unknown fields are ignored, so a config file that still holds the old `ownerHash` loads. `origin` is the only
+place the public hostname appears;
 moving to another domain later is a config change.
 
 ## 6. Contract additions (locked after the contract-test pass; extend sections 1 to 5)
@@ -254,22 +236,14 @@ in `server/internal/` already use them.
 `SenderJoined` on a slot that is already `paired` or `active` is a no-op returning nil (the receiver claimed
 first).
 
-**auth.** Constructors and helpers: `NewSessions(c clock.Clock) *Sessions`, `NewInvites(c clock.Clock) *Invites`,
-`NewLoginThrottle(c clock.Clock) *LoginThrottle`, `(*LoginThrottle).Before(ip string) (time.Duration, error)`
-(returns the delay to apply, or `ErrThrottled`), `(*LoginThrottle).Failed(ip string)`,
-`CookieName(dev bool) string`, `SessionCookie(id string, expires time.Time, dev bool) *http.Cookie`,
-`ClearSessionCookie(dev bool) *http.Cookie`, error `ErrBadHash`. `Invite` has fields `ID`, `Label`, `ExpiresAt`,
-`Used`. `SameOriginGuard(allowed ...string)` is variadic: production passes exactly `config.origin`, dev adds the
-Vite origins (see dev origins below). The `/ws` origin check uses the same set.
+**auth.** `SameOriginGuard(allowed ...string)` is variadic: production passes exactly `config.origin`, dev adds
+the Vite origins (see dev origins below). The `/ws` origin check uses the same set.
 
-**config.** `SetOwnerHash(path, phc string) error`: atomic, preserves other fields, mode 0600 and the file's
-owner and group. Errors: `ErrOriginRequired`, `ErrListenNotLoopback`, `ErrInsecureFile`, `ErrTurnConfig`.
+**config.** Errors: `ErrOriginRequired`, `ErrListenNotLoopback`, `ErrInsecureFile`, `ErrTurnConfig`.
 `origin` must be `https://` unless `dev` is true and the host is `localhost` or `127.0.0.1`.
 
-**httpapi.** `type Deps struct{...}` (store, sessions, invites, throttle, turn service, hub, config, clock,
-metrics) and `NewRouter(d Deps) http.Handler`. Request bodies are limited to `MaxBody = 4096` bytes; larger
-gets 413 `too_large`. Additional error rows: unknown or malformed invite → 401 `unauthorized`; expired invite →
-403 `invite_expired`; per-IP slot cap → 429 `too_many_slots`; bad JSON → 400 `bad_request`; cross-origin `/ws`
+**httpapi.** `type Deps struct{...}` (store, turn service, hub, config, clock, metrics) and `NewRouter(d Deps) http.Handler`. Request bodies are limited to `MaxBody = 4096` bytes; larger
+gets 413 `too_large`. Additional error rows: per-IP slot cap → 429 `too_many_slots`; bad JSON → 400 `bad_request`; cross-origin `/ws`
 → 403 `bad_origin`; unknown route → 404 `not_found`; wrong method → 405 `method_not_allowed`.
 
 **web.** `Embedded() fs.FS`, `New(fsys fs.FS, origin string, dev bool) http.Handler`,
@@ -292,9 +266,6 @@ a dev session never collide.
 
 **Dev drain.** `config.drainMs` (milliseconds) overrides `server.drainMs` only when `dev` is true;
 `Config.DrainTimeout()` returns the effective value.
-
-**passwd.** Run as `sudo beamapp passwd -config ...` (root can read the owner's terminal; `_beamapp` cannot).
-`SetOwnerHash` keeps the file owned by `_beamapp`.
 
 **Tunnel.** Each app on this Mac has its own `cloudflared` tunnel. BeamApp gets a dedicated `beamapp` tunnel run
 as a LaunchDaemon (ADR-0011), not an extra ingress rule on another app's tunnel, so restarting another app's

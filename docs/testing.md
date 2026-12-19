@@ -43,13 +43,13 @@
 `web/e2e/fixtures.ts` provides:
 
 - The server itself is started by Playwright's `webServer` (playwright.config.ts): `npm run build:test`, then
-  `beamapp serve` with `testdata/e2e/config.json` (dev mode, 127.0.0.1:8792, passphrase
-  `correct horse battery staple`, TURN disabled). `make e2e` skips the suite until SRV-MAIN is done.
+  `beamapp serve` with `testdata/e2e/config.json` (dev mode, 127.0.0.1:8792, TURN
+  disabled). `make e2e` skips the suite until SRV-MAIN is done.
 - `build:test` sets `VITE_BEAM_TEST=1`: the component gallery mounts at `/?gallery` and dev hooks are exposed as
   `window.__beamTest`. Production builds (`npm run build`) contain neither (checked: no gallery chunk in `dist`).
 - `startServer(port)`: a second, independently controlled server (build, start, `restart()`, `stop()`) for the
   server-restart scenario.
-- `sender` and `receiver`: two isolated browser contexts (separate storage), sender logged in as owner.
+- `sender` and `receiver`: two isolated browser contexts (separate storage); the sender starts on `/` (no sign-in, ADR-0013).
 - `cspViolations`: collected per page; every test fails if any enforced CSP violation occurred.
 - `makeFile(sizeBytes, seed)`: deterministic pseudo-random file on disk, plus its SHA-256.
 - `downloads`: captures downloads from the receiver context and hashes them.
