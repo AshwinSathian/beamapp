@@ -918,6 +918,19 @@
           "src/engine/aead.prodguard.test.ts"
         ]
       }
+    },
+    {
+      "id": "FIX-SIG-RECOVERY",
+      "title": "Signalling revives while the channel is open; no premature peer_left",
+      "milestone": "AUDIT",
+      "deps": [],
+      "tests": {
+        "go": [],
+        "web": [
+          "src/net/sigRevive.test.ts",
+          "src/flows/sender.peerwait.test.ts"
+        ]
+      }
     }
   ]
 }

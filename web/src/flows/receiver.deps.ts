@@ -27,6 +27,7 @@ import type { Api } from '../net/api';
 import { ChannelBridge, sinkHandlers } from '../net/channelBridge';
 import type { PeerLinkOptions } from '../net/peer';
 import { closeToErrorCode, type SignallingOptions } from '../net/signalling';
+import { reviving } from '../net/sigRevive';
 import { BlobSink } from '../sinks/blob';
 import type { OpfsFileSink, OpfsStaged } from '../sinks/opfs';
 import {
@@ -296,14 +297,20 @@ export class ReceiverDeps implements ReceiverFlowDeps {
       run.kLink = undefined;
     }
 
-    const sig = this.env.newSignalling({
-      origin: this.env.origin,
-      slotId: run.slotId,
-      role: 'r',
-      token: run.token,
-      proto: P.protocol.version,
-      build: this.env.build,
-    });
+    // A transfer outlasts the client's rejoin schedule: once a channel existed, revive signalling until the run
+    // ends (audit N2); the loss timer and teardown bound it.
+    const sig = reviving(
+      () =>
+        this.env.newSignalling({
+          origin: this.env.origin,
+          slotId: run.slotId,
+          role: 'r',
+          token: run.token,
+          proto: P.protocol.version,
+          build: this.env.build,
+        }),
+      () => run.chanEver && !run.dead,
+    );
     run.sig = sig;
     const fail = (e: unknown) => {
       if (!run.dead) dispatch({ type: 'error', code: toErrorCode(e) });

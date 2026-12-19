@@ -25,6 +25,7 @@ import type { Api } from '../net/api';
 import { ChannelBridge, SENDER_DONE_GRACE_MS } from '../net/channelBridge';
 import type { PeerLink, PeerLinkOptions } from '../net/peer';
 import { closeToErrorCode, type SignallingClient, type SignallingOptions } from '../net/signalling';
+import { reviving } from '../net/sigRevive';
 import type { MainMethods, RpcPeer, MainEvents, WorkerEvents, WorkerMethods } from '../workers/rpc';
 import { fromWireError } from '../workers/rpc';
 import { AppError, toErrorCode } from './errors';
@@ -99,6 +100,7 @@ class Run {
   byeSent = false;
   graceTimer: ReturnType<typeof setTimeout> | undefined;
   peerPresent = true;
+  peerEver = false; // a receiver has been present at least once
   chanEver = false;
   chanOpen = false;
   path: 'direct' | 'relayed' | undefined;
@@ -228,14 +230,20 @@ export class SenderDeps implements SenderFlowDeps {
     run.kLink = undefined;
     if (isDead(run)) return; // stopped while init was pending: never join, never send HELLO
 
-    const sig = this.env.newSignalling({
-      origin: this.env.origin,
-      slotId: run.slotId,
-      role: 's',
-      token: run.token,
-      proto: P.protocol.version,
-      build: this.env.build,
-    });
+    // A transfer outlasts the client's rejoin schedule: once a channel existed, revive signalling until the run
+    // ends (audit N2); the loss timer and teardown bound it.
+    const sig = reviving(
+      () =>
+        this.env.newSignalling({
+          origin: this.env.origin,
+          slotId: run.slotId,
+          role: 's',
+          token: run.token,
+          proto: P.protocol.version,
+          build: this.env.build,
+        }),
+      () => run.chanEver && !run.dead,
+    );
     run.sig = sig;
     const fail = (e: unknown) => {
       if (!run.dead) dispatch({ type: 'error', code: toErrorCode(e) });
@@ -245,6 +253,7 @@ export class SenderDeps implements SenderFlowDeps {
     });
     sig.onPeer((present) => {
       run.peerPresent = present;
+      run.peerEver ||= present;
       if (present && !run.dead) dispatch({ type: 'peerJoined' });
       this.#watchLoss(run, dispatch);
       this.#maybeFinish(run);
@@ -257,6 +266,7 @@ export class SenderDeps implements SenderFlowDeps {
     const { peerPresent } = await sig.connect();
     sig.send(hello); // plain hello, once, as soon as the socket joins (protocol.md 3.1)
     run.peerPresent = peerPresent;
+    run.peerEver ||= peerPresent;
     if (peerPresent) dispatch({ type: 'peerJoined' });
   }
 
@@ -388,7 +398,8 @@ export class SenderDeps implements SenderFlowDeps {
    */
   #watchLoss(run: Run, dispatch: (e: SenderEvent) => void): void {
     if (run.dead || run.finished) return;
-    const lost = run.chanEver ? !run.chanOpen : !run.peerPresent;
+    // Waiting for a receiver that never came is not a loss (audit N6): the slot's own expiry bounds that wait.
+    const lost = run.chanEver ? !run.chanOpen : run.peerEver && !run.peerPresent;
     this.env.onReconnecting?.(run.chanEver && !run.chanOpen);
     if (!lost) {
       clearTimeout(run.lostTimer);
