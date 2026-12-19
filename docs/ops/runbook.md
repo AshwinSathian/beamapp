@@ -33,7 +33,7 @@ that is a bug: rotate the log (`sudo newsyslog -F /var/log/beamapp/server.log`) 
 
 1. `make ci` green on the commit you deploy.
 2. `make build`, then `shasum -a 256 bin/beamapp` and note the hash with the commit.
-3. `sudo ops/scripts/install.sh` (copies the old binary to `/usr/local/bin/beamapp.prev`, then
+3. `sudo ops/scripts/install.sh` (waits up to 140 s for healthz; copies the old binary to `/usr/local/bin/beamapp.prev`, then
    `launchctl kickstart -k`). The server drains for up to 120 s: peer-to-peer transfers already running are
    unaffected; signalling clients reconnect with their resume token.
 4. Smoke: `curl -fsS https://beam.ashwinsathian.com/healthz`, then send a 1 MB file to your phone.

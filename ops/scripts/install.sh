@@ -112,8 +112,13 @@ done
 
 step "Smoke test"
 if [[ $DRY -eq 0 ]]; then
-  sleep 2
-  curl -fsS --max-time 5 http://127.0.0.1:8791/healthz && echo "    healthz ok" || echo "    healthz FAILED: see $LOGDIR/server.log"
+  # kickstart -k lets the old server drain for up to drainMs (120 s) before the new one binds the port.
+  ok=0
+  for _ in $(seq 1 70); do
+    if curl -fsS --max-time 5 http://127.0.0.1:8791/healthz >/dev/null 2>&1; then ok=1; break; fi
+    sleep 2
+  done
+  [[ $ok -eq 1 ]] && echo "    healthz ok" || echo "    healthz FAILED after 140 s: see $LOGDIR/server.log"
 else
   echo "    (dry run) curl -fsS http://127.0.0.1:8791/healthz"
 fi
