@@ -59,7 +59,7 @@ owns none.
 - No TypeScript enums. No new dependency beyond the three dev dependencies MC-DEPS names.
 - Initial JS ≤ 80 KB gzipped; `uqr`, `jsqr`, zip and hashing behind dynamic `import()`.
 - WCAG 2.2 AA. Filenames inside `<bdi>`. English only.
-- Commit format `<area>: <what> (<TASK-ID>)`. Never push. Never run system-changing commands.
+- Commit format `<area>: <what> (<TASK-ID>)`. Push, merge and deploy as CLAUDE.md says; run no other system-changing command.
 
 ## Review Focus
 
