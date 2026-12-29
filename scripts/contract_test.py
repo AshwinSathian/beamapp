@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Checks the contract ledger and the edit hook on a throwaway repository: python3 scripts/contract_test.py"""
+import fnmatch
 import json
 import os
 import shutil
@@ -116,6 +117,40 @@ class ContractTest(unittest.TestCase):
         head = self.commit("move the base")
         contract.save({"base": head, "changes": []}, self.root)
         self.assertIn("rewritten", "".join(self.problems()))
+
+    def test_unchanged_catches_a_declared_change_too(self):
+        start = self.commit("start") if self.git("status", "--porcelain") else self.git("rev-parse", "HEAD")
+        self.write("code.ts", "y\n")
+        self.commit("work")
+        self.assertEqual(contract.unchanged(start, self.root), [])
+        self.cli("open", "--why", "sounds fine", "web/a.test.ts")
+        self.write("web/a.test.ts", "expect(0)\n")
+        self.cli("close")
+        self.write("spec/untracked.md", "x")
+        self.assertEqual(contract.unchanged(start, self.root), [contract.LEDGER, "spec/untracked.md", "web/a.test.ts"])
+        # Taking the test off the protected list does not hide it: the start commit's list counts.
+        self.write(".claude/contract-tests.txt", "")
+        self.assertIn("web/a.test.ts", contract.unchanged(start, self.root))
+
+    def test_ordinary_pushes_match_no_deny_rule(self):
+        settings = os.path.join(HERE, "..", ".claude", "settings.json")
+        with open(settings, encoding="utf-8") as f:
+            deny = [r[5:-1] for r in json.load(f)["permissions"]["deny"] if r.startswith("Bash(")]
+
+        # In Claude Code a rule ending in ":*" is a prefix match, so "push origin :branch" cannot be denied here
+        # without denying every push. These rules catch slips; the ruleset on GitHub is the control.
+        def denied(command):
+            return any(fnmatch.fnmatchcase(command, r.replace(":*", "*") if r.endswith(":*") else r) for r in deny)
+
+        for ok in ("git push", "git push origin main", "git push -u origin feat/x-f", "git push origin HEAD:main",
+                   "git push -u origin fix/a-d", "git push --follow-tags", "git push origin v1.0.2", "git tag v1.0.2",
+                   "git -C web push origin main", "gh pr merge 1 --squash", "make deploy"):
+            self.assertFalse(denied(ok), ok)
+        for bad in ("git push --force", "git push -f", "git push -uf origin x", "git push origin main -f",
+                    "git push origin +main", "git push -d origin x", "git push --prune origin",
+                    "git push --mirror", "git push origin --delete x", "git push --force-with-lease origin x",
+                    "git -C . push -f", "git -C . push origin main --force"):
+            self.assertTrue(denied(bad), bad)
 
     def test_the_hook_holds_the_implementer_and_fails_closed(self):
         self.cli("open", "--why", "ADR-1", "spec/a b.md")

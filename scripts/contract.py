@@ -9,6 +9,15 @@ protected file differs from the ledger, so an edit made in passing is red. A del
     ... edit those files (scripts/guard-protected.py lets the Edit tool touch open paths only) ...
     python3 scripts/contract.py close
 
+After an implementer agent returns, the session that started it runs
+
+    git diff --exit-code <start commit> -- scripts .claude && python3 -I scripts/contract.py unchanged <start commit>
+
+which fails if the agent changed any protected file or the ledger, declared or not.
+
+What this stops: a contract edit that nobody notices or explains. What it does not stop: a session that declares a
+bad change with a plausible reason. That is for the reviewer, who sees every entry in the diff and as a warning in CI.
+
 `close` records the content. Any later edit is red again until it is opened with its own reason. Entries are only
 ever added: the gate fails if one that is already on main was changed or removed, and prints each new one.
 """
@@ -143,6 +152,16 @@ def check(root=ROOT):
     return problems, added
 
 
+def unchanged(start, root=ROOT):
+    """Protected files and the ledger that differ from the start commit, by its own list of what is protected."""
+    listed = json.loads(git_ok("show", f"{start}:.claude/protected.json", root=root))
+    tests = git_ok("show", f"{start}:{listed['contractTestsFile']}", root=root).lower().split()
+    globs = [g.lower() for g in listed["globs"]]
+    changed = git_ok("diff", "-z", "--no-renames", "--name-only", start, "--", root=root).split("\0")
+    changed += git_ok("ls-files", "-z", "--others", "--exclude-standard", root=root).split("\0")
+    return sorted({p for p in changed if p and (p.lower() in tests or any(fnmatch.fnmatch(p.lower(), g) for g in globs))})
+
+
 def announce(changes):
     for c in changes:
         for rel in sorted(c["files"]):
@@ -191,6 +210,8 @@ def main(argv):
         err = "\n".join(problems) or None
         if not err:
             print("contract: ok")
+    elif len(argv) == 2 and argv[0] == "unchanged":
+        err = "\n".join(f"CHANGED {p}: an implementer may not change the contract" for p in unchanged(argv[1])) or None
     else:
         err = __doc__
     if err:

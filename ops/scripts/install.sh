@@ -3,7 +3,7 @@
 #
 #   sudo ops/scripts/install.sh [--binary ./bin/beamapp] [--allow-deploy] [--dry-run]
 #
-# Does: _beamapp user and group, directories with strict modes, binary (keeps beamapp.prev for rollback),
+# Does: _beamapp user and group, directories with strict modes, binary (keeps the old one for rollback),
 # example config if none exists, LaunchDaemons (server, cloudflared, heartbeat), newsyslog rotation.
 # --allow-deploy: lets the user running sudo swap the server binary later without a password (`make deploy`).
 # Does NOT: create the Cloudflare tunnel or write secrets. See docs/ops/hosting.md.
@@ -74,22 +74,29 @@ fi
 step "Directories"
 run install -d -o root -g wheel -m 0755 "$LIBEXEC"
 run install -d -o "$USER_NAME" -g "$USER_NAME" -m 0700 "$ETC"
-run install -d -o "$USER_NAME" -g "$USER_NAME" -m 0750 "$LOGDIR"
+# newsyslog rotates these as root, so the folder is root's: _beamapp can write its logs but not swap one for a link.
+run install -d -o root -g "$USER_NAME" -m 0750 "$LOGDIR"
+for f in server cloudflared heartbeat; do
+  log="$LOGDIR/$f.log"
+  if [[ -L "$log" ]]; then run rm -f "$log"; fi
+  if [[ ! -e "$log" ]]; then run install -o "$USER_NAME" -g "$USER_NAME" -m 0640 /dev/null "$log"; fi
+done
 
 step "Binary (previous kept as beamapp.prev)"
-if [[ -f "$BIN" ]]; then run cp -p "$BIN" "$BIN.prev"; fi
-run install -o root -g wheel -m 0755 "$BINARY" "$BIN"
+# install -S writes a new file and renames it, so a symlink at the target is replaced, never followed.
+if [[ -f "$BIN" ]]; then run install -S -o root -g wheel -m 0755 "$BIN" "$LIBEXEC/beamapp.prev"; fi
+if [[ -e "$BIN.prev" || -L "$BIN.prev" ]]; then run rm -f "$BIN.prev"; fi # where it was kept before 2026-12-29
+run install -S -o root -g wheel -m 0755 "$BINARY" "$BIN"
 run install -o root -g wheel -m 0755 "$REPO/ops/scripts/healthcheck.sh" "$LIBEXEC/healthcheck.sh"
 run install -o root -g wheel -m 0755 "$REPO/ops/scripts/update-binary.sh" "$LIBEXEC/update-binary"
 
 if [[ $ALLOW_DEPLOY -eq 1 ]]; then
   step "Password-free binary updates for ${SUDO_USER:-the sudo user}"
-  # The rule is only as strong as the path: whoever can replace the script or a folder above it gets root.
-  for p in / /usr /usr/local /usr/local/libexec "$LIBEXEC" "$LIBEXEC/update-binary"; do
-    [[ $DRY -eq 1 && ! -e "$p" ]] && continue
-    [[ "$(stat -f %u "$p")" == 0 && -z "$(find "$p" -maxdepth 0 -perm +022)" ]] ||
-      { echo "    $p is writable by someone other than root: no rule added" >&2; exit 1; }
-  done
+  # The rule is only as strong as the paths: whoever can replace the script or a folder above it gets root.
+  # update-binary checks them again on every run.
+  if [[ $DRY -eq 0 ]]; then
+    /bin/bash -p "$REPO/ops/scripts/update-binary.sh" --check || { echo "    no rule added" >&2; exit 1; }
+  fi
   if [[ $DRY -eq 0 ]]; then
     [[ "${SUDO_USER:-root}" != root ]] || { echo "    run this through sudo from your own account" >&2; exit 1; }
     rule="$(mktemp)"
@@ -110,9 +117,10 @@ else
   run install -o "$USER_NAME" -g "$USER_NAME" -m 0600 "$REPO/ops/config/config.example.json" "$ETC/config.json"
 fi
 for f in "$ETC"/*; do
-  [[ -e "$f" ]] || continue
-  run chown "$USER_NAME:$USER_NAME" "$f"
-  run chmod 0600 "$f"
+  # _beamapp owns this folder: following a link it left here would hand it another file.
+  [[ -f "$f" && ! -L "$f" ]] || continue
+  run chown -h "$USER_NAME:$USER_NAME" "$f"
+  run chmod -h 0600 "$f"
 done
 
 step "Log rotation"

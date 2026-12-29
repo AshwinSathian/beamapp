@@ -8,16 +8,17 @@
         ".claude/agents/implementer.md": "100644 c233733ffe9630711ea3c17df9f4466a99c0c3aa",
         ".claude/agents/spec-reviewer.md": "100644 ab8b3d4145e96d28d2d835d30df5ca2d990f47ab",
         ".claude/protected.json": "100644 f8ca227c40c3d83606c1a5ba6e543bd74d6faa00",
-        ".claude/settings.json": "100644 44ef743abaedf8dba0e12c926c18eb7a7d9b5224",
+        ".claude/settings.json": "100644 5b2a6e5f35b46e5e3e92524fdcc95bf53cd4f6c8",
         ".github/pull_request_template.md": "100644 d3dc3b762db42b9fae70cff416c4642d0462ac66",
         ".github/workflows/ci.yml": "100644 6562c3dfd927a050d19d8b6437ccb7fb12d96d84",
-        "CLAUDE.md": "100644 28ceebaadce242184fc4a8c35095822979a298cf",
+        "CLAUDE.md": "100644 ecdae3594fea5b8936199bb5fc6ae50aa6479a2a",
         "Makefile": "100644 41858b77e787289b335fb6fb613a1a79b470697b",
         "docs/testing.md": "100644 8036bee347e55d5403699411dc3a44a642217430",
         "scripts/gate.py": "100755 38d1d47883301b343a58549dabad64d2ef460c34",
-        "scripts/guard-protected.py": "100755 491310224567ffa8a5fe28aefe0e84bac5a7e716",
-        "scripts/contract.py": "100755 5a784b6c1a9b85cce41fa3b078195b25f32237bd",
-        "scripts/contract_test.py": "100644 480d3e899adfd8371553abd064439cd2675f2bb9"
+        "scripts/guard-protected.py": "100755 b62adeca8a5cb97790272d541524ed70cf817af8",
+        "scripts/contract.py": "100755 95eda5a7c1123e3d638009019674753f960797be",
+        "scripts/contract_test.py": "100644 cebfefc8698ecdcf8652189d534861fed24098c4",
+        ".claude/commands/next-task.md": "100644 9e2def1d6ee6f9480adab6c76d49fbd4b812ee20"
       }
     }
   ]

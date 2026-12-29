@@ -7,7 +7,8 @@ agent, which must stop and raise the issue. This hook is the first line; scripts
 other way (shell redirection, sed) by comparing with the contract ledger.
 
 A deliberate contract change is declared first, with its reason: scripts/contract.py open. This hook then lets the
-named files through until scripts/contract.py close. The implementer agent may not declare one (see below).
+named files through until scripts/contract.py close. The implementer agent may not declare one; matching its commands
+catches slips only, and scripts/contract.py unchanged is the check that counts.
 
 Fails closed: unreadable input or config blocks the edit.
 """

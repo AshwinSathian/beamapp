@@ -74,7 +74,7 @@ it links. If a spec, a test and your judgement disagree, **stop and ask**. Never
    `<area>: <what> (<TASK-ID>)`, e.g. `engine: seal and open data frames (ENG-AEAD)`.
 
 Push, merge and deploy without asking. Push once `make verify` is green, merge once CI is (it runs e2e too),
-never by force. `make deploy` runs `make ci`, ships the commit, and rolls back if the site does not serve it.
+never by force (the deny rules only catch slips). `make deploy` runs `make ci`, ships the commit, and rolls back if the site does not serve it.
 
 A task is done only when its named tests pass, `make verify` passes (the gate then holds it to that forever),
 and no protected file changed undeclared. Tasks marked `"owner": true` in tasks.json need the owner; do not start them.

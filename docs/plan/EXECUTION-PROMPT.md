@@ -56,7 +56,8 @@ around the free plan — surface it rather than proceeding.
 3. **Review in parallel**, by the matrix below. Reviewers never edit code.
 4. **Judge.** Blocker or major finding → one fresh `implementer` with the findings, then review again. **Three
    rounds maximum**, then stop and report. Do not fix it yourself on round four.
-5. **Verify the claim yourself.** Run `make test-task T=<ID>` and `make verify`. A subagent's report is a
+5. **Verify the claim yourself.** Check that the contract is untouched since the commit you dispatched from:
+   `git diff --exit-code <commit> -- scripts .claude && python3 -I scripts/contract.py unchanged <commit>`. Run `make test-task T=<ID>` and `make verify`. A subagent's report is a
    claim, not evidence. If its summary line and your run disagree, the run wins and the task is not done.
 6. **Record.** Tick the checkbox, confirm the commit message is `<area>: <what> (<ID>)`, append one line to
    `docs/plan/PROGRESS-v2.md`: task id, commit sha, what the reviewers said, anything left open.

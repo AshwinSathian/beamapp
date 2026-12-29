@@ -45,15 +45,15 @@ are unaffected; signalling clients reconnect with their resume token.
 Once per Mac, and again after a change to `ops/scripts/update-binary.sh`:
 `make build && sudo ops/scripts/install.sh --allow-deploy`. That installs a root-owned copy of the script and one
 sudo rule for it, so `make deploy` needs no password. The rule allows that command with no arguments and nothing
-else; it can replace only the server binary, which runs as `_beamapp`. To withdraw it:
-`sudo rm /etc/sudoers.d/beamapp-deploy`.
+else, and the script drops the caller's environment and refuses to run when a path it writes can be changed by
+anyone but root. To withdraw it: `sudo rm /etc/sudoers.d/beamapp-deploy`.
 
 A change to `ops/launchd/`, `ops/newsyslog/` or `healthcheck.sh` ships only with `sudo ops/scripts/install.sh`.
 
 ## Rollback
 
 ```bash
-sudo cp -p /usr/local/bin/beamapp.prev /usr/local/bin/beamapp
+sudo install -S -o root -g wheel -m 0755 /usr/local/libexec/beamapp/beamapp.prev /usr/local/bin/beamapp
 sudo launchctl kickstart -k system/com.beamapp.server
 curl -fsS http://127.0.0.1:8791/healthz
 ```
