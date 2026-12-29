@@ -15,8 +15,8 @@
         "CLAUDE.md": "100644 ecdae3594fea5b8936199bb5fc6ae50aa6479a2a",
         "Makefile": "100644 41858b77e787289b335fb6fb613a1a79b470697b",
         "docs/testing.md": "100644 8036bee347e55d5403699411dc3a44a642217430",
-        "scripts/contract.py": "100755 113ab1450385101c0f0abd7318e7e925f871ea48",
-        "scripts/contract_test.py": "100644 e8d966778f881aa6b9ff91c654f59eea53555ce0",
+        "scripts/contract.py": "100755 2b9f590a592e5d791356f13c83218d77275f9352",
+        "scripts/contract_test.py": "100644 0b0bcb93faf1f5aabd2deab2728b9353b34a85f6",
         "scripts/gate.py": "100755 4150f2bcdc736b2b16fd6022c3ae8e185d03838d",
         "scripts/guard-protected.py": "100755 0563b34b0286afbb56cd502aa290432a38d236f0"
       }

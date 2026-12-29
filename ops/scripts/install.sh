@@ -79,6 +79,10 @@ plain_files() {
   local odd
   odd="$(find "$1" -mindepth 1 \( ! -type f -o -links +1 \) 2>/dev/null)"
   [[ -z "$odd" ]] || { echo "    not a plain file, look at it and remove it first: $odd" >&2; return 1; }
+  if /bin/ls -lde "$1" | grep -q ' allow '; then
+    echo "    $1 has an ACL that lets others change it: look at it (ls -lde) and remove it (chmod -N)" >&2
+    return 1
+  fi
 }
 run install -d -o root -g "$USER_NAME" -m 0750 "$ETC"
 run plain_files "$ETC"

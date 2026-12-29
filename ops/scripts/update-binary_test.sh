@@ -81,7 +81,11 @@ if env -u BEAMAPP_TEST_DIR "$here/update-binary.sh" </dev/null 2>/dev/null; then
 eval "$(sed -n '/^plain_files()/,/^}/p' "$here/install.sh")"
 mkdir etc && echo secret >etc/config.json
 plain_files etc || fail "a plain config was refused"
-ln victim etc/hard && if plain_files etc 2>/dev/null; then fail "a hard link was accepted"; fi
-rm etc/hard && ln -s "$PWD/victim" etc/soft && if plain_files etc 2>/dev/null; then fail "a symlink was accepted"; fi
+ln victim etc/hard
+if plain_files etc 2>/dev/null; then fail "a hard link was accepted"; fi
+chmod +a "everyone allow add_file" etc && rm etc/hard
+if plain_files etc 2>/dev/null; then fail "an ACL on the folder was accepted"; fi
+chmod -N etc && plain_files etc || fail "a folder without the ACL was refused"
+ln -s "$PWD/victim" etc/soft && if plain_files etc 2>/dev/null; then fail "a symlink was accepted"; fi
 if grep -Eq 'run (chown|chmod)' "$here/install.sh"; then fail "install.sh changes files by path as root"; fi
 echo "update-binary: ok"

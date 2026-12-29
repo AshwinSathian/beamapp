@@ -163,6 +163,23 @@ class ContractTest(unittest.TestCase):
                                text=True, input=self.git("show", f"{start}:scripts/contract.py") + "\n")
         self.assertIn("CHANGED spec/x.md", piped.stderr)
 
+    def test_an_empty_comparison_is_not_a_pass(self):
+        start = self.git("rev-parse", "HEAD")
+        self.write("web/a.test.ts", "expect(0)\n")
+        source = self.git("show", f"{start}:scripts/contract.py") + "\n"
+
+        def piped(cwd, ref):
+            return subprocess.run([sys.executable, "-I", "-", "unchanged", ref], cwd=cwd, capture_output=True,
+                                  text=True, input=source)
+        self.assertIn("CHANGED web/a.test.ts", piped(os.path.join(self.root, "web"), start).stderr)
+        with tempfile.TemporaryDirectory() as outside:
+            self.assertNotEqual(piped(outside, start).returncode, 0)
+        self.write("web/a.test.ts", "expect(1)\n")
+        self.assertEqual(piped(self.root, start).returncode, 0)
+        self.git("rm", "-q", "-r", ".claude", "spec", "web")
+        self.git("commit", "-q", "-m", "nothing protected")
+        self.assertNotEqual(piped(self.root, "HEAD").returncode, 0)
+
     def test_ordinary_pushes_match_no_deny_rule(self):
         settings = os.path.join(HERE, "..", ".claude", "settings.json")
         with open(settings, encoding="utf-8") as f:
@@ -189,6 +206,7 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(self.hook("", "Bash", "implementer", "python3 scripts/contract.py open --why x spec/a"), 2)
         self.assertEqual(self.hook("", "Bash", "implementer", "make verify && git push origin work"), 0)
         self.assertEqual(self.hook(contract.LEDGER), 2)
+        self.assertEqual(self.hook(".claude/settings.local.json"), 2)  # it can widen the session's own permissions
         self.write(contract.LEDGER, "not json")
         self.assertEqual(self.hook("code.ts"), 2)
 

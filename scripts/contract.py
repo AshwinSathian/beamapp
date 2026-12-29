@@ -28,11 +28,14 @@ import json
 import os
 import subprocess
 
-HERE = globals().get("__file__", "")  # not a file when read from stdin: then the current folder is the root
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(HERE))) if os.path.isfile(HERE) else os.getcwd()
+HERE = globals().get("__file__", "")
+if os.path.isfile(HERE):
+    ROOT = os.path.dirname(os.path.dirname(os.path.abspath(HERE)))
+else:  # read from stdin; outside a repository this raises, and nothing is compared
+    ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip()
 LEDGER = ".claude/contract-changes.json"
 OPEN = "open"
-# Files a tool or person makes under a protected path that are nobody's contract. All are in .gitignore.
+# Untracked files under a protected path that are nobody's contract. Only disk() skips them: the edit hook does not.
 LOCAL = (".claude/settings.local.json", ".claude/worktrees/*", "*/.ds_store")
 
 
@@ -72,7 +75,7 @@ def matcher(root=ROOT, ref=None):
 
     def protected(rel):
         r = rel.lower()
-        return r in lowered or (any(fnmatch.fnmatch(r, g) for g in globs) and not any(fnmatch.fnmatch(r, g) for g in LOCAL))
+        return r in lowered or any(fnmatch.fnmatch(r, g) for g in globs)
     return protected, tests
 
 
@@ -87,7 +90,9 @@ def tree(ref, root=ROOT):
 def disk(is_protected, root=ROOT):
     """The same for protected files on disk. Hashes every file: git's stat cache, skip-worktree and .gitignore can hide one."""
     found = {}
-    for rel in set(lines("ls-files", "-z", "--cached", "--others", root=root)):
+    others = [p for p in lines("ls-files", "-z", "--others", root=root)
+              if not any(fnmatch.fnmatch(p.lower(), g) for g in LOCAL)]
+    for rel in {*lines("ls-files", "-z", "--cached", root=root), *others}:
         path = os.path.join(root, rel)
         if is_protected(rel) and os.path.lexists(path) and (os.path.islink(path) or not os.path.isdir(path)):
             if os.path.islink(path):
@@ -148,6 +153,8 @@ def unchanged(start, root=ROOT):
     """Protected paths, the ledger included, that differ from the start commit in HEAD, in the index or on disk."""
     is_protected, _ = matcher(root, start)
     want = {p: v for p, v in tree(start, root).items() if is_protected(p)}
+    if not want:
+        raise RuntimeError(f"{start} has no protected files: nothing was compared")
     differ = set()
     for have in (tree("HEAD", root), tree(None, root), disk(is_protected, root)):
         differ |= {p for p in set(want) | {p for p in have if is_protected(p)} if want.get(p) != have.get(p)}
