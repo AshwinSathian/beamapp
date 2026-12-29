@@ -6,6 +6,7 @@ cd "$(dirname "$0")/../.."
 UPDATE=/usr/local/libexec/beamapp/update-binary
 SITE=https://beam.ashwinsathian.com
 BIN=/usr/local/bin/beamapp
+PREV=/usr/local/libexec/beamapp/beamapp.prev
 
 stop() { echo "deploy: $*" >&2; exit 1; }
 [[ -z "$(git status --porcelain)" ]] || stop "commit or stash first: the running version must name a commit"
@@ -19,17 +20,16 @@ version="$(bin/beamapp version)"
 asset="$(grep -oE '/assets/app-[^"]+\.js' server/internal/web/dist/index.html | sed -n 1p)"
 [[ -n "$asset" ]] || stop "no app script in the built index.html"
 
-previous="$(mktemp)"
-trap 'rm -f "$previous"' EXIT
-cp "$BIN" "$previous"
+# Any answer will do, even an error page: this only rules out a network fault here, which would look like a bad deploy.
+curl -q -sS --max-time 10 -o /dev/null "$SITE/healthz" || stop "cannot reach $SITE from here, so a deploy could not be checked"
 sudo -n "$UPDATE" <bin/beamapp # restarts, checks healthz on this Mac, rolls back by itself
 
 live() {
   local page # captured, not piped into grep -q: with pipefail a match can count as a failure and undo a good deploy
   [[ "$("$BIN" version)" == "$version" ]] &&
-    [[ "$(curl -fsS --max-time 10 "$SITE/healthz")" == ok ]] &&
-    page="$(curl -fsS --max-time 10 "$SITE/")" && [[ "$page" == *"$asset"* ]] &&
-    curl -fsS --max-time 10 -o /dev/null "$SITE$asset"
+    [[ "$(curl -q -fsS --max-time 10 "$SITE/healthz")" == ok ]] &&
+    page="$(curl -q -fsS --max-time 10 "$SITE/")" && [[ "$page" == *"$asset"* ]] &&
+    curl -q -fsS --max-time 10 -o /dev/null "$SITE$asset"
 }
 for _ in $(seq 1 12); do
   if live 2>/dev/null; then
@@ -38,6 +38,10 @@ for _ in $(seq 1 12); do
   fi
   sleep 5
 done
+# Undo only what this run did. $PREV is what update-binary replaced, so it is the version just before the installed one.
+[[ "$("$BIN" version)" == "$version" ]] || stop "$("$BIN" version) is installed now, not $version: another deploy landed. Nothing rolled back"
+rc=0; curl -q -sS --max-time 10 -o /dev/null "$SITE/healthz" || rc=$?
+case $rc in 6 | 7 | 35) stop "cannot reach $SITE from here: $version stays, healthy on this Mac. Check the site" ;; esac
 echo "deploy: $SITE does not serve $version; putting the previous binary back" >&2
-sudo -n "$UPDATE" <"$previous"
+sudo -n "$UPDATE" <"$PREV"
 stop "rolled back. If the site was already down, see docs/ops/runbook.md, Host down (tunnel)"

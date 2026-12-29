@@ -67,6 +67,7 @@ lint: ## go vet, gofmt check, eslint, prettier check, svelte-check, plan consist
 	python3 scripts/check-plan.py
 	python3 scripts/contract_test.py
 	ops/scripts/update-binary_test.sh
+	ops/scripts/deploy_test.sh
 	@test -z "$$(gofmt -l server spec tools)" || (gofmt -l server spec tools; echo "gofmt needed"; exit 1)
 	cd $(WEB) && npx eslint . --max-warnings 0 && npx prettier --check . && npm run typecheck
 

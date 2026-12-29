@@ -13,7 +13,7 @@
         ".github/pull_request_template.md": "100644 d3dc3b762db42b9fae70cff416c4642d0462ac66",
         ".github/workflows/ci.yml": "100644 6562c3dfd927a050d19d8b6437ccb7fb12d96d84",
         "CLAUDE.md": "100644 ecdae3594fea5b8936199bb5fc6ae50aa6479a2a",
-        "Makefile": "100644 41858b77e787289b335fb6fb613a1a79b470697b",
+        "Makefile": "100644 637bb393758bccdeb84dc086256c60ece5fcb6dc",
         "docs/testing.md": "100644 8036bee347e55d5403699411dc3a44a642217430",
         "scripts/contract.py": "100755 2b9f590a592e5d791356f13c83218d77275f9352",
         "scripts/contract_test.py": "100644 9f8bd58ad83da7e50adebc7aabcc362aa6371531",
