@@ -43,6 +43,10 @@ and checks that `https://beam.ashwinsathian.com` serves this build. If either ch
 back and exits 1. The server drains for up to 120 s: peer-to-peer transfers already running are unaffected; signalling
 clients reconnect with their resume token.
 
+Run it in the background: `make ci` can outlast a ten-minute command limit. INT, TERM or HUP before the swap stops it
+with nothing installed. From the swap on it ignores them and keeps checking until the new version is live or rolled
+back; only `kill -9` ends it early.
+
 Once per Mac, and again after a change to `ops/scripts/update-binary.sh`:
 `make build && sudo ops/scripts/install.sh --allow-deploy`. That installs a root-owned copy of the script and one
 sudo rule for it, so `make deploy` needs no password. The rule allows that command with no arguments and nothing

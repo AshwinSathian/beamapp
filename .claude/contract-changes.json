@@ -20,6 +20,13 @@
         "scripts/gate.py": "100755 4150f2bcdc736b2b16fd6022c3ae8e185d03838d",
         "scripts/guard-protected.py": "100755 a0559a326a971ec15369bd04e560bb54bf27106c"
       }
+    },
+    {
+      "date": "2026-12-29",
+      "why": "A signal no longer ends a deploy before its check, and agents run make deploy in the background",
+      "files": {
+        "CLAUDE.md": "100644 4d3153261f6b1d8301dda12dee91b16ab5011d1d"
+      }
     }
   ]
 }
