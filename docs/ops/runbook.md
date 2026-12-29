@@ -37,10 +37,11 @@ that is a bug: rotate the log (`sudo newsyslog -F /var/log/beamapp/server.log`) 
 
 ## Deploy
 
-`make deploy`. It needs a clean tree, runs `make ci` and `make build`, swaps the binary, waits for the new process
-to answer healthz, and checks that `https://beam.ashwinsathian.com` serves this build. If either check fails it puts
-the previous binary back and exits 1. The server drains for up to 120 s: peer-to-peer transfers already running
-are unaffected; signalling clients reconnect with their resume token.
+`make deploy`, from any checkout. It takes `origin/main` into a temporary worktree and installs what the checks need
+(`make setup`), runs `make ci` and `make build` there, swaps the binary, waits for the new process to answer healthz,
+and checks that `https://beam.ashwinsathian.com` serves this build. If either check fails it puts the previous binary
+back and exits 1. The server drains for up to 120 s: peer-to-peer transfers already running are unaffected; signalling
+clients reconnect with their resume token.
 
 Once per Mac, and again after a change to `ops/scripts/update-binary.sh`:
 `make build && sudo ops/scripts/install.sh --allow-deploy`. That installs a root-owned copy of the script and one

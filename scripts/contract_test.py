@@ -185,17 +185,17 @@ class ContractTest(unittest.TestCase):
         with open(settings, encoding="utf-8") as f:
             deny = [r[5:-1] for r in json.load(f)["permissions"]["deny"] if r.startswith("Bash(")]
 
-        # In Claude Code a rule ending in ":*" is a prefix match, so "push origin :branch" cannot be denied here
-        # without denying every push. These rules catch slips; the ruleset on GitHub is the control.
+        # In Claude Code a rule ending in ":*" is a prefix match, so "push origin :<any branch>" cannot be denied here
+        # without denying every push; only main is named. These rules catch slips; the ruleset on GitHub is the control.
         def denied(command):
             return any(fnmatch.fnmatchcase(command, r.replace(":*", "*") if r.endswith(":*") else r) for r in deny)
 
-        for ok in ("git push", "git push origin main", "git push -u origin feat/x-f", "git push origin HEAD:main",
+        for ok in ("git push", "git push origin main", "git push -u origin feat/x-f", "git push origin HEAD:main", "git push origin fix/a:main", "git -C . push origin HEAD:refs/heads/main",
                    "git push -u origin fix/a-d", "git push --follow-tags", "git push origin v1.0.2", "git tag v1.0.2",
                    "git -C web push origin main", "gh pr merge 1 --squash", "make deploy"):
             self.assertFalse(denied(ok), ok)
         for bad in ("git push --force", "git push -f", "git push -uf origin x", "git push origin main -f",
-                    "git push origin +main", "git push -d origin x", "git push --prune origin",
+                    "git push origin +main", "git push origin :main", "git -C . push origin :refs/heads/main", "git push -d origin x", "git push --prune origin",
                     "git push --mirror", "git push origin --delete x", "git push --force-with-lease origin x",
                     "git -C . push -f", "git -C . push origin main --force"):
             self.assertTrue(denied(bad), bad)
@@ -205,6 +205,9 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(self.hook("spec/a b.md", agent="implementer"), 2)
         self.assertEqual(self.hook("", "Bash", "implementer", "python3 scripts/contract.py open --why x spec/a"), 2)
         self.assertEqual(self.hook("", "Bash", "implementer", "echo {} > .claude/settings.local.json"), 2)
+        # This Mac's disk ignores case, so these reach the same files.
+        self.assertEqual(self.hook("", "Bash", "implementer", "python3 scripts/Contract.py open --why x spec/a"), 2)
+        self.assertEqual(self.hook("", "Bash", "implementer", "echo {} > .Claude/Settings.json"), 2)
         self.assertEqual(self.hook("", "Bash", "implementer", "grep -n settings web/src/ui/settings.ts"), 0)
         self.assertEqual(self.hook("", "Bash", "implementer", "make verify && git push origin work"), 0)
         self.assertEqual(self.hook(contract.LEDGER), 2)

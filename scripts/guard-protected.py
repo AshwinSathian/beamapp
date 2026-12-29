@@ -41,7 +41,7 @@ def main():
     tool_input = data.get("tool_input") or {}
     implementer = data.get("agent_type") == "implementer"
     if data.get("tool_name") == "Bash":  # only wired up for the implementer (.claude/agents/implementer.md)
-        if implementer and re.search(r"contract(\.py|-changes)|\.claude/settings", tool_input.get("command") or ""):
+        if implementer and re.search(r"contract(\.py|-changes)|\.claude/settings", tool_input.get("command") or "", re.I):
             return block("BLOCKED: an implementer may not change the contract its code is tested against. Report it.")
         return 0
     target = tool_input.get("file_path") or tool_input.get("notebook_path")

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# `make deploy`: test, build and ship the committed tree to this Mac, check the public site serves it, and put the
-# previous binary back if it does not. Needs the one-time `sudo ops/scripts/install.sh --allow-deploy`.
+# `make deploy`: ship origin/main to this Mac, whatever is checked out here. That commit's own copy of this script runs
+# in a temporary worktree: it tests, builds, installs, checks the public site serves the build, and puts the previous
+# binary back if it does not. Needs the one-time `sudo ops/scripts/install.sh --allow-deploy`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 UPDATE=/usr/local/libexec/beamapp/update-binary
@@ -9,13 +10,26 @@ BIN=/usr/local/bin/beamapp
 PREV=/usr/local/libexec/beamapp/beamapp.prev
 
 stop() { echo "deploy: $*" >&2; exit 1; }
-[[ -z "$(git status --porcelain)" ]] || stop "commit or stash first: the running version must name a commit"
 sudo -n -l "$UPDATE" >/dev/null 2>&1 ||
   stop "macOS will ask for a password. Run once in a terminal: make build && sudo ops/scripts/install.sh --allow-deploy"
 
+if [[ "${1:-}" != --this-checkout ]]; then
+  git fetch --quiet origin main
+  sha="$(git rev-parse FETCH_HEAD)"
+  [[ -z "$(git status --porcelain)$(git rev-list "$sha..HEAD")" ]] ||
+    echo "deploy: this checkout has changes that are not on main. They are not in this deploy"
+  echo "deploy: origin/main, $sha"
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"; git worktree prune' EXIT
+  git worktree add --quiet --detach "$tmp/beamapp" "$sha"
+  make -C "$tmp/beamapp" setup
+  bash "$tmp/beamapp/ops/scripts/deploy.sh" --this-checkout
+  exit
+fi
+
 make ci
 make build
-[[ -z "$(git status --porcelain)" ]] || stop "the checks or the build changed tracked files; commit them first"
+[[ -z "$(git status --porcelain)" ]] || stop "the checks or the build changed tracked files, so the build is not the commit"
 version="$(bin/beamapp version)"
 asset="$(grep -oE '/assets/app-[^"]+\.js' server/internal/web/dist/index.html | sed -n 1p)"
 [[ -n "$asset" ]] || stop "no app script in the built index.html"
