@@ -36,10 +36,13 @@ it links. If a spec, a test and your judgement disagree, **stop and ask**. Never
 ## Non-negotiable rules
 
 1. **Contract tests are the specification.** Never edit, weaken, skip or delete an existing test, test vector,
-   spec, ADR, `spec/*.json`, harness script or config listed in `.claude/protected.json`. A hook blocks edits,
-   and `make gate` detects any change against the `contract-baseline` git tag however it was made. Do not try to
-   get around either. Add new tests in new files and list them under your task in `docs/plan/tasks.json`. If a
-   contract test looks wrong, stop and report the exact line and why.
+   spec, ADR, `spec/*.json`, harness script or config listed in `.claude/protected.json` to make code pass. A hook
+   blocks edits, and `make gate` fails on any change that `.claude/contract-changes.json` does not record, however
+   it was made. Add new tests in new files and list them under your task in `docs/plan/tasks.json`. When the
+   contract itself should change (a new ADR, a spec bug, this harness), declare it first:
+   `python3 scripts/contract.py open --why "<reason>" <paths>`, edit, then `python3 scripts/contract.py close`.
+   Commit it apart from the code it affects and have `spec-reviewer` judge it before the merge. The
+   `implementer` agent cannot do this; it reports the exact line and why.
 2. **Lossless first.** Never trade correctness for speed. Bytes written must equal bytes read. Any doubt about
    ordering, offsets or completion: stop and ask.
 3. **Crypto is exactly `docs/spec/crypto.md`.** No new primitives, no libraries, no "equivalent" constructions.
@@ -54,11 +57,9 @@ it links. If a spec, a test and your judgement disagree, **stop and ask**. Never
 7. **Design is binding.** Colours, type, spacing, radii and motion only through `var(--b-*)` tokens. Match the
    prototype. Copy comes from `docs/design/copy.md` verbatim.
 8. **No TypeScript enums.** Use `as const` objects and derived unions.
-9. **No new dependencies** (npm or Go) without the owner's approval. `npm install` is denied in settings. The only
-   pre-approved Go additions are `golang.org/x/crypto@v0.58.0` (argon2, task SRV-AUTH) and
-   `golang.org/x/time@v0.16.0` (rate, task SRV-RATE); `go mod tidy` drops them until code imports them.
-10. **No system changes.** Never run `sudo`, `launchctl`, `dscl`, `pmset`, `cloudflared` or `ops/scripts/install.sh`.
-    Never `git push`.
+9. **No new dependencies** (npm or Go) without the owner's approval. `npm install` is denied in settings.
+10. **No hand-made system changes.** Never run `sudo`, `launchctl`, `dscl`, `pmset`, `cloudflared` or
+    `ops/scripts/install.sh` yourself. `make deploy` does the one privileged step a deploy needs.
 11. **Accessibility is WCAG 2.2 AA.** Accessible names, visible focus, keyboard paths, reduced motion. axe runs
     in e2e.
 
@@ -72,8 +73,11 @@ it links. If a spec, a test and your judgement disagree, **stop and ask**. Never
 6. Tick the task's checkbox in the plan and commit:
    `<area>: <what> (<TASK-ID>)`, e.g. `engine: seal and open data frames (ENG-AEAD)`.
 
+Push, merge and deploy without asking. Push once `make verify` is green, merge once CI is (it runs e2e too),
+never by force (the deny rules only catch slips). `make deploy` ships `origin/main` from any checkout: it runs `make ci` and rolls back if the site does not serve it.
+
 A task is done only when its named tests pass, `make verify` passes (the gate then holds it to that forever),
-and nothing protected changed. Tasks marked `"owner": true` in tasks.json need the owner; do not start them.
+and no protected file changed undeclared. Tasks marked `"owner": true` in tasks.json need the owner; do not start them.
 
 ## Commands
 
@@ -84,6 +88,7 @@ make test-task T=ID # only the tests a plan task names
 make verify         # lint + gate (all suites; fails only on done-task regressions) + bundle size
 make gate           # per-task test table: which tasks are green, pending, regressed
 make e2e            # Playwright, Chromium + Firefox (PROJECT=webkit on the Mac)
+make deploy         # ci, build, swap the binary on this Mac, check the public site, roll back if it fails
 make build          # web into server/internal/web/dist, binary into bin/beamapp
 ```
 

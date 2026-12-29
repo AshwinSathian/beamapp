@@ -32,7 +32,7 @@ owns none.
 
 ## Global Constraints
 
-- **Nothing here can start before MC completes and the owner has moved `contract-baseline`.** `make verify`
+- **Nothing here can start before MC completes and is recorded in the contract ledger.** `make verify`
   fails by construction until then.
 - Contract tests, vectors, specs, ADRs, design docs and `spec/*.json` are protected (hook enforced). Never edit
   one to make code pass; stop and report.
@@ -92,7 +92,7 @@ task that adds the test, in a new test file.
 ## Milestone MC: the contract commit (owner-gated, indivisible)
 
 All of MC lands as one commit. Every task is `"owner": true` in `tasks-v2.json`: each writes a protected path,
-and `BEAMAPP_ALLOW_SPEC_EDIT=1`, `make vectors` and `git tag` are all denied to Claude. Work them in order; do
+so it goes through `scripts/contract.py open` and `close`. Work them in order; do
 not commit until MC-BASELINE passes `scripts/check-plan.py`.
 
 - [ ] **MC-DEPS** Approve and install the three dev dependencies (owner)
@@ -299,7 +299,7 @@ not commit until MC-BASELINE passes `scripts/check-plan.py`.
 - [ ] Step 5: Until this task lands, a dispatching session must carry the v2 checklist in the dispatch prompt
   itself, because the agent files cannot be edited outside MC.
 
-- [ ] **MC-BASELINE** Delete the server, regenerate the baselines, promote the plan, retag
+- [ ] **MC-BASELINE** Delete the server, regenerate the baselines, promote the plan, record the contract
 
 **Files:** Delete `server/`, `ops/`, `web/src/flows/owner.svelte.ts`, `web/src/ui/LoginForm.svelte`,
 `web/src/net/api.ts` and their tests, and the e2e specs for deleted features. Modify
@@ -317,8 +317,7 @@ not commit until MC-BASELINE passes `scripts/check-plan.py`.
 - [ ] Step 4: Update `CLAUDE.md` (repo map, `make dev`, rule 5, the removed Go dependencies),
   `docs/architecture.md`, `docs/product.md`, and move the superseded rows of `docs/open-questions.md` into the
   settled table with ADR references.
-- [ ] Step 5: Owner commits everything as one commit, then runs `git tag -f contract-baseline`. **The tag keeps
-  its name** — it is embedded in protected `scripts/gate.py` and in CI.
+- [ ] Step 5: Run `scripts/contract.py close` and commit everything as one commit.
 - [ ] Step 6: `make verify` passes on the new baseline. Any failure here means MC is incomplete; do not start
   M1.
 

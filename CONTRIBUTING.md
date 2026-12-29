@@ -11,9 +11,13 @@ BeamApp was specified before it was built, and the specification is enforced:
 - [docs/spec/](docs/spec/), [spec/params.json](spec/params.json), the test vectors in
   [testdata/vectors](testdata/vectors) and the contract tests listed in
   [.claude/contract-tests.txt](.claude/contract-tests.txt) define correct behaviour.
-- `make gate` (part of `make verify`) fails when any of them differs from the `contract-baseline` git tag.
+- `make gate` (part of `make verify`) fails when any of them differs from what
+  [.claude/contract-changes.json](.claude/contract-changes.json) records.
 - A change in behaviour therefore starts as a change to the spec or an ADR in [docs/adr/](docs/adr/), agreed in
-  an issue first. A pull request that edits a contract test to make code pass will not be merged.
+  an issue first. Declare it with `python3 scripts/contract.py open --why "<reason>" <paths>`, edit, then
+  `python3 scripts/contract.py close`; the reason shows in the diff and as a warning on the pull request. One
+  that edits a contract test to make code pass will not be merged. The check catches slips and shortcuts, and
+  does not compare the untracked `.claude/settings.local.json`; the reviewed diff is the real control.
 
 Precedence when documents disagree is in [docs/README.md](docs/README.md). A disagreement is a bug; please
 report it.

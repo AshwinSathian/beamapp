@@ -1,7 +1,8 @@
 # Hosting BeamApp on this Mac
 
 Exact steps to put BeamApp on `https://beam.ashwinsathian.com`. Run them in order. Every command that changes
-the system is marked **sudo** or **dashboard**. Nothing here is run by agents.
+the system is marked **sudo** or **dashboard** and is run by the owner. Later releases go out with `make deploy`
+([runbook.md](runbook.md), Deploy), which an agent can run.
 
 ## What runs where
 
@@ -52,7 +53,11 @@ curl -fsS http://127.0.0.1:8791/healthz      # ok
 ```
 
 `install.sh` is idempotent: re-running it upgrades the binary (keeping `beamapp.prev`), never overwrites
-`config.json`, and re-asserts file modes.
+`config.json` or any other file beside it.
+
+With `--allow-deploy` it also lets your account replace the server binary without a password. That is not root:
+launchd runs the binary as `_beamapp`, which owns only its config, secrets and log files, not their folders. It does mean
+that whoever controls your account can run code as `_beamapp` and read the TURN token there.
 
 ## 3. Tunnel and DNS
 

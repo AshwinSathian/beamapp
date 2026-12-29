@@ -7,6 +7,7 @@ web/test-results/
 web/node_modules/
 coverage/
 *.out
+__pycache__/
 
 # Local config and secrets (real ones live in /usr/local/etc/beamapp)
 /config.json
@@ -21,3 +22,8 @@ coverage/
 
 # wrangler local state (bench spikes)
 .wrangler/
+
+# Claude Code personal files. The gate reads an untracked file under .claude/ as a protected change.
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
