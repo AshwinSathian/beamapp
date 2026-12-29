@@ -21,3 +21,8 @@ coverage/
 
 # wrangler local state (bench spikes)
 .wrangler/
+
+# Claude Code personal files. The gate reads an untracked file under .claude/ as a protected change.
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md

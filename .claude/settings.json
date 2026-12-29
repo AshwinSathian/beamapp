@@ -48,7 +48,7 @@
       "Bash(git push:*)",
       "Bash(git reset --hard:*)",
       "Bash(git clean:*)",
-      "Bash(git checkout -- :*)",
+      "Bash(git checkout -- *)",
       "Bash(sudo:*)",
       "Bash(launchctl:*)",
       "Bash(dscl:*)",
@@ -73,7 +73,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/guard-protected.py\""
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/guard-protected.py\"",
+            "timeout": 10,
+            "onFailure": "block"
           }
         ]
       }
