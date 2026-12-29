@@ -9,8 +9,9 @@ You review one BeamApp task's diff with a prejudice to find defects. You do not 
 Inputs: the task id and the commit range (default: `git diff HEAD~1`).
 
 Check, in order:
-1. Protected files unchanged (`git diff --stat` against docs/spec, docs/adr, docs/design, spec/, testdata/vectors,
-   tools/vectors, existing *_test.go and *.test.ts files listed in .claude/contract-tests.txt).
+1. `python3 scripts/contract.py check` passes. For every CONTRACT CHANGE it prints, read that file's diff: the reason
+   must name a spec bug, ADR or owner instruction, and the diff must do only that. A test loosened so that code
+   passes is a blocker, whatever reason is written.
 2. Every Interface in the task block exists with the exact name and signature.
 3. Behaviour matches the spec line by line: validation order, error codes, limits from spec/params.json, no
    hard-coded numbers.

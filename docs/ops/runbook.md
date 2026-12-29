@@ -37,13 +37,18 @@ that is a bug: rotate the log (`sudo newsyslog -F /var/log/beamapp/server.log`) 
 
 ## Deploy
 
-1. `make ci` green on the commit you deploy.
-2. `make build`, then `shasum -a 256 bin/beamapp` and note the hash with the commit.
-3. `sudo ops/scripts/install.sh` (waits up to 140 s for healthz; copies the old binary to `/usr/local/bin/beamapp.prev`, then
-   `launchctl kickstart -k`). The server drains for up to 120 s: peer-to-peer transfers already running are
-   unaffected; signalling clients reconnect with their resume token.
-4. Smoke: `curl -fsS https://beam.ashwinsathian.com/healthz`, then send a 1 MB file to your phone.
-5. Anything wrong: Rollback.
+`make deploy`. It needs a clean tree, runs `make ci` and `make build`, swaps the binary, waits for the new process
+to answer healthz, and checks that `https://beam.ashwinsathian.com` serves this build. If either check fails it puts
+the previous binary back and exits 1. The server drains for up to 120 s: peer-to-peer transfers already running
+are unaffected; signalling clients reconnect with their resume token.
+
+Once per Mac, and again after a change to `ops/scripts/update-binary.sh`:
+`make build && sudo ops/scripts/install.sh --allow-deploy`. That installs a root-owned copy of the script and one
+sudo rule for it, so `make deploy` needs no password. The rule allows that command with no arguments and nothing
+else; it can replace only the server binary, which runs as `_beamapp`. To withdraw it:
+`sudo rm /etc/sudoers.d/beamapp-deploy`.
+
+A change to `ops/launchd/`, `ops/newsyslog/` or `healthcheck.sh` ships only with `sudo ops/scripts/install.sh`.
 
 ## Rollback
 

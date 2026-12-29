@@ -26,10 +26,11 @@ these; read the linked sections for every task.
 - Engine (`web/src/engine`) is pure: no DOM, WebRTC, `window`, `navigator`.
 - CSP: no inline scripts, no `style` attributes (classes or `style:` directives), no `{@html}`.
 - UI only through `var(--b-*)` tokens; copy verbatim from `docs/design/copy.md`; match `design/prototype/`.
-- No TypeScript enums. No new dependencies (the two pre-approved Go modules are named in CLAUDE.md).
+- No TypeScript enums. No new dependencies.
 - Initial JS ≤ 80 KB gzipped; heavy modules (QR, zip, BLAKE3, QR scanner) behind dynamic `import()`.
 - WCAG 2.2 AA. Filenames inside `<bdi>`.
-- Commit format `<area>: <what> (<TASK-ID>)`. Never push. Never run system-changing commands.
+- Commit format `<area>: <what> (<TASK-ID>)`. Push when `make verify` is green, never by force. System changes only
+  through `make deploy`.
 
 ## Review Focus
 
@@ -503,7 +504,7 @@ using `web/e2e/fixtures.ts`. Depends: SCR-SENDER, SCR-RECEIVER, SCR-OWNER, SRV-M
   bundle size (`make size`), long tasks. Step 2: Record results; any budget miss goes to the owner with a
   proposal. Commit `perf: M1 measurements (PERF-M1)`.
 
-- [ ] **OPS-DEPLOY** First deploy (owner runs the system-changing steps)
+- [ ] **OPS-DEPLOY** First deploy (owner runs the system-changing steps; later ones are `make deploy`)
 
 **Files:** none in code. Depends: SRV-MAIN, E2E-CORE.
 - [ ] Step 1: The agent prepares: `make build`, prints the exact commands from `docs/ops/hosting.md` in order.

@@ -1,7 +1,8 @@
 # Hosting BeamApp on this Mac
 
 Exact steps to put BeamApp on `https://beam.ashwinsathian.com`. Run them in order. Every command that changes
-the system is marked **sudo** or **dashboard**. Nothing here is run by agents.
+the system is marked **sudo** or **dashboard** and is run by the owner. Later releases go out with `make deploy`
+([runbook.md](runbook.md), Deploy), which an agent can run.
 
 ## What runs where
 

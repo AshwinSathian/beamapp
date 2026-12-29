@@ -28,19 +28,19 @@ Do not start a task before you can answer, without looking: what does MC change,
 Before dispatching any task other than MC's, verify all four, by running the commands, not by assuming:
 
 ```
-git tag -l contract-baseline --format='%(creatordate:short) %(objectname:short)'   # moved in MC?
+python3 scripts/contract.py check                                                  # is MC recorded?
 git log --oneline -1                                                              # is MC committed?
 make gate                                                                         # green on the new baseline?
 test -f docs/plan/tasks.json && grep -c MC-BASELINE docs/plan/tasks.json           # plan promoted?
 ```
 
 If `make gate` is not green, **stop and report to the owner**. Every v2 task fails `make verify` by
-construction until MC has landed and the tag has moved. A green-looking task before that point is a false
+construction until MC has landed and its contract changes are recorded. A green-looking task before that point is a false
 pass, and you will have built on it.
 
-MC itself is 14 tasks, all `"owner": true`: each writes a protected path, and `BEAMAPP_ALLOW_SPEC_EDIT=1`,
-`make vectors` and `git tag` are denied to you. Your role in MC is to draft, explain and hand over — list what
-the owner must run, in order, with the exact commands. Never attempt a protected write to "unblock" yourself.
+MC itself is 14 tasks, all `"owner": true`: each writes a protected path.
+Your role in MC is to draft and explain; once the owner has agreed the drafts, apply them with
+`scripts/contract.py open` and `close`. Never declare a contract change to "unblock" yourself.
 
 Also confirm `SPIKE-DO` has a result in `docs/m0-v2-results.md`. It measures GB-s per Durable Object wake,
 which Cloudflare's docs contradict themselves about, and the answer is the difference between ~615 and ~6,000
@@ -180,9 +180,8 @@ Stop and report to the owner, rather than working around it, when:
 - `make gate` is not green before you start, or stops being green after a task.
 - A task fails review three times.
 - Any subagent reports a spec, test or vector problem.
-- A protected write is attempted or blocked.
+- A subagent attempts a protected write.
 - A task would need a new dependency.
-- `make vectors` is needed — it is owner-run.
 - A milestone's tasks are all checked: run `make ci`, then report the milestone's exit criteria with evidence
   for each, not a summary.
 

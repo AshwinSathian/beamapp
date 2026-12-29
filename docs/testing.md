@@ -33,7 +33,8 @@
   real-time wait (Go WebSocket tests), poll an observable condition with a deadline helper; never a bare sleep.
 - `make gate` is the pass/fail signal while the plan is in progress: contract tests of unfinished tasks are
   expected to fail with "not implemented"; a done task must have all its owned tests passing, none skipped, and
-  at least one pass. Protected files are compared with the `contract-baseline` git tag.
+  at least one pass. Protected files must match `.claude/contract-changes.json`, the record
+  of deliberate contract changes (`scripts/contract.py`).
 - Every bug fix lands with a test that failed before the fix.
 - Property tests run 200 cases per property in CI (`FC_RUNS=200`) and 5,000 locally before a release
   (`make test-property FC_RUNS=5000`).

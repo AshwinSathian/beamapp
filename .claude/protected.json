@@ -1,5 +1,5 @@
 {
-  "$comment": "Paths that define correctness. Edits are blocked by scripts/guard-protected.py (Edit/Write tools) and detected by scripts/gate.py (any tool, via git diff against the contract-baseline tag). The owner or the planning model moves the tag after an approved spec change: git tag -f contract-baseline. Globs use fnmatch, matched case-insensitively against repo-relative paths.",
+  "$comment": "Paths that define correctness. Edits are blocked by scripts/guard-protected.py (Edit/Write tools) and detected by scripts/gate.py (any tool, by comparing with .claude/contract-changes.json). A deliberate change is declared there with its reason: scripts/contract.py open, edit, close. Globs use fnmatch, matched case-insensitively against repo-relative paths.",
   "globs": [
     "docs/spec/*",
     "docs/adr/*",

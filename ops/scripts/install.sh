@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
 # Install or upgrade BeamApp on this Mac. Idempotent: safe to re-run; every step checks before acting.
 #
-#   sudo ops/scripts/install.sh [--binary ./bin/beamapp] [--dry-run]
+#   sudo ops/scripts/install.sh [--binary ./bin/beamapp] [--allow-deploy] [--dry-run]
 #
 # Does: _beamapp user and group, directories with strict modes, binary (keeps beamapp.prev for rollback),
 # example config if none exists, LaunchDaemons (server, cloudflared, heartbeat), newsyslog rotation.
+# --allow-deploy: lets the user running sudo swap the server binary later without a password (`make deploy`).
 # Does NOT: create the Cloudflare tunnel or write secrets. See docs/ops/hosting.md.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 BINARY="$REPO/bin/beamapp"
 DRY=0
+ALLOW_DEPLOY=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --binary) BINARY="$2"; shift 2 ;;
     --dry-run) DRY=1; shift ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    --allow-deploy) ALLOW_DEPLOY=1; shift ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -77,6 +80,28 @@ step "Binary (previous kept as beamapp.prev)"
 if [[ -f "$BIN" ]]; then run cp -p "$BIN" "$BIN.prev"; fi
 run install -o root -g wheel -m 0755 "$BINARY" "$BIN"
 run install -o root -g wheel -m 0755 "$REPO/ops/scripts/healthcheck.sh" "$LIBEXEC/healthcheck.sh"
+run install -o root -g wheel -m 0755 "$REPO/ops/scripts/update-binary.sh" "$LIBEXEC/update-binary"
+
+if [[ $ALLOW_DEPLOY -eq 1 ]]; then
+  step "Password-free binary updates for ${SUDO_USER:-the sudo user}"
+  # The rule is only as strong as the path: whoever can replace the script or a folder above it gets root.
+  for p in / /usr /usr/local /usr/local/libexec "$LIBEXEC" "$LIBEXEC/update-binary"; do
+    [[ $DRY -eq 1 && ! -e "$p" ]] && continue
+    [[ "$(stat -f %u "$p")" == 0 && -z "$(find "$p" -maxdepth 0 -perm +022)" ]] ||
+      { echo "    $p is writable by someone other than root: no rule added" >&2; exit 1; }
+  done
+  if [[ $DRY -eq 0 ]]; then
+    [[ "${SUDO_USER:-root}" != root ]] || { echo "    run this through sudo from your own account" >&2; exit 1; }
+    rule="$(mktemp)"
+    # The trailing "" means: this command with no arguments, nothing else.
+    printf '%s ALL=(root) NOPASSWD: %s ""\n' "$SUDO_USER" "$LIBEXEC/update-binary" >"$rule"
+    visudo -cf "$rule"
+    run install -o root -g wheel -m 0440 "$rule" /etc/sudoers.d/beamapp-deploy
+    rm -f "$rule"
+  else
+    echo "    (dry run) /etc/sudoers.d/beamapp-deploy: <you> ALL=(root) NOPASSWD: $LIBEXEC/update-binary \"\""
+  fi
+fi
 
 step "Config (only if missing; never overwritten)"
 if [[ -f "$ETC/config.json" ]]; then
@@ -128,7 +153,11 @@ if [[ $DRY -eq 0 ]]; then
       sleep 2
     done
   fi
-  [[ $ok -eq 1 ]] && echo "    healthz ok" || echo "    healthz FAILED: see $LOGDIR/server.log and docs/ops/runbook.md (server down)"
+  if [[ $ok -eq 0 ]]; then
+    echo "    healthz FAILED: see $LOGDIR/server.log and docs/ops/runbook.md (server down, rollback)" >&2
+    exit 1
+  fi
+  echo "    healthz ok"
 else
   echo "    (dry run) curl -fsS http://127.0.0.1:8791/healthz"
 fi

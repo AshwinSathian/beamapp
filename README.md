@@ -75,8 +75,8 @@ PROJECT=webkit make e2e
 ```
 
 The project was specified before it was built. The specs in [docs/spec](docs/spec), the test vectors and the
-contract tests define correctness, and `make gate` fails if any of them changes without the owner moving the
-`contract-baseline` tag. Start with [docs/README.md](docs/README.md) for the map of documents.
+contract tests define correctness, and `make gate` fails if any of them changes without a recorded
+reason (`.claude/contract-changes.json`). Start with [docs/README.md](docs/README.md) for the map of documents.
 
 ## Contributing and security
 

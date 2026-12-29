@@ -65,6 +65,8 @@ e2e: ## Playwright (Chromium + Firefox; PROJECT=webkit on the Mac). Fails until 
 lint: ## go vet, gofmt check, eslint, prettier check, svelte-check, plan consistency
 	go vet ./...
 	python3 scripts/check-plan.py
+	python3 scripts/contract_test.py
+	ops/scripts/update-binary_test.sh
 	@test -z "$$(gofmt -l server spec tools)" || (gofmt -l server spec tools; echo "gofmt needed"; exit 1)
 	cd $(WEB) && npx eslint . --max-warnings 0 && npx prettier --check . && npm run typecheck
 
@@ -78,7 +80,7 @@ design-check: ## Token contrast (WCAG 2.2 AA) and tokens.json regeneration; prot
 	@if [ -n "$(SHOTS)" ]; then node design/tools/shots.mjs; fi
 
 .PHONY: gate
-gate: ## All Go + Vitest suites; fails only on done-task regressions or unowned tests (scripts/gate.py)
+gate: ## All Go + Vitest suites; fails on done-task regressions, undeclared contract changes, unowned tests
 	python3 scripts/gate.py
 
 .PHONY: verify
@@ -86,6 +88,10 @@ verify: lint gate size ## Everything an implementer must run before a commit
 
 .PHONY: ci
 ci: verify e2e ## What CI runs
+
+.PHONY: deploy
+deploy: ## Test, build and ship to this Mac; rolls back if the site is not healthy (docs/ops/runbook.md, Deploy)
+	ops/scripts/deploy.sh
 
 .PHONY: bench
 bench: ## M0 / release benchmarks (see bench/README.md)

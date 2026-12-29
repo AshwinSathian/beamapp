@@ -10,4 +10,4 @@
 
 - [ ] `make verify`
 - [ ] `make e2e` (UI or connection changes)
-- [ ] No contract test, vector or spec changed to make code pass
+- [ ] No contract test, vector or spec changed to make code pass; a deliberate change is in `.claude/contract-changes.json`
