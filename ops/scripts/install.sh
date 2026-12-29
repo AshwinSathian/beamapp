@@ -54,9 +54,10 @@ if dscl . -read "/Users/$USER_NAME" >/dev/null 2>&1; then
   echo "    exists"
 else
   uid=""
+  # Captured first: with pipefail, `cmd | grep -q` can fail on a match, and a taken id would then look free.
+  used="$(dscl . -list /Users UniqueID | awk '{print $2}'; dscl . -list /Groups PrimaryGroupID | awk '{print $2}')"
   for id in $(seq 400 499); do
-    if ! dscl . -list /Users UniqueID | awk '{print $2}' | grep -qx "$id" &&
-       ! dscl . -list /Groups PrimaryGroupID | awk '{print $2}' | grep -qx "$id"; then uid=$id; break; fi
+    if ! grep -qx -- "$id" <<<"$used"; then uid=$id; break; fi
   done
   [[ -n "$uid" ]] || { echo "no free id in 400-499" >&2; exit 1; }
   run dscl . -create "/Groups/$USER_NAME"
@@ -76,13 +77,16 @@ run install -d -o root -g wheel -m 0755 "$LIBEXEC"
 # root owns both folders and _beamapp only the files in them, so it cannot swap a file for a link that root would
 # then follow (here, or newsyslog in $LOGDIR). A link left from when _beamapp owned the folder stops the install.
 plain_files() {
-  local odd
-  odd="$(find "$1" -mindepth 1 \( ! -type f -o -links +1 \) 2>/dev/null)"
-  [[ -z "$odd" ]] || { echo "    not a plain file, look at it and remove it first: $odd" >&2; return 1; }
-  if /bin/ls -lde "$1" | grep -q ' allow '; then
+  local acl odd
+  # The ACL first, so nobody it lets in can change the folder after the scan. Captured, not piped into grep -q:
+  # with pipefail that can fail on a match, and an ACL would then read as none.
+  acl="$(/bin/ls -lde "$1")" || return 1
+  if [[ "$acl" == *' allow '* ]]; then
     echo "    $1 has an ACL that lets others change it: look at it (ls -lde) and remove it (chmod -N)" >&2
     return 1
   fi
+  odd="$(find "$1" -mindepth 1 \( ! -type f -o -links +1 \))" || return 1
+  [[ -z "$odd" ]] || { echo "    not a plain file, look at it and remove it first: $odd" >&2; return 1; }
 }
 run install -d -o root -g "$USER_NAME" -m 0750 "$ETC"
 run plain_files "$ETC"
@@ -157,7 +161,8 @@ if [[ $DRY -eq 0 ]]; then
   done
   # Two kickstarts during one drain (install.sh run twice within 2 min) can leave launchd at "spawn failed"
   # (exit 78, EX_CONFIG) with nothing in server.log; a fresh bootout + bootstrap clears it (2026-12-19 outage).
-  if [[ $ok -eq 0 ]] && launchctl print system/com.beamapp.server 2>/dev/null | grep -q "spawn failed"; then
+  job="$(launchctl print system/com.beamapp.server 2>/dev/null)" || job=""
+  if [[ $ok -eq 0 && "$job" == *"spawn failed"* ]]; then
     echo "    launchd reports spawn failed: reloading com.beamapp.server"
     run launchctl bootout system/com.beamapp.server || true
     run launchctl bootstrap system /Library/LaunchDaemons/com.beamapp.server.plist

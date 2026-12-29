@@ -8,7 +8,8 @@ other way (shell redirection, sed) by comparing with the contract ledger.
 
 A deliberate contract change is declared first, with its reason: scripts/contract.py open. This hook then lets the
 named files through until scripts/contract.py close. The implementer agent may not declare one; matching its commands
-catches slips only, and scripts/contract.py unchanged is the check that counts.
+catches slips only, and scripts/contract.py unchanged is the check that counts. The gate does not compare
+.claude/settings.local.json (it is personal and untracked); only this hook guards it.
 
 Fails closed: unreadable input or config blocks the edit.
 """
@@ -40,7 +41,7 @@ def main():
     tool_input = data.get("tool_input") or {}
     implementer = data.get("agent_type") == "implementer"
     if data.get("tool_name") == "Bash":  # only wired up for the implementer (.claude/agents/implementer.md)
-        if implementer and re.search(r"contract(\.py|-changes)", tool_input.get("command") or ""):
+        if implementer and re.search(r"contract(\.py|-changes)|\.claude/settings", tool_input.get("command") or ""):
             return block("BLOCKED: an implementer may not change the contract its code is tested against. Report it.")
         return 0
     target = tool_input.get("file_path") or tool_input.get("notebook_path")

@@ -204,6 +204,8 @@ class ContractTest(unittest.TestCase):
         self.cli("open", "--why", "ADR-1", "spec/a b.md")
         self.assertEqual(self.hook("spec/a b.md", agent="implementer"), 2)
         self.assertEqual(self.hook("", "Bash", "implementer", "python3 scripts/contract.py open --why x spec/a"), 2)
+        self.assertEqual(self.hook("", "Bash", "implementer", "echo {} > .claude/settings.local.json"), 2)
+        self.assertEqual(self.hook("", "Bash", "implementer", "grep -n settings web/src/ui/settings.ts"), 0)
         self.assertEqual(self.hook("", "Bash", "implementer", "make verify && git push origin work"), 0)
         self.assertEqual(self.hook(contract.LEDGER), 2)
         self.assertEqual(self.hook(".claude/settings.local.json"), 2)  # it can widen the session's own permissions

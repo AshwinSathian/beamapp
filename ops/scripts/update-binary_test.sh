@@ -69,6 +69,16 @@ mv $bin saved && ln -s "$PWD/victim" $bin && refused "a symlinked binary"
 rm $bin && mv saved $bin
 [[ "$(cat victim)" == precious ]] || fail "wrote through a symlink"
 chmod +a "everyone allow add_file" root/usr/local/bin && refused "an ACL that lets anyone add files"
+# Long enough that ls may write twice, where a reader that stops at the first match can kill it (a race, so not every run).
+many_acls() {
+  local u n=0
+  for u in $(dscl . -list /Users); do
+    ! chmod +a "$u allow add_file" "$1" 2>/dev/null || n=$((n + 1))
+    [[ $n -lt 100 ]] || return 0
+  done
+  fail "only $n ACL entries added"
+}
+many_acls root/usr/local/bin && refused "a folder with many ACL entries"
 chmod -N root/usr/local/bin
 mv root/var/log/beamapp logs && ln -s "$PWD/logs" root/var/log/beamapp && refused "a symlinked log folder"
 rm root/var/log/beamapp && mv logs root/var/log/beamapp
@@ -85,6 +95,7 @@ ln victim etc/hard
 if plain_files etc 2>/dev/null; then fail "a hard link was accepted"; fi
 chmod +a "everyone allow add_file" etc && rm etc/hard
 if plain_files etc 2>/dev/null; then fail "an ACL on the folder was accepted"; fi
+many_acls etc && if plain_files etc 2>/dev/null; then fail "many ACL entries were accepted"; fi
 chmod -N etc && plain_files etc || fail "a folder without the ACL was refused"
 ln -s "$PWD/victim" etc/soft && if plain_files etc 2>/dev/null; then fail "a symlink was accepted"; fi
 if grep -Eq 'run (chown|chmod)' "$here/install.sh"; then fail "install.sh changes files by path as root"; fi

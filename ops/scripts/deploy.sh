@@ -16,7 +16,7 @@ make ci
 make build
 [[ -z "$(git status --porcelain)" ]] || stop "the checks or the build changed tracked files; commit them first"
 version="$(bin/beamapp version)"
-asset="$(grep -oE '/assets/app-[^"]+\.js' server/internal/web/dist/index.html | head -1)"
+asset="$(grep -oE '/assets/app-[^"]+\.js' server/internal/web/dist/index.html | sed -n 1p)"
 [[ -n "$asset" ]] || stop "no app script in the built index.html"
 
 previous="$(mktemp)"
@@ -25,9 +25,10 @@ cp "$BIN" "$previous"
 sudo -n "$UPDATE" <bin/beamapp # restarts, checks healthz on this Mac, rolls back by itself
 
 live() {
+  local page # captured, not piped into grep -q: with pipefail a match can count as a failure and undo a good deploy
   [[ "$("$BIN" version)" == "$version" ]] &&
     [[ "$(curl -fsS --max-time 10 "$SITE/healthz")" == ok ]] &&
-    curl -fsS --max-time 10 "$SITE/" | grep -qF "$asset" &&
+    page="$(curl -fsS --max-time 10 "$SITE/")" && [[ "$page" == *"$asset"* ]] &&
     curl -fsS --max-time 10 -o /dev/null "$SITE$asset"
 }
 for _ in $(seq 1 12); do

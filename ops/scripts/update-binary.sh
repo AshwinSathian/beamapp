@@ -40,12 +40,14 @@ JOB=system/com.beamapp.server
 # Root writes to these, so nobody else may be able to replace them: right owner, no symlink, no group or other
 # write, no ACL that allows anything. LOGS is here because newsyslog rotates the files in it as root.
 check_paths() {
-  local p bad=0
+  local p acl bad=0
   for p in "$ROOT/" "$ROOT/usr" "$ROOT/usr/local" "$ROOT/usr/local/bin" "$ROOT/usr/local/libexec" \
     "$WORK" "$WORK/update-binary" "$LOGS" "$BIN" "$WORK/beamapp.prev"; do
     if [[ ! -e "$p" && ! -L "$p" ]]; then continue; fi
-    if [[ -L "${p%/}" || "$(stat -f %u "$p")" != "$OWNER" || -n "$(find "$p" -maxdepth 0 -perm +022)" ]] ||
-      /bin/ls -lde "$p" | grep -q ' allow '; then
+    # Captured, not piped into grep -q: with pipefail that can fail on a match, and an ACL would read as none.
+    acl="$(/bin/ls -lde "$p")" || acl=" allow "
+    if [[ -L "${p%/}" || "$(stat -f %u "$p")" != "$OWNER" || -n "$(find "$p" -maxdepth 0 -perm +022)" ||
+      "$acl" == *' allow '* ]]; then
       echo "$p is a symlink or can be changed by someone other than root: sudo chown root and chmod go-w it" >&2
       bad=1
     fi

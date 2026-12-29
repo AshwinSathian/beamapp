@@ -16,9 +16,9 @@
         "Makefile": "100644 41858b77e787289b335fb6fb613a1a79b470697b",
         "docs/testing.md": "100644 8036bee347e55d5403699411dc3a44a642217430",
         "scripts/contract.py": "100755 2b9f590a592e5d791356f13c83218d77275f9352",
-        "scripts/contract_test.py": "100644 0b0bcb93faf1f5aabd2deab2728b9353b34a85f6",
+        "scripts/contract_test.py": "100644 9f8bd58ad83da7e50adebc7aabcc362aa6371531",
         "scripts/gate.py": "100755 4150f2bcdc736b2b16fd6022c3ae8e185d03838d",
-        "scripts/guard-protected.py": "100755 0563b34b0286afbb56cd502aa290432a38d236f0"
+        "scripts/guard-protected.py": "100755 df644565d7581779225c3f90f76cfe804b64a044"
       }
     }
   ]
