@@ -73,12 +73,19 @@ fi
 
 step "Directories"
 run install -d -o root -g wheel -m 0755 "$LIBEXEC"
-run install -d -o "$USER_NAME" -g "$USER_NAME" -m 0700 "$ETC"
-# newsyslog rotates these as root, so the folder is root's: _beamapp can write its logs but not swap one for a link.
+# root owns both folders and _beamapp only the files in them, so it cannot swap a file for a link that root would
+# then follow (here, or newsyslog in $LOGDIR). A link left from when _beamapp owned the folder stops the install.
+plain_files() {
+  local odd
+  odd="$(find "$1" -mindepth 1 \( ! -type f -o -links +1 \) 2>/dev/null)"
+  [[ -z "$odd" ]] || { echo "    not a plain file, look at it and remove it first: $odd" >&2; return 1; }
+}
+run install -d -o root -g "$USER_NAME" -m 0750 "$ETC"
+run plain_files "$ETC"
 run install -d -o root -g "$USER_NAME" -m 0750 "$LOGDIR"
+run plain_files "$LOGDIR"
 for f in server cloudflared heartbeat; do
   log="$LOGDIR/$f.log"
-  if [[ -L "$log" ]]; then run rm -f "$log"; fi
   if [[ ! -e "$log" ]]; then run install -o "$USER_NAME" -g "$USER_NAME" -m 0640 /dev/null "$log"; fi
 done
 
@@ -99,7 +106,7 @@ if [[ $ALLOW_DEPLOY -eq 1 ]]; then
   fi
   if [[ $DRY -eq 0 ]]; then
     [[ "${SUDO_USER:-root}" != root ]] || { echo "    run this through sudo from your own account" >&2; exit 1; }
-    rule="$(mktemp)"
+    rule="$(mktemp "$LIBEXEC/rule.XXXXXX")" # not $TMPDIR: the caller could swap a file there
     # The trailing "" means: this command with no arguments, nothing else.
     printf '%s ALL=(root) NOPASSWD: %s ""\n' "$SUDO_USER" "$LIBEXEC/update-binary" >"$rule"
     visudo -cf "$rule"
@@ -116,12 +123,6 @@ if [[ -f "$ETC/config.json" ]]; then
 else
   run install -o "$USER_NAME" -g "$USER_NAME" -m 0600 "$REPO/ops/config/config.example.json" "$ETC/config.json"
 fi
-for f in "$ETC"/*; do
-  # _beamapp owns this folder: following a link it left here would hand it another file.
-  [[ -f "$f" && ! -L "$f" ]] || continue
-  run chown -h "$USER_NAME:$USER_NAME" "$f"
-  run chmod -h 0600 "$f"
-done
 
 step "Log rotation"
 run install -o root -g wheel -m 0644 "$REPO/ops/newsyslog/beamapp.conf" /etc/newsyslog.d/beamapp.conf

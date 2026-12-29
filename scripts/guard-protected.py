@@ -12,10 +12,13 @@ catches slips only, and scripts/contract.py unchanged is the check that counts.
 
 Fails closed: unreadable input or config blocks the edit.
 """
+import sys
+
+sys.path.append(sys.path.pop(0))  # this folder last, so a json.py planted here cannot replace the real one
+sys.dont_write_bytecode = True  # a scripts/__pycache__ would be an unrecorded file in a protected folder
 import json
 import os
 import re
-import sys
 
 import contract
 

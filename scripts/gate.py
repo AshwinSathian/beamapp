@@ -15,11 +15,14 @@ finished. This gate runs every Go and Vitest suite and fails when:
 Tests of unchecked tasks may fail; that is the backlog. A warning names the next task whose failures are not
 "not implemented".
 """
+import sys
+
+sys.path.append(sys.path.pop(0))  # this folder last, so a json.py planted here cannot replace the real one
+sys.dont_write_bytecode = True  # a scripts/__pycache__ would be an unrecorded file in a protected folder
 import json
 import os
 import re
 import subprocess
-import sys
 import tempfile
 
 import contract

@@ -9,7 +9,7 @@
 | Heartbeat URL | `/usr/local/etc/beamapp/heartbeat.url` | `_beamapp` | 0600 | regenerate the check |
 | Slot tokens, resume tokens | server memory only | | | gone on restart |
 
-Directory `/usr/local/etc/beamapp` is 0700 `_beamapp`. The server refuses to start (production mode) if
+Directory `/usr/local/etc/beamapp` is 0750 `root:_beamapp`. The server refuses to start (production mode) if
 `config.json` or the token file has any group or other permission bit.
 
 Never put a secret in: a LaunchDaemon plist (world-readable), the repo, a command line (visible in `ps`),
@@ -18,7 +18,7 @@ or shell history (use `printf '%s' ... | sudo tee`, as in hosting.md, and clear 
 ## Process isolation
 
 - `_beamapp` is a hidden system user with no shell and no home (`/var/empty`). It owns only its config
-  directory and log directory.
+  and log files; root owns their folders, so it cannot replace one with a link.
 - The server binds only loopback (`127.0.0.1:8791`, metrics `127.0.0.1:9091`) and refuses a non-loopback
   address unless `dev` is true. The only path in from the internet is the tunnel.
 - `CF-Connecting-IP` is trusted only from loopback, so a LAN host cannot fake its address to dodge limits.

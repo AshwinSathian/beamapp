@@ -2,49 +2,50 @@
 """The contract ledger: how a protected file changes on purpose.
 
 .claude/contract-changes.json names the commit whose protected files are the contract ("base") and lists every
-reviewed change since: the date, why, and the exact content each file must now have. scripts/gate.py fails when a
-protected file differs from the ledger, so an edit made in passing is red. A deliberate change is two commands:
+deliberate change since: the date, why, and the exact content each file must now have. scripts/gate.py fails when a
+protected file differs from that. A deliberate change is:
 
     python3 scripts/contract.py open --why "ADR-0014 raises the slot limit" spec/params.json docs/spec/server.md
     ... edit those files (scripts/guard-protected.py lets the Edit tool touch open paths only) ...
     python3 scripts/contract.py close
 
-After an implementer agent returns, the session that started it runs
+After an implementer agent returns, the session that started it runs the start commit's copy of this file:
 
-    git diff --exit-code <start commit> -- scripts .claude && python3 -I scripts/contract.py unchanged <start commit>
+    git show <start>:scripts/contract.py | python3 -I - unchanged <start>
 
-which fails if the agent changed any protected file or the ledger, declared or not.
-
-What this stops: a contract edit that nobody notices or explains. What it does not stop: a session that declares a
-bad change with a plausible reason. That is for the reviewer, who sees every entry in the diff and as a warning in CI.
-
-`close` records the content. Any later edit is red again until it is opened with its own reason. Entries are only
-ever added: the gate fails if one that is already on main was changed or removed, and prints each new one.
+This catches slips and shortcuts: an edit nobody noticed, or one nobody explained. It is not a lock. Anyone who can
+write to the repository can change this file, or declare a bad change with a good reason. The reviewed diff is the
+real control; the ledger, and the warnings CI prints from it, make sure the reviewer sees every contract change.
 """
+import sys
+
+if __name__ == "__main__":  # look in this folder last, so a json.py planted here cannot replace the real one
+    sys.path.append(sys.path.pop(0))
 import datetime
 import fnmatch
 import hashlib
 import json
 import os
-import stat
 import subprocess
-import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = globals().get("__file__", "")  # not a file when read from stdin: then the current folder is the root
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(HERE))) if os.path.isfile(HERE) else os.getcwd()
 LEDGER = ".claude/contract-changes.json"
 OPEN = "open"
+# Files a tool or person makes under a protected path that are nobody's contract. All are in .gitignore.
+LOCAL = (".claude/settings.local.json", ".claude/worktrees/*", "*/.ds_store")
 
 
 def git(*args, root=ROOT):
-    # core.quotepath off: a non-ASCII path must come back as it is spelled on disk.
     return subprocess.run(["git", "-c", "core.quotepath=off", *args], cwd=root, capture_output=True, text=True)
 
 
-def git_ok(*args, root=ROOT):
+def lines(*args, root=ROOT):
+    """The NUL-separated records a git command prints."""
     out = git(*args, root=root)
     if out.returncode:
         raise RuntimeError(f"git {args[0]} failed: {out.stderr.strip()}")
-    return out.stdout
+    return [x for x in out.stdout.split("\0") if x]
 
 
 def load(root=ROOT):
@@ -58,108 +59,99 @@ def save(ledger, root=ROOT):
         f.write("\n")
 
 
-def matcher(root=ROOT):
-    with open(os.path.join(root, ".claude", "protected.json"), encoding="utf-8") as f:
-        cfg = json.load(f)
-    globs = [g.lower() for g in cfg["globs"]]
-    with open(os.path.join(root, cfg["contractTestsFile"]), encoding="utf-8") as f:
-        tests = [l.strip() for l in f if l.strip() and not l.startswith("#")]
-    lowered = {t.lower() for t in tests}  # APFS and NTFS are case-insensitive
-    return (lambda rel: rel.lower() in lowered or any(fnmatch.fnmatch(rel.lower(), g) for g in globs)), tests
+def matcher(root=ROOT, ref=None):
+    """(is this path protected?, the contract tests), as listed on disk or in a commit."""
+    def read(rel):
+        if ref:
+            return "\0".join(lines("show", f"{ref}:{rel}", root=root))
+        with open(os.path.join(root, rel), encoding="utf-8") as f:
+            return f.read()
+    cfg = json.loads(read(".claude/protected.json"))
+    tests = [t.strip() for t in read(cfg["contractTestsFile"]).splitlines() if t.strip() and not t.startswith("#")]
+    lowered, globs = {t.lower() for t in tests}, [g.lower() for g in cfg["globs"]]  # APFS ignores case
+
+    def protected(rel):
+        r = rel.lower()
+        return r in lowered or (any(fnmatch.fnmatch(r, g) for g in globs) and not any(fnmatch.fnmatch(r, g) for g in LOCAL))
+    return protected, tests
+
+
+def tree(ref, root=ROOT):
+    """path -> '<mode> <blob>' in a commit, or in the index for ref None."""
+    if ref:
+        rows = [(x.split("\t", 1)[1], x.split()) for x in lines("ls-tree", "-r", "-z", ref, root=root)]
+        return {p: f"{f[0]} {f[2]}" for p, f in rows}
+    return {x.split("\t", 1)[1]: " ".join(x.split()[:2]) for x in lines("ls-files", "-s", "-z", root=root)}
+
+
+def disk(is_protected, root=ROOT):
+    """The same for protected files on disk. Hashes every file: git's stat cache, skip-worktree and .gitignore can hide one."""
+    found = {}
+    for rel in set(lines("ls-files", "-z", "--cached", "--others", root=root)):
+        path = os.path.join(root, rel)
+        if is_protected(rel) and os.path.lexists(path) and (os.path.islink(path) or not os.path.isdir(path)):
+            if os.path.islink(path):
+                data, mode = os.readlink(path).encode(), "120000"
+            else:
+                with open(path, "rb") as f:
+                    data = f.read()
+                mode = "100755" if os.stat(path).st_mode & 0o100 else "100644"
+            blob = b"blob %d\0" % len(data) + data  # what git hash-object hashes
+            found[rel] = f"{mode} {hashlib.sha1(blob).hexdigest()}"
+    return found
 
 
 def expected(ledger):
-    """path -> content id, the newest entry winning."""
-    files = {}
-    for change in ledger["changes"]:
-        files.update(change["files"])
-    return files
+    """path -> content id or None for deleted, the newest entry winning."""
+    return {p: v for change in ledger["changes"] for p, v in change["files"].items()}
 
 
 def open_paths(root=ROOT):
     return {p.lower() for p, v in expected(load(root)).items() if v == OPEN}
 
 
-def current_id(rel, root=ROOT):
-    """'<git mode> <git blob sha1>' of the file on disk, or None when it does not exist."""
-    path = os.path.join(root, rel)
-    try:
-        mode = os.lstat(path).st_mode
-    except FileNotFoundError:
-        return None
-    if stat.S_ISLNK(mode):
-        data, kind = os.readlink(path).encode(), "120000"
-    else:
-        with open(path, "rb") as f:
-            data = f.read()
-        kind = "100755" if mode & 0o100 else "100644"
-    blob = b"blob %d\0" % len(data) + data  # what git hash-object hashes
-    return f"{kind} {hashlib.sha1(blob).hexdigest()}"
-
-
-def base_id(base, rel, root=ROOT):
-    out = git_ok("ls-tree", base, "--", rel, root=root).split()
-    return f"{out[0]} {out[2]}" if out else None
-
-
 def compare_ref(root=ROOT):
     """The commit this change is measured against: CI names it, else where the branch left main."""
     for ref in (os.environ.get("CONTRACT_COMPARE"), "origin/main", "main"):
-        if ref and git("rev-parse", "-q", "--verify", f"{ref}^{{commit}}", root=root).returncode == 0:
-            out = git("merge-base", ref, "HEAD", root=root)
-            if out.returncode == 0:
-                return out.stdout.strip()
+        out = git("merge-base", ref, "HEAD", root=root) if ref else None
+        if out and out.returncode == 0:
+            return out.stdout.strip()
     return None
 
 
 def check(root=ROOT):
     """Returns (problems, changes this branch adds)."""
+    ledger, (is_protected, tests), ref = load(root), matcher(root), compare_ref(root)
+    if ref is None or git("merge-base", "--is-ancestor", ledger["base"], "HEAD", root=root).returncode:
+        return ["the contract base or main is not in this clone: git fetch --unshallow origin main"], []
+    want = {p: v for p, v in tree(ledger["base"], root).items() if is_protected(p)}
+    want.update(expected(ledger))
+    have = disk(is_protected, root)
     problems = []
-    ledger = load(root)
-    base = ledger["base"]
-    if git("merge-base", "--is-ancestor", base, "HEAD", root=root).returncode != 0:
-        return [f"{LEDGER}: base {base} is not in this history (a shallow clone? run git fetch --unshallow)"], []
-    is_protected, tests = matcher(root)
-    # -z: file names may hold spaces. --no-renames: a moved contract test must show its old path too.
-    changed = git_ok("diff", "-z", "--no-renames", "--name-only", base, "--", root=root).split("\0")
-    changed += git_ok("ls-files", "-z", "--others", "--exclude-standard", root=root).split("\0")
-    want = expected(ledger)
-    for rel in sorted({p for p in changed if p and is_protected(p)} | set(want) | set(tests)):
-        if rel == LEDGER:
-            continue
-        expect = want[rel] if rel in want else base_id(base, rel, root)
-        if expect == OPEN:
-            problems.append(f"OPEN {rel}: a contract change is in progress; finish it with scripts/contract.py close")
-        elif current_id(rel, root) != expect:
-            problems.append(f"PROTECTED {rel} is not the reviewed version: revert it, or, if the contract itself is "
+    for rel in sorted((set(want) | set(have)) - {LEDGER}):
+        if want.get(rel) == OPEN:
+            problems.append(f"OPEN {rel}: finish the contract change with scripts/contract.py close")
+        elif have.get(rel) != want.get(rel):
+            problems.append(f"PROTECTED {rel} is not the recorded version: revert it, or, if the contract itself is "
                             "meant to change, declare it with scripts/contract.py open (never to make code pass)")
-    for change in ledger["changes"]:
-        if not change.get("why", "").strip():
-            problems.append(f"{LEDGER}: a change of {sorted(change['files'])} gives no reason")
-
-    added = ledger["changes"]
-    ref = compare_ref(root)
-    if ref is None:
-        problems.append("no main branch to compare the contract ledger with (git fetch origin main)")
-    else:
-        old = git("show", f"{ref}:{LEDGER}", root=root)
-        if old.returncode == 0:
-            before = json.loads(old.stdout)
-            n = len(before["changes"])
-            if before["base"] != base or ledger["changes"][:n] != before["changes"]:
-                problems.append(f"{LEDGER}: an entry or the base already on main was rewritten; only add entries")
-            added = ledger["changes"][n:]
-    return problems, added
+    if not all(c.get("why", "").strip() for c in ledger["changes"]):
+        problems.append(f"{LEDGER}: a change gives no reason")
+    old = git("show", f"{ref}:{LEDGER}", root=root)
+    before = json.loads(old.stdout) if old.returncode == 0 else {"base": ledger["base"], "changes": []}
+    n = len(before["changes"])
+    if before["base"] != ledger["base"] or ledger["changes"][:n] != before["changes"]:
+        problems.append(f"{LEDGER}: an entry or the base already on main was rewritten; only add entries")
+    return problems, ledger["changes"][n:]
 
 
 def unchanged(start, root=ROOT):
-    """Protected files and the ledger that differ from the start commit, by its own list of what is protected."""
-    listed = json.loads(git_ok("show", f"{start}:.claude/protected.json", root=root))
-    tests = git_ok("show", f"{start}:{listed['contractTestsFile']}", root=root).lower().split()
-    globs = [g.lower() for g in listed["globs"]]
-    changed = git_ok("diff", "-z", "--no-renames", "--name-only", start, "--", root=root).split("\0")
-    changed += git_ok("ls-files", "-z", "--others", "--exclude-standard", root=root).split("\0")
-    return sorted({p for p in changed if p and (p.lower() in tests or any(fnmatch.fnmatch(p.lower(), g) for g in globs))})
+    """Protected paths, the ledger included, that differ from the start commit in HEAD, in the index or on disk."""
+    is_protected, _ = matcher(root, start)
+    want = {p: v for p, v in tree(start, root).items() if is_protected(p)}
+    differ = set()
+    for have in (tree("HEAD", root), tree(None, root), disk(is_protected, root)):
+        differ |= {p for p in set(want) | {p for p in have if is_protected(p)} if want.get(p) != have.get(p)}
+    return sorted(differ)
 
 
 def announce(changes):
@@ -170,54 +162,30 @@ def announce(changes):
                 print(f"::warning file={rel},title=Contract change::{' '.join(c['why'].split())}")
 
 
-def cmd_open(args, root=ROOT):
-    if len(args) < 3 or args[0] != "--why" or not args[1].strip():
-        return "usage: contract.py open --why \"<reason, with the ADR or issue>\" <path>..."
-    is_protected, _ = matcher(root)
-    paths = [os.path.normpath(p) for p in args[2:]]
-    for p in paths:
-        if p == LEDGER or not is_protected(p) or os.path.isdir(os.path.join(root, p)):
-            return f"{p} is not a protected file (name each file, relative to the repo root)"
-    ledger = load(root)
-    today = datetime.date.today().isoformat()
-    ledger["changes"].append({"date": today, "why": " ".join(args[1].split()), "files": {p: OPEN for p in paths}})
-    save(ledger, root)
-    print("open for editing: " + ", ".join(paths) + "\nthen: python3 scripts/contract.py close")
-
-
-def cmd_close(root=ROOT):
-    ledger = load(root)
-    closed = []
-    for change in ledger["changes"]:
-        for rel, value in change["files"].items():
-            if value == OPEN:
-                change["files"][rel] = current_id(rel, root)
-                closed.append(rel)
-    if not closed:
-        return "nothing is open"
-    save(ledger, root)
-    print("recorded: " + ", ".join(closed) + f"\ncommit {LEDGER} with them, and say why in the pull request")
-
-
 def main(argv):
-    if argv[:1] == ["open"]:
-        err = cmd_open(argv[1:])
-    elif argv == ["close"]:
-        err = cmd_close()
-    elif argv == ["check"]:
+    if len(argv) > 3 and argv[:2] == ["open", "--why"] and argv[2].strip():
+        is_protected, _ = matcher()
+        for p in argv[3:]:
+            if p == LEDGER or p != os.path.normpath(p) or not is_protected(p) or os.path.isdir(os.path.join(ROOT, p)):
+                return f"{p} is not a protected file (name each file, relative to the repo root)"
+        ledger = load()
+        ledger["changes"].append({"date": datetime.date.today().isoformat(), "why": " ".join(argv[2].split()),
+                                  "files": {p: OPEN for p in argv[3:]}})
+        save(ledger)
+        return None
+    if argv == ["close"]:
+        ledger, have = load(), disk(matcher()[0])
+        for change in ledger["changes"]:
+            change["files"] = {p: have.get(p) if v == OPEN else v for p, v in change["files"].items()}
+        save(ledger)
+        return None
+    if argv == ["check"]:
         problems, added = check()
         announce(added)
-        err = "\n".join(problems) or None
-        if not err:
-            print("contract: ok")
-    elif len(argv) == 2 and argv[0] == "unchanged":
-        err = "\n".join(f"CHANGED {p}: an implementer may not change the contract" for p in unchanged(argv[1])) or None
-    else:
-        err = __doc__
-    if err:
-        print(err, file=sys.stderr)
-        return 1
-    return 0
+        return "\n".join(problems) or None
+    if len(argv) == 2 and argv[0] == "unchanged":
+        return "\n".join(f"CHANGED {p}: an implementer may not change the contract" for p in unchanged(argv[1])) or None
+    return __doc__
 
 
 if __name__ == "__main__":

@@ -53,10 +53,10 @@ curl -fsS http://127.0.0.1:8791/healthz      # ok
 ```
 
 `install.sh` is idempotent: re-running it upgrades the binary (keeping `beamapp.prev`), never overwrites
-`config.json`, and re-asserts file modes.
+`config.json` or any other file beside it.
 
 With `--allow-deploy` it also lets your account replace the server binary without a password. That is not root:
-launchd runs the binary as `_beamapp`, which owns only `/usr/local/etc/beamapp` and its log files. It does mean
+launchd runs the binary as `_beamapp`, which owns only its config, secrets and log files, not their folders. It does mean
 that whoever controls your account can run code as `_beamapp` and read the TURN token there.
 
 ## 3. Tunnel and DNS

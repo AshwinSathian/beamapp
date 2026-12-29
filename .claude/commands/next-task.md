@@ -7,7 +7,7 @@ description: Implement the next unchecked plan task with the implementer agent, 
    (owner tasks need devices, accounts or sudo: list them for the owner instead). Say which one.
 2. Commit, note `git rev-parse HEAD`, and dispatch the `implementer` agent with that task id.
 3. When it reports, check that it left the contract alone. If this fails, reject the work:
-   `git diff --exit-code <noted commit> -- scripts .claude && python3 -I scripts/contract.py unchanged <noted commit>`
+   `git show <noted commit>:scripts/contract.py | python3 -I - unchanged <noted commit>`
    Then dispatch `spec-reviewer` for the task. If the task touches engine, net, workers, sw or the
    server's auth/signal/httpapi/web/turn/ratelimit packages, also dispatch `security-reviewer`. If it touches
    web/src/ui or web/src/styles, also dispatch `ui-reviewer`. Run reviewers in parallel.

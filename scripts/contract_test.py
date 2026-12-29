@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Checks the contract ledger and the edit hook on a throwaway repository: python3 scripts/contract_test.py"""
+import sys
+
+sys.dont_write_bytecode = True
 import fnmatch
 import json
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 
@@ -111,7 +113,7 @@ class ContractTest(unittest.TestCase):
         self.git("branch", "-f", "main")
         ledger = contract.load(self.root)
         self.write("spec/a b.md", "three\n")
-        ledger["changes"][0]["files"]["spec/a b.md"] = contract.current_id("spec/a b.md", self.root)
+        ledger["changes"][0]["files"]["spec/a b.md"] = contract.disk(contract.matcher(self.root)[0], self.root)["spec/a b.md"]
         contract.save(ledger, self.root)
         self.assertIn("rewritten", "".join(self.problems()))
         head = self.commit("move the base")
@@ -131,6 +133,35 @@ class ContractTest(unittest.TestCase):
         # Taking the test off the protected list does not hide it: the start commit's list counts.
         self.write(".claude/contract-tests.txt", "")
         self.assertIn("web/a.test.ts", contract.unchanged(start, self.root))
+
+    def test_unchanged_sees_what_the_working_tree_hides(self):
+        start = self.git("rev-parse", "HEAD")
+        self.write("web/a.test.ts", "expect(0)\n")
+        self.git("add", "-A")
+        self.write("web/a.test.ts", "expect(1)\n")  # staged, then put back on disk
+        self.assertEqual(contract.unchanged(start, self.root), ["web/a.test.ts"])
+        self.git("commit", "-q", "-m", "committed, then put back on disk")
+        self.assertEqual(contract.unchanged(start, self.root), ["web/a.test.ts"])
+        self.git("reset", "-q", "--hard", start)
+        for flag in ("--skip-worktree", "--assume-unchanged"):
+            self.git("update-index", flag, "web/a.test.ts")
+            self.write("web/a.test.ts", "expect(0)\n")
+            self.assertEqual(contract.unchanged(start, self.root), ["web/a.test.ts"], flag)
+            self.assertIn("web/a.test.ts", "".join(self.problems()), flag)
+
+    def test_ignored_files_in_protected_places_are_seen_and_not_imported(self):
+        start = self.git("rev-parse", "HEAD")
+        self.write(".git/info/exclude", "json.py\nx.md\nsettings.local.json\n")
+        self.write("spec/x.md", "hidden\n")
+        self.write(".claude/settings.local.json", "{}")  # personal, not contract
+        self.assertEqual(contract.unchanged(start, self.root), ["spec/x.md"])
+        self.assertIn("spec/x.md", "".join(self.problems()))
+        self.write("scripts/json.py", "raise SystemExit('planted')\n")
+        self.assertEqual(self.hook("code.ts"), 0)
+        self.assertNotIn("planted", self.cli("check").stderr)
+        piped = subprocess.run([sys.executable, "-I", "-", "unchanged", start], cwd=self.root, capture_output=True,
+                               text=True, input=self.git("show", f"{start}:scripts/contract.py") + "\n")
+        self.assertIn("CHANGED spec/x.md", piped.stderr)
 
     def test_ordinary_pushes_match_no_deny_rule(self):
         settings = os.path.join(HERE, "..", ".claude", "settings.json")

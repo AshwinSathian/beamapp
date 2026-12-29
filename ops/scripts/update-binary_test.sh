@@ -77,4 +77,11 @@ rm root/var/log/beamapp && mv logs root/var/log/beamapp
 [[ "$(grep -n 'EUID -eq 0' "$here/update-binary.sh" | head -1 | cut -d: -f1)" -lt \
   "$(grep -n 'BEAMAPP_TEST_DIR:-' "$here/update-binary.sh" | head -1 | cut -d: -f1)" ]] || fail "test branch before root"
 if env -u BEAMAPP_TEST_DIR "$here/update-binary.sh" </dev/null 2>/dev/null; then fail "ran without root"; fi
+# install.sh stops at a link in a folder _beamapp used to own.
+eval "$(sed -n '/^plain_files()/,/^}/p' "$here/install.sh")"
+mkdir etc && echo secret >etc/config.json
+plain_files etc || fail "a plain config was refused"
+ln victim etc/hard && if plain_files etc 2>/dev/null; then fail "a hard link was accepted"; fi
+rm etc/hard && ln -s "$PWD/victim" etc/soft && if plain_files etc 2>/dev/null; then fail "a symlink was accepted"; fi
+if grep -Eq 'run (chown|chmod)' "$here/install.sh"; then fail "install.sh changes files by path as root"; fi
 echo "update-binary: ok"

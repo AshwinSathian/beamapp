@@ -7,6 +7,7 @@
       "files": {
         ".claude/agents/implementer.md": "100644 c233733ffe9630711ea3c17df9f4466a99c0c3aa",
         ".claude/agents/spec-reviewer.md": "100644 ab8b3d4145e96d28d2d835d30df5ca2d990f47ab",
+        ".claude/commands/next-task.md": "100644 42ce0f301baeeaafba3f634913080868e1db86a3",
         ".claude/protected.json": "100644 f8ca227c40c3d83606c1a5ba6e543bd74d6faa00",
         ".claude/settings.json": "100644 5b2a6e5f35b46e5e3e92524fdcc95bf53cd4f6c8",
         ".github/pull_request_template.md": "100644 d3dc3b762db42b9fae70cff416c4642d0462ac66",
@@ -14,11 +15,10 @@
         "CLAUDE.md": "100644 ecdae3594fea5b8936199bb5fc6ae50aa6479a2a",
         "Makefile": "100644 41858b77e787289b335fb6fb613a1a79b470697b",
         "docs/testing.md": "100644 8036bee347e55d5403699411dc3a44a642217430",
-        "scripts/gate.py": "100755 38d1d47883301b343a58549dabad64d2ef460c34",
-        "scripts/guard-protected.py": "100755 b62adeca8a5cb97790272d541524ed70cf817af8",
-        "scripts/contract.py": "100755 95eda5a7c1123e3d638009019674753f960797be",
-        "scripts/contract_test.py": "100644 cebfefc8698ecdcf8652189d534861fed24098c4",
-        ".claude/commands/next-task.md": "100644 9e2def1d6ee6f9480adab6c76d49fbd4b812ee20"
+        "scripts/contract.py": "100755 113ab1450385101c0f0abd7318e7e925f871ea48",
+        "scripts/contract_test.py": "100644 e8d966778f881aa6b9ff91c654f59eea53555ce0",
+        "scripts/gate.py": "100755 4150f2bcdc736b2b16fd6022c3ae8e185d03838d",
+        "scripts/guard-protected.py": "100755 0563b34b0286afbb56cd502aa290432a38d236f0"
       }
     }
   ]
